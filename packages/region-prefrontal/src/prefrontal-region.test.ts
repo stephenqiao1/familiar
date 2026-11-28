@@ -102,6 +102,37 @@ describe("createPrefrontalRegion", () => {
   });
 });
 
+describe("what the bot has learned, beside a plan", () => {
+  const planner: Planner = { name: "fixed", plan: async () => ({ goal: "eat", steps: [{ text: "loot", skill: "take_items", target: "chest_3" }, "then eat"], reason: "" }) };
+
+  it("logs the lines and the check, and the planner is shown neither", async () => {
+    const requests: PlanRequest[] = [];
+    const asking: Planner = { name: "fixed", plan: async (request) => (requests.push(request), planner.plan(request)) };
+    const store = createWorkspace();
+    const judged: unknown[] = [];
+    const region = createPrefrontalRegion({
+      planner: asking,
+      describe: () => "calm",
+      learned: { worth: () => ["eat: worked 9 of 10 times."], check: (_ws, steps) => (judged.push(steps), { steps: [{ step: 0, skill: "take_items", target: "chest_3", seconds: null, chance: 1 / 6, harm: null, poor: "not finished the last 4 times" }], overall: "poor", poor: "step 1" }) },
+    });
+    const out = await region.run(store.viewFor("prefrontal"), new AbortController().signal);
+    expect(out.trace).toMatchObject({ worth: ["eat: worked 9 of 10 times."], check: { overall: "poor", poor: "step 1" } });
+    expect(judged).toEqual([[{ text: "loot", skill: "take_items", target: "chest_3" }, { text: "then eat" }]]);
+    // Only logged: the situation is as it was, and the plan is set whatever the check says.
+    expect(requests).toEqual([{ situation: "calm", currentGoal: null }]);
+    expect(store.goal()).toMatchObject({ text: "eat", steps: ["loot", "then eat"] });
+  });
+
+  it("logs neither when nothing is learned and no step can be judged", async () => {
+    const store = createWorkspace();
+    const out = await createPrefrontalRegion({ planner, describe: () => "", learned: { worth: () => [], check: () => null } }).run(store.viewFor("prefrontal"), new AbortController().signal);
+    expect(out.trace).not.toHaveProperty("worth");
+    expect(out.trace).not.toHaveProperty("check");
+    const bare = await createPrefrontalRegion({ planner, describe: () => "" }).run(createWorkspace().viewFor("prefrontal"), new AbortController().signal);
+    expect(out.trace).toEqual(bare.trace);
+  });
+});
+
 describe("createPrefrontalArea", () => {
   const signal = new AbortController().signal;
   const plans = [

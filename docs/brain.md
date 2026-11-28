@@ -1879,6 +1879,49 @@ marked `retired` in the file, and its name stays taken. It is never deleted.
 
 `cortex.chunks: 0`: nothing is noted, named or saved; skills already in the file still load.
 
+### The prefrontal cortex: what things are worth, and a check of the plan
+
+The prefrontal cortex is still one planner call. Around it, code works out two things from what
+the bot itself has learned. So far (stage one) both are **logged only**: the planner is not shown
+them and no plan waits on them.
+
+```
+ scorebook (dopamine) ─┐
+ associations (amygdala)├─► sources ─► worth.ts ─► lines   ─► trace `worth`
+ models (cerebellum)  ─┘     (plain)  check.ts ─► verdicts ─► trace `check`
+                                          ▲
+                              the plan's steps (after the planner answers)
+```
+
+- **The sources** (`WorthSources` in `packages/region-prefrontal/src/worth.ts`) are plain
+  functions: `value(skill, target)` (runs, successes, how it usually turns out here, and, aimed
+  at a thing, the runs in a row there that did not finish), `time(skill)` in seconds,
+  `feared()` (names with a harm and a good) and `harm(target)`. The module knows nothing of the
+  game or of the other packages. `apps/run-bot/src/prefrontal.ts` (`playerLearned`) fills them
+  from the real stores; what a step's target means to the scorebook is `aimOfTarget` in
+  `packages/minecraft/src/brain/learned.ts`.
+- **Only what is trusted is said.** A skill's record counts from the cerebellum's `trusted`
+  number of finished runs on (one opinion of "enough runs"; the scorebook has no sureness of its
+  own). An association counts when its sureness is at least `SURE_ENOUGH` (0.5). A time is the
+  cerebellum's own trusted prediction. Two or more runs in a row at one thing that did not
+  finish are said whatever the skill's record.
+- **The lines** (`worthLines`), most telling first: steps of the standing goal that have gone
+  badly before; what it has learned to fear and to like, among what is in the state, carried,
+  or named in the goal; particular things (a chest that has not paid); then each ability
+  ("eat: worked 9 of 10 times, about 3s, here it usually leaves you better off."). At most 8
+  lines and 600 characters, in whole lines. Nothing learned: no block.
+- **The check** (`checkPlan` in `check.ts`): for each step with a skill, the usual time, the
+  chance it works (`chanceOf`: the skill's record, or one in n + 1 after n unfinished runs in a
+  row at that thing, whichever is worse) and the learned harm of its target. A step is `poor`
+  below a chance of one in three, or at a harm the amygdala counts as feared (`POOR`). A step
+  that is only words is not judged; a plan with none has no check.
+- **Trace.** Prefrontal: `worth` (the lines, left out when there are none) and `check` (`steps`,
+  `overall`, and `poor` naming the first poor step).
+- **Report.** `pnpm brain-report <log>` has a PREFRONTAL section
+  (`scripts/prefrontal-report.ts`): how many plans had something to say, and each judged step
+  set against what became of it (failed, stuck, finished, not reached) while the plan's steps
+  stood, for steps the check thought poor and for those it did not.
+
 ### Settings, trace and checks
 
 - **Settings.** `bots.json`, a `cortex` block, each 0 to 1 (`CortexSettings` in
@@ -2069,6 +2112,7 @@ in `data/<name>/`.
 | Change what counts as a surprise, or how strong | `SIZE`, `USUAL_SHARE`, `MIN_LOOKS`, `MOMENT_MS`, `HOLD_MS` in `packages/region-sensory/src/surprise.ts`; `STRONG_SURPRISE` for what the hippocampus keeps and the planner is woken by |
 | Add a reader of `unexpected` | One line where the reader is built in `apps/run-bot/src/brain.ts`, reading `level(ws, UNEXPECTED_SIGNAL)` or `surprises(ws)`; say in "The sensory area" how it avoids counting what another signal already counts |
 | Change how often the map looks about a place | `LOOK_EVERY_MS` in `packages/memory/src/map.ts`; the parts of the day are `dayOrNight` in `packages/minecraft/src/brain/place.ts` |
+| Change what the planner is told it has learned, or what the check calls poor | The caps and limits: `WORTH` in `packages/region-prefrontal/src/worth.ts`, `POOR` in `check.ts`; what counts as trusted: `SURE_ENOUGH` and `trusted` in `apps/run-bot/src/prefrontal.ts`; a new kind of learned thing: one more function in `WorthSources`, filled in `playerLearned` |
 | Change how many notes the planner keeps, or how long | `MOST_NOTES`, `UNKEPT_PLANS`, `NOTE_LENGTH` in `packages/region-prefrontal/src/notes.ts`; what it is told they are for: `CORTEX_ROLE.notes` in `packages/engine-claude/src/plan-extras.ts` |
 | Change when a chain becomes a skill | `TIMES_TO_CHUNK` and `CHAIN_LENGTH` in `packages/region-motor/src/chunks.ts`; who counts as a decider: `counts` where the motor area is built in `apps/run-bot/src/brain.ts`; how a target is written as a kind: `targetAsKind` in `packages/minecraft/src/brain/conditions.ts` |
 | Change when a learned skill is retired | `RETIRE_AFTER` in `apps/run-bot/src/learned-skills.ts` |

@@ -3,6 +3,7 @@
 // Usage: pnpm brain-report [logs/player-....jsonl]   (default: the newest player log)
 import { readersReport } from "./cerebellum-readers-report.ts";
 import { cerebellumReport } from "./cerebellum-shadow-report.ts";
+import { prefrontalReport } from "./prefrontal-report.ts";
 import { cortexReport, type CortexTick } from "./cortex-report.ts";
 import { insulaReport, type InsulaTick } from "./insula-report.ts";
 import { cingulateReport, type CingulateTick } from "./cingulate-report.ts";
@@ -483,6 +484,9 @@ console.log(`\nCEREBELLUM\n${[...cerebellumReport(ticks), "", ...readersReport(t
 
 // The cortex: what the motor area carried out, what stuck, and what the goal channel did.
 console.log(`\nCORTEX\n${cortexReport(ticks as unknown as CortexTick[]).join("\n")}`);
+
+// The prefrontal cortex: what the bot has learned (as the planner would be told), and the check of each plan against what happened.
+console.log(`\nPREFRONTAL\n${prefrontalReport(ticks).join("\n")}`);
 
 // The insula: how the bot felt.
 console.log(`\nINSULA\n${insulaReport(ticks as unknown as InsulaTick[]).join("\n")}`);

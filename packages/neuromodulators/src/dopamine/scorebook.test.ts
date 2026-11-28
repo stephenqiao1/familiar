@@ -154,6 +154,21 @@ describe("createScorebook", () => {
     expect(createScorebook(scorebook.entries()).cutShort("go_to", chest)).toBe(1);
   });
 
+  it("reads what is kept for the most particular thing without changing it", () => {
+    const book = createScorebook();
+    const chest = { kind: "chest", id: "pos:1,2,3" };
+    expect(book.particular("take_items", chest)).toBeNull();
+    book.learn("day", "take_items", -1, 0.1, chest);
+    book.cutShort("take_items", chest);
+    book.cutShort("take_items", chest);
+    const kept = book.particular("take_items", chest)!;
+    expect(kept.unfinished).toBe(2);
+    expect(kept.expected).toBeLessThan(0);
+    // Reading it again changes nothing, and another chest has nothing of its own.
+    expect(book.particular("take_items", chest)).toEqual(kept);
+    expect(book.particular("take_items", { kind: "chest", id: "pos:9,9,9" })).toBeNull();
+  });
+
   it("lists each particular thing it has learned about once, and still does after saving", () => {
     const scorebook = createScorebook();
     expect(scorebook.things()).toEqual([]);

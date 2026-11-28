@@ -148,6 +148,7 @@ import { createInsulaRegion, DEFAULT_INSULA, told, type InsulaSettings } from "@
 import { createInstinctArea } from "@familiar/region-instinct";
 import { createMotorArea, type Chunks, type Stuck } from "@familiar/region-motor";
 import type { LearnedStore } from "./learned-skills.js";
+import type { PlayerLearned } from "./prefrontal.js";
 import { createPrefrontalArea, type Notes } from "@familiar/region-prefrontal";
 import { createReflexRegion, REFLEX_SIGNAL } from "@familiar/region-reflex";
 import { createSensoryArea, STRONG_SURPRISE, UNEXPECTED_SIGNAL, type Surprise, type UsualSource } from "@familiar/region-sensory";
@@ -256,6 +257,8 @@ export interface BrainParts<Ctx> {
   notes?: Notes;
   /** What is usual in each place, as the hippocampus's map has it, for the sensory area. Default: nothing is known, so only a broken expectation is a surprise. */
   usual?: UsualSource;
+  /** What the bot has learned, for the prefrontal cortex: in a few lines, and as a check of a plan's steps (to the trace only so far). Default: neither. */
+  learned?: PlayerLearned;
   /** How long a skill usually takes, in ms, as the cerebellum has learned (null: not known yet). Default: nothing is known. */
   usualMs?: (skill: string, now: number) => number | null;
   /** How feared a thing in the state is, 0 to 1, as the amygdala has learned (for the thalamus). Default: nothing is. */
@@ -454,6 +457,7 @@ export function createBrain<Ctx>(parts: BrainParts<Ctx>, only?: string[]): Regio
         return surprise && { key: `surprise ${surprise.at} ${surprise.kind}`, note: `Something is not as expected: ${surprise.why}. Plan with that in mind.` };
       },
       checkable,
+      ...(parts.learned ? { learned: { worth: (ws) => parts.learned!.worth(ws, menu().map((s) => s.name)), check: parts.learned.check } } : {}),
       // A routine that has worked three times is named by the planner, once, and saved as a skill.
       ...(chunks
         ? {

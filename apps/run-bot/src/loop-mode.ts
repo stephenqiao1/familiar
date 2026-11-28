@@ -72,6 +72,7 @@ import { REFLEX_SIGNAL, type FiredReflex } from "@familiar/region-reflex";
 import type { BrainArgs, ServerArgs } from "./args.js";
 import { loadBotConfig } from "./bot-config.js";
 import { playerAmygdala } from "./amygdala.js";
+import { playerLearned } from "./prefrontal.js";
 import { NO_READERS } from "@familiar/region-amygdala";
 import { NO_READERS as NO_MODEL_READERS, READERS } from "@familiar/region-cerebellum";
 import { LEAVE_IT } from "@familiar/region-cingulate";
@@ -398,6 +399,7 @@ export async function runLoop(server: ServerArgs, brainArgs: BrainArgs): Promise
       cingulate,
       conditions,
       usualMs: cerebellum.usualMs,
+      learned: playerLearned({ scorebook, trusted: cerebellumSettings.trusted, amygdala: { store: associations, settings: fearSettings, area: () => view.place?.area ?? null }, usualMs: cerebellum.usualMs }),
       ...(map ? { usual: map } : {}),
       notes,
       chunks: { chains, targetAsKind, learned: learnedStore },

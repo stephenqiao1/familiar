@@ -177,6 +177,102 @@ entries named in brackets hold the evidence.*
 
 **Status.** Open. A summary: when an entry below closes one of these, update it here too.
 
+## The prefrontal cortex, stage one: what the bot has learned, and a check of the plan, logged only (2026-11-28)
+
+*How it works is in [brain.md](brain.md), "The prefrontal cortex: what things are worth, and a
+check of the plan". Nothing reads either yet: the planner is not shown the lines, and no plan
+waits on the check.*
+
+**What was built.** `worth.ts` turns what the scorebook, the amygdala and the cerebellum have
+learned into at most 8 lines; `check.ts` gives each step of a plan that names a skill a usual
+time, a chance and a learned harm, and calls it poor below one chance in three or at a feared
+harm. Both go to the prefrontal trace; `pnpm brain-report` sets each judged step against what
+became of it.
+
+**The worth block in three situations** (live, the Claude planner).
+
+Hungry, the only cow out of reach, 99 s in:
+
+```
+Step 1 (go_to at nearest:cow) has gone badly before: go_to worked 0 of 8 times.
+go_to: worked 0 of 8 times, here it usually leaves you worse off.
+```
+
+Stranded on high ground with no path to base, 216 s in:
+
+```
+Step 1 (go_to at pos:36,140,32) has gone badly before: go_to worked 0 of 16 times.
+Step 2 (go_to at pos:20,110,24) has gone badly before: go_to worked 0 of 16 times.
+Step 3 (return_to_base) has gone badly before: return_to_base worked 0 of 11 times.
+go_to: worked 0 of 16 times, here it usually leaves you worse off.
+return_to_base: worked 0 of 11 times, here it usually leaves you worse off.
+```
+
+Ordinary play near the base, 463 s in:
+
+```
+return_to_base: worked 0 of 16 times, here it usually leaves you worse off.
+go_to: worked 176 of 216 times, about 2.9s, here it usually leaves you worse off.
+```
+
+(These were logged before one change made from reading them: a skill's poor record is now said
+once for all the steps that use it, "Steps 1 and 2 (go_to) have gone badly before: go_to worked
+0 of 16 times.", and not again in the ability's own line.)
+
+**The check against what happened** (107 plans: two runs of `cortex-check notes`, 34 plans, and
+20 minutes of ordinary play with Jev and the Claude planner, 73 plans; each judged step counted
+once while its plan's steps stood).
+
+| | Steps judged | Reached | Failed or stuck | Finished |
+|---|---|---|---|---|
+| The cow scene: steps thought poor | 22 | 12 | 12 (100%) | 0 |
+| The cow scene: steps not thought poor | 59 | 20 | 15 (75%) | 5 |
+| Ordinary play: steps thought poor | 7 | 2 | 1 (50%) | 1 |
+| Ordinary play: steps not thought poor | 143 | 56 | 48 (86%) | 8 |
+
+**What it shows. The check, as it stands, is not worth switching on.** In a scene built to
+fail it is right every time it speaks, but it speaks late. In ordinary play it flagged 2 of the
+58 steps reached, and 48 of the other 56 went wrong anyway. Why:
+
+- **A skill's record is not a step's record.** The motor area starts `go_to` again and again
+  for one step: 178 runs ended "done" in 20 minutes, most of them a hop of under a second. So
+  `go_to` reads "worked 176 of 216 times, about 0.7 s" while 15 walking steps were given up for
+  running "over 3 times its usual" time. The scorebook counts runs of a skill anywhere; what a
+  plan needs is what became of steps like this one.
+- **Most stuck steps were not the skill's doing.** 28 of the 47 stuck reports in ordinary play
+  were a "give up when" the planner wrote that was true from the start ("need safety below
+  ..."); 2 were a step that never got to run. No record of the skill can foresee either.
+- **Too new to judge.** A record is trusted from 5 finished runs. In the cow scene the first 15
+  failures came before that.
+- **Nothing was said about a particular thing** in these runs (no chest emptied, nothing met
+  three times in a row), so the per-thing half of the check went unused. Live check 1 (the chest
+  empty four times) is where it should show.
+
+**Would fix.** Keep a record of steps (the skill and the kind of thing it was aimed at:
+finished, stuck, and how long it took as a step) where the motor area already reports them, and
+give it to the check as one more source beside the skill's record. That is a general store with
+one writer, not a rule for `go_to`. Until then stage three would send back few plans, and not
+the ones that fail.
+
+**Other limits.**
+
+- **What the lines can say is narrower than asked.** The scorebook keeps runs and successes for
+  a skill anywhere, not here or at this thing, so "worked 9 of 10 times here" is "worked 9 of 10
+  times"; only "leaves you better or worse off" is about here. The cerebellum knows a skill's
+  time for any target, not this one.
+- **Two lines of trust are first guesses**: an association is said from a sureness of 0.5 (the
+  amygdala has no line of its own), and a skill's record from the cerebellum's `trusted` runs.
+- **"Leaves you worse off" was said of nearly everything** in these runs (the threshold, 0.02,
+  sits inside the scorebook's usual noise). It may tell the planner little.
+- **Fears and likes are found by name**: a kind in the state, an item carried, or a word in the
+  goal's text. A fear of a place or of a sign is not said (the planner could not act on its
+  name).
+- **The check judges any step that names a skill**, with or without a target (the spec said a
+  skill and a target; many skills take none).
+- **No live run had the worth block capped**: the longest was 5 lines and about 400 characters.
+- **One run was lost**: the machine slept 6 s into the first ordinary-play run and woke 15
+  minutes later; it is left out of the table.
+
 ## Looking inward at rest (stage four of the two regions that watch)
 
 *Built and run live 2026-11-28. How it works is in [brain.md](brain.md), "Looking inward".

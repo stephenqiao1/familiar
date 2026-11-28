@@ -1,5 +1,6 @@
 import type { Goal, HoldBack, NameRequest, Plan, Planner, Region, Step, Workspace } from "@familiar/contracts";
 import type { Area } from "@familiar/neocortex";
+import type { PlanCheck } from "./check.js";
 import type { Notes } from "./notes.js";
 
 export interface PrefrontalOptions {
@@ -42,6 +43,12 @@ export interface PrefrontalOptions {
    * whoever gives this says when not to (asleep). Default: never.
    */
   review?(ws: Workspace): { key: string | number; memories: string[]; feeling: string | null } | null;
+  /**
+   * What the bot has learned: `worth` gives it in a few lines (worth.ts) as things stand, and
+   * `check` judges a plan's steps by it (check.ts; null with no step to judge). Both are worked
+   * out with each plan and go to the trace only: the planner is not shown them, and nothing waits on them. Default: neither.
+   */
+  learned?: { worth(ws: Workspace): string[]; check(ws: Workspace, steps: Step[]): PlanCheck | null };
   /** How often to re-plan, in ms. Default: 15 000. */
   everyMs?: number;
   /** Give up on a plan after this long. Default: 60 000. */
@@ -147,9 +154,12 @@ export function createPrefrontalRegion(options: PrefrontalOptions): Region {
       const cap = maxSteps === undefined ? [] : [`Plan at most ${maxSteps} steps.`];
       const situation = [describe(ws), ...(instruction ? [instruction] : []), ...cap].join("\n");
       const shown = ws.goal;
+      // What the bot has learned, as things stood when the planner was asked.
+      const worth = options.learned?.worth(ws) ?? [];
       const noted = options.notes?.list().map(({ key, text }) => ({ key, text }));
       const plan = await planner.plan({ situation, currentGoal: shown, ...(noted ? { notes: noted } : {}), ...(woken ? { woken: woken.note } : {}) }, signal);
       const steps = plan.steps.slice(0, maxSteps).map(asStep);
+      const check = options.learned?.check(ws, steps) ?? null;
       const reported = Math.min(shown?.steps.length ?? 0, Math.max(0, Math.round(plan.stepsDone ?? 0)));
       // The goal may have moved on while the planner thought (the motor area finishes steps itself): go by how it stands now.
       const now = ws.goal?.setAt === shown?.setAt ? ws.goal : shown;
@@ -180,7 +190,7 @@ export function createPrefrontalRegion(options: PrefrontalOptions): Region {
         const given = await (planner.nameRoutine?.(routine, signal) ?? Promise.resolve(null)).catch(() => null);
         named = { routine: routine.steps, doneWhen: routine.doneWhen, ...(given ? { given } : {}), as: options.naming!.named(routine, given) };
       }
-      return { proposals: [], trace: { planner: planner.name, situation, plan, ...(woken ? { [woken.wait ? "told" : "woken"]: woken.note } : {}), ...(refused ? { goalKept: refused } : advanced ? { stepFinished: true } : {}), ...(notes ? { notes } : {}), ...(named ? { named } : {}) } };
+      return { proposals: [], trace: { planner: planner.name, situation, plan, ...(worth.length ? { worth } : {}), ...(check ? { check } : {}), ...(woken ? { [woken.wait ? "told" : "woken"]: woken.note } : {}), ...(refused ? { goalKept: refused } : advanced ? { stepFinished: true } : {}), ...(notes ? { notes } : {}), ...(named ? { named } : {}) } };
     },
   };
 }

@@ -103,6 +103,12 @@ export interface Scorebook {
    * kind of thing, else the skill.
    */
   cutShort(skill: string, aim?: Aim): number;
+  /**
+   * What is kept for the most particular thing known about such a run (that chest, else that kind
+   * of thing, else the skill): what it adds to how the skill turns out, and how many runs in a row
+   * have not finished. Null: nothing is kept for it. Reading changes nothing.
+   */
+  particular(skill: string, aim?: Aim): { expected: number; unfinished: number } | null;
   /** Every particular thing something has been learned about (each once): the bot's memory of places. */
   things(): Required<Aim>[];
   /** Every adjustment learned so far, for saving. */
@@ -174,6 +180,10 @@ export function createScorebook(saved: SavedScore[] = []): Scorebook {
       const before = entry.cutShort ?? 0;
       entry.cutShort = before + 1;
       return before;
+    },
+    particular(skill, aim) {
+      const entry = book.get(mostParticular(skill, aim));
+      return entry ? { expected: entry.expected, unfinished: entry.cutShort ?? 0 } : null;
     },
     things() {
       if (things.of !== book.size) {
