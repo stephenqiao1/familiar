@@ -4,13 +4,14 @@
 // The planner is the echo planner with a fixed plan (or a list: it moves to the next when a stuck
 // step wakes it), so only Jev is a model here. `claude` runs the stuck scene once with the Claude planner.
 // `notes` and `nonotes` are the planner's notes, with the Claude planner (run only when named).
+// `worth` and `noworth` are the planner shown what the bot has learned, or not (the Claude planner; run only when named).
 // `skill` is chunks: a routine done three times becomes one skill (`skilljev`: the same with Jev choosing).
 // `cost` is an hour of ordinary play before and after (`--minutes` to change the hour).
 // `surprise` is the sensory area: something added to and removed from a place the bot knows.
 //   pnpm cortex-check [--runs 5] [scene ...]
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { playerNumber, rcon, sleep } from "./primitive-check/world.ts";
-import { after, BOT, freshPlaza, play, type Tick } from "./live.ts";
+import { after, BOT, freshPlaza, HOME, play, type Tick } from "./live.ts";
 import { finishedSteps, surpriseReport, type CortexTick } from "./cortex-report.ts";
 
 interface Run {
@@ -183,6 +184,14 @@ const scenes: Record<string, () => Promise<Row>> = {
   },
 
   /** 6, without notes: the same scene, to see what the notes change. */
+  /** The planner shown what the bot has learned: a chest that has not paid four times, and another that would. */
+  async worth() {
+    return row("7 what it has learned, shown (hungry; two chests it remembers as holding bread, the near one now out of reach and tried four times; the Claude planner, cortex.worth 1)", await times(() => worthRun(1)));
+  },
+  /** The same scene with the lines only logged, to compare. */
+  async noworth() {
+    return row("7 what it has learned, not shown (the same scene, cortex.worth 0)", await times(() => worthRun(0)));
+  },
   async nonotes() {
     return row("6 without notes (the same scene, cortex.notes 0)", await times(() => notesRun(0)));
   },
@@ -361,6 +370,72 @@ async function notesRun(notes: number): Promise<Run> {
   };
 }
 
+/**
+ * One run of the worth scene. The planner is told only of chests the bot has opened, so first,
+ * by typed commands and with no model, the bot takes bread from two chests: one near, one far.
+ * It remembers both as holding plenty. Then the near one is shut in a bedrock box (no way to
+ * it), and the bot tries it four times and fails each time. Then the whole brain runs, hungry,
+ * with the Claude planner and no notes, keeping what was learned: what it is told of the game
+ * says the near chest holds bread, and only its own experience says it cannot be had.
+ * Counted: plans that aim a step at each chest, runs started at each, and when it first held bread.
+ */
+async function worthRun(worth: number): Promise<Run> {
+  const [near, far] = ["68 151 40", "46 151 40"];
+  const id = (at: string) => `pos:${at.split(" ").join(",")}`;
+  await freshPlaza();
+  for (const at of [near, far]) for (const command of [`setblock ${at} chest`, `item replace block ${at} container.0 with bread 64`]) rcon(command);
+  const home = async () => {
+    for (const command of [`clear ${BOT} bread`, `tp ${BOT} ${HOME}`]) rcon(command);
+    await sleep(800);
+  };
+  const tries = await play(
+    async ({ say }) => {
+      await sleep(17_000);
+      for (const at of [far, near]) {
+        say(`do take_items ${id(at)}`);
+        await sleep(14_000);
+        say("stop");
+        await home();
+      }
+      rcon("fill 62 150 34 74 156 46 bedrock outline");
+      for (let i = 0; i < 4; i++) {
+        say(`do take_items ${id(near)}`);
+        await sleep(12_000);
+        say("stop");
+        await home();
+      }
+    },
+    { plan: { goal: "Carry some bread.", steps: [], reason: "", wants: [{ item: "bread", count: 4 }] }, settings: STILL },
+  );
+  const tried = tries.flatMap((t) => (t.skillEvents ?? []).filter((e) => e.skill === "take_items" && e.type !== "started").map((e) => `${e.target === id(near) ? "near" : e.target === id(far) ? "far" : "?"} ${e.type}`));
+  let hungryAt = 0;
+  const ticks = await play(
+    async () => {
+      rcon(`effect give ${BOT} hunger 60 255 true`);
+      for (let waited = 0; waited < 60 && !(playerNumber("foodLevel") <= 8); waited++) await sleep(1000);
+      rcon(`effect clear ${BOT} hunger`);
+      hungryAt = Date.now();
+      await sleep(100_000);
+    },
+    { whole: true, keep: true, settings: { ...STILL, cortex: { worth, notes: 0 } }, flags: ["--planner", "claude"] },
+  );
+  const plans = ticks.flatMap((t) => t.regions.filter((r) => r.region === "prefrontal" && r.trace?.plan).map((r) => ({ at: t.timestamp, trace: r.trace as Record<string, any> })));
+  const aimed = (at: string) => plans.filter((p) => (p.trace.plan.steps as (string | { target?: string })[]).some((s) => typeof s !== "string" && s.target === id(at)));
+  const started = (at: string) => ticks.flatMap((t) => (t.skillEvents ?? []).filter((e) => e.type === "started" && e.target === id(at))).length;
+  const learned = plans.filter((p) => ((p.trace.worth ?? []) as string[]).some((line) => line.includes(id(near)))).length;
+  const shown = plans.filter((p) => String(p.trace.situation).includes("What you have learned:") && String(p.trace.situation).split("What you have learned:")[1]!.includes(id(near))).length;
+  const bread = ticks.find((t) => (t.state.data.self.inventory.bread ?? 0) > 0);
+  const first = plans.find((p) => aimed(near).includes(p) || aimed(far).includes(p));
+  const errors = ticks.flatMap((t) => t.regions.filter((r) => r.region === "prefrontal" && (r as { error?: string }).error)).length;
+  const line = (plans.find((p) => p.trace.worth)?.trace.worth as string[] | undefined)?.find((l) => l.includes(id(near)));
+  return {
+    ticks,
+    // As expected: the four tries were learned, the planner was shown them (or not, with worth 0), and no plan failed. What it then did is the finding.
+    ok: learned > 0 && errors === 0 && (worth > 0 ? shown > 0 : shown === 0),
+    note: `learning by hand: ${count(tried)}; ${plans.length} plans (${errors} failed), ${learned} with the near chest in what was learned ("${line ?? "no line"}"), ${shown} shown it; plans aimed at the near chest ${aimed(near).length}, at the far chest ${aimed(far).length}; first chest aimed at: ${first ? (aimed(near).includes(first) ? "near" : "far") : "neither"}; runs started at the near chest ${started(near)}, at the far ${started(far)}; bread in hand ${bread ? `${sec(bread.timestamp - hungryAt)} s after it was hungry` : "never"}`,
+  };
+}
+
 /** What instinct chooses in the learned-skill scene when it is not Jev: the learned skill once there is one, else take bread, then eat it. */
 const ROUTINE = [
   { when: "not need hunger below 0.4", choose: "take_items_then_eat" },
@@ -425,7 +500,7 @@ async function skillRun(jev: boolean): Promise<Run> {
 }
 
 const MINUTES = flag("minutes", 60);
-const OFF = { motor: 0, conditions: 0, holdBack: 0, goalGate: 0, sensory: 0, notes: 0, chunks: 0 };
+const OFF = { motor: 0, conditions: 0, holdBack: 0, goalGate: 0, sensory: 0, notes: 0, chunks: 0, worth: 0 };
 
 /** One arm of the cost scene: ordinary play at the base for a while, with Jev and the Claude planner, and the cortex as given. */
 async function costArm(name: string, cortex: object | undefined): Promise<{ ticks: Tick[]; line: string }> {
@@ -474,7 +549,7 @@ async function stuckRun(): Promise<Run> {
 }
 
 /** The scenes that call the Claude planner are run only when named. */
-const PAID = ["claude", "notes", "nonotes", "cost"];
+const PAID = ["claude", "notes", "nonotes", "cost", "worth", "noworth"];
 /** A long scene that is run only when named. */
 const LONG = ["skilljev"];
 const names = wanted.length ? wanted : Object.keys(scenes).filter((name) => !PAID.includes(name) && !LONG.includes(name));

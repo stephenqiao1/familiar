@@ -252,6 +252,9 @@
       "mismatch": 1,
       "expectations": 1,
       "timing": 1
+    },
+    "cortex": {
+      "worth": 0
     }
   },
   "Brave": {

@@ -123,6 +123,28 @@ describe("what the bot has learned, beside a plan", () => {
     expect(store.goal()).toMatchObject({ text: "eat", steps: ["loot", "then eat"] });
   });
 
+  it("shows the planner the lines under a heading, by the strength, and says how many", async () => {
+    const lines = ["eat: worked 9 of 10 times.", "go_to: worked 1 of 9 times.", "idle: about 3s.", "sleep: about 8s."];
+    const ask = async (show: number | undefined, guidance = false) => {
+      const requests: PlanRequest[] = [];
+      const asking: Planner = { name: "fixed", plan: async (request) => (requests.push(request), planner.plan(request)) };
+      const out = await createPrefrontalRegion({ planner: asking, describe: () => "calm", ...(guidance ? { guidance: () => ({ instruction: "Think again.", maxSteps: 2 }) } : {}), learned: { worth: () => lines, check: () => null, ...(show === undefined ? {} : { show }) } }).run(createWorkspace().viewFor("prefrontal"), new AbortController().signal);
+      return { situation: requests[0]!.situation, trace: out.trace as Record<string, unknown> };
+    };
+    const full = await ask(1);
+    expect(full.situation).toBe(`calm\nWhat you have learned:\n${lines.map((l) => `- ${l}`).join("\n")}`);
+    expect(full.trace).toMatchObject({ worth: lines, worthShown: 4 });
+    // A quarter strength: a quarter of the lines the cap allows (2 of 8), and of the characters.
+    expect((await ask(0.25)).situation).toBe(`calm\nWhat you have learned:\n- ${lines[0]}\n- ${lines[1]}`);
+    // Before any guidance for this plan.
+    expect((await ask(1, true)).situation).toBe(`${full.situation}\nThink again.\nPlan at most 2 steps.`);
+    // At 0 (and with no strength given): the situation and the trace are as they were.
+    const [off, unset] = [await ask(0), await ask(undefined)];
+    expect(off.situation).toBe("calm");
+    expect(off.trace).not.toHaveProperty("worthShown");
+    expect(off).toEqual(unset);
+  });
+
   it("logs neither when nothing is learned and no step can be judged", async () => {
     const store = createWorkspace();
     const out = await createPrefrontalRegion({ planner, describe: () => "", learned: { worth: () => [], check: () => null } }).run(store.viewFor("prefrontal"), new AbortController().signal);

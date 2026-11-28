@@ -1882,13 +1882,15 @@ marked `retired` in the file, and its name stays taken. It is never deleted.
 ### The prefrontal cortex: what things are worth, and a check of the plan
 
 The prefrontal cortex is still one planner call. Around it, code works out two things from what
-the bot itself has learned. So far (stage one) both are **logged only**: the planner is not shown
-them and no plan waits on them.
+the bot itself has learned. The lines can be **shown to the planner** (`cortex.worth`, stage
+two). The check is still **logged only**: no plan waits on it.
 
 ```
- scorebook (dopamine) ─┐
- associations (amygdala)├─► sources ─► worth.ts ─► lines   ─► trace `worth`
- models (cerebellum)  ─┘     (plain)  check.ts ─► verdicts ─► trace `check`
+ scorebook (dopamine) ─┐                                    ┌─► trace `worth`
+ associations (amygdala)├─► sources ─► worth.ts ─► lines ───┤
+ models (cerebellum)  ─┘     (plain)                        └─► cortex.worth × the caps ─► the situation,
+                                                                 under "What you have learned:"
+                                       check.ts ─► verdicts ─► trace `check`
                                           ▲
                               the plan's steps (after the planner answers)
 ```
@@ -1915,8 +1917,23 @@ them and no plan waits on them.
   row at that thing, whichever is worse) and the learned harm of its target. A step is `poor`
   below a chance of one in three, or at a harm the amygdala counts as feared (`POOR`). A step
   that is only words is not judged; a plan with none has no check.
-- **Trace.** Prefrontal: `worth` (the lines, left out when there are none) and `check` (`steps`,
-  `overall`, and `poor` naming the first poor step).
+- **Shown to the planner** (`cortex.worth`, 0 to 1; `shownWorth` and `worthBlock` in `worth.ts`).
+  The first lines, up to the setting's share of the caps (at 0.5: 4 lines and 300 characters),
+  go into the situation after everything else it describes and before any guidance for this
+  plan, under "What you have learned:", a dash before each. Above 0 the planner's role gains one
+  line (`CORTEX_ROLE.worth` in `engine-claude`): this is the agent's own experience, and where
+  it differs from what the planner knows of the game in general, the experience counts. At 0
+  the situation, the role and the trace are as they were.
+- **Size.** The block is at most 639 characters at full strength (`worthRoom`: the heading, 600
+  characters of lines, a dash and a line break for each of 8). The thalamus's limit
+  (`thalamus.limits.prefrontal`, 4,000) is on the view it hands over, counted as JSON before
+  the text is written: the block is not in the view and takes none of that room, and neither do
+  the note lines (memories, the reflex note, the condition vocabulary) or the planner's own
+  notes. Nothing caps the planner's text as a whole (2,300 to 4,000 characters in ordinary
+  play), so the block's own cap is what bounds what it adds.
+- **Trace.** Prefrontal: `worth` (the lines, left out when there are none), `worthShown` (how
+  many of them the planner was shown; left out when none) and `check` (`steps`, `overall`, and
+  `poor` naming the first poor step).
 - **Report.** `pnpm brain-report <log>` has a PREFRONTAL section
   (`scripts/prefrontal-report.ts`): how many plans had something to say, and each judged step
   set against what became of it (failed, stuck, finished, not reached) while the plan's steps
@@ -1930,10 +1947,10 @@ them and no plan waits on them.
   shown to the planner), `holdBack` (how far a hold-back's own strength and end count),
   `goalGate` (the goal channel), `sensory` (how much of each surprise is shared; 0: no sensory
   area), `notes` (above 0: the planner keeps notes), `chunks` (above 0: chains are noted and saved as
-  skills). With all at 0 the cortex is two areas that only pass the goal down.
+  skills), `worth` (how much of what the bot has learned the planner is shown; 0 for now). With all at 0 the cortex is two areas that only pass the goal down.
 - **What the planner may say** follows the settings (`PlannerExtras` in `engine-claude`): steps
   in full with `motor` and `conditions` on, graded hold-backs with `holdBack` on, a priority
-  with `motor` or `goalGate` on, expectations with `sensory` and `conditions` on, notes with `notes` on. With all off it
+  with `motor` or `goalGate` on, expectations with `sensory` and `conditions` on, notes with `notes` on, the line on its own experience with `worth` on. With all off it
   is asked exactly what it was asked before.
 - **Trace.** Every area: `ports`. Motor: `step` (the one under way), `advanced` (which step, and
   why), `stuck`, `unread`, `skillProblem`, `cannotStart`. Prefrontal: `woken`, `goalKept`, `notes` (`kept`, `changed`, `added`, `dropped`, `lapsed`,
@@ -1948,7 +1965,7 @@ them and no plan waits on them.
   skills learned and how often each was run.
 - **Live.** `pnpm cortex-check [--runs 5] [scene ...]`: `plan`, `stuck`, `staystill`, `retreat`,
   `surprise`, `skill`; `skilljev` (the skill scene with Jev choosing, long); and, only when named because they call the Claude planner, `notes`, `nonotes`
-  (the same scene with notes off), `cost` (ordinary play before and after, `--minutes` each) and `claude` (one run with the Claude planner). The echo planner takes a list of plans
+  (the same scene with notes off), `worth`, `noworth` (a chest that has failed the bot four times and one that would pay, with what it has learned shown or not), `cost` (ordinary play before and after, `--minutes` each) and `claude` (one run with the Claude planner). The echo planner takes a list of plans
   (`--plan '[{...},{...}]'`) and moves to the next each time a stuck step wakes it.
 
 ## The basal ganglia: who goes ahead

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { chanceOf, WORTH, worthLines, type Learned, type WorthSources } from "./worth.js";
+import { chanceOf, shownWorth, WORTH_HEADING, worthBlock, worthRoom, WORTH, worthLines, type Learned, type WorthSources } from "./worth.js";
 
 const sources = (over: Partial<WorthSources> = {}): WorthSources => ({ value: () => null, time: () => null, feared: () => [], ...over });
 const record = (runs: number, successes: number, expected = 0, more: Partial<Learned> = {}): Learned => ({ runs, successes, expected, ...more });
@@ -69,5 +69,32 @@ describe("what the bot has learned, in lines", () => {
     expect(chanceOf({ runs: 10, successes: 9, inARow: 4 })).toBeCloseTo(1 / 5);
     expect(chanceOf({ runs: 10, successes: 9, inARow: 1 })).toBe(0.5);
     expect(chanceOf({ runs: 0, successes: 0 })).toBe(0.5);
+  });
+});
+
+describe("how much of it the planner is shown", () => {
+  const lines = Array.from({ length: 8 }, (_, i) => `skill_${i}: worked ${i} of 9 times.`);
+
+  it("shows none at 0, all at 1, and the first of them between", () => {
+    expect(shownWorth(lines, 0)).toEqual([]);
+    expect(shownWorth(lines, 1)).toEqual(lines);
+    expect(shownWorth(lines, 0.5)).toEqual(lines.slice(0, 4));
+    expect(shownWorth(lines, 0.01)).toEqual([]); // one line allowed, but only 6 characters
+    expect(shownWorth(lines, 2)).toEqual(lines);
+    expect(shownWorth(lines, -1)).toEqual([]);
+  });
+
+  it("puts the lines under a heading, and nothing at all with no lines", () => {
+    expect(worthBlock(["a.", "b."])).toBe(`${WORTH_HEADING}\n- a.\n- b.`);
+    expect(worthBlock([])).toBe("");
+  });
+
+  it("is never longer than its room, whatever the lines", () => {
+    const long = Array.from({ length: 30 }, (_, i) => `${"x".repeat(20 + ((i * 37) % 90))}.`);
+    for (const strength of [0, 0.1, 0.25, 0.5, 0.75, 1]) {
+      for (let from = 0; from < long.length; from++) expect(worthBlock(shownWorth(long.slice(from), strength)).length).toBeLessThanOrEqual(worthRoom(strength));
+    }
+    expect(worthRoom(0)).toBe(0);
+    expect(worthRoom(1)).toBe(WORTH_HEADING.length + 1 + 600 + 16);
   });
 });

@@ -16,11 +16,14 @@ export interface CortexSettings {
   notes: number;
   /** Above 0: a chain of abilities that has finished the same kind of step three times is saved as a skill of its own (0: nothing is noted or saved). */
   chunks: number;
+  /** How much of what the bot has learned the planner is shown, under "What you have learned:" (0: none of it, and the planner is told nothing of it). */
+  worth: number;
 }
 
-export const DEFAULT_CORTEX: CortexSettings = { motor: 1, conditions: 1, holdBack: 1, goalGate: 1, sensory: 1, notes: 1, chunks: 1 };
+/** (The parts of the prefrontal extension start at 0 until their live checks pass.) */
+export const DEFAULT_CORTEX: CortexSettings = { motor: 1, conditions: 1, holdBack: 1, goalGate: 1, sensory: 1, notes: 1, chunks: 1, worth: 0 };
 /** Every part off: the cortex as it was with two areas. */
-export const NO_CORTEX: CortexSettings = { motor: 0, conditions: 0, holdBack: 0, goalGate: 0, sensory: 0, notes: 0, chunks: 0 };
+export const NO_CORTEX: CortexSettings = { motor: 0, conditions: 0, holdBack: 0, goalGate: 0, sensory: 0, notes: 0, chunks: 0, worth: 0 };
 
 /** What is wrong with the settings, or null. */
 export function cortexProblem(settings: CortexSettings): string | null {

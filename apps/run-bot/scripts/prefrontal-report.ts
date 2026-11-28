@@ -20,6 +20,8 @@ interface StepCheck {
 interface PlanTrace {
   plan?: { goal: string; steps: (string | { text: string; skill?: string; target?: string })[] };
   worth?: string[];
+  /** How many of the lines the planner was shown (left out: none). */
+  worthShown?: number;
   check?: { steps: StepCheck[]; overall: string; poor?: string };
   goalKept?: string;
 }
@@ -79,7 +81,7 @@ export function prefrontalReport(ticks: PrefrontalTick[]): string[] {
   const [poor, fine] = [judged.filter((j) => j.poor), judged.filter((j) => !j.poor)];
   const row = (name: string, list: Judged[]) => `  ${name.padEnd(28)}| ${String(list.length).padStart(5)} | ${String(reached(list).length).padStart(7)} | ${share(wrong(list).length, reached(list).length).padEnd(16)} | ${reached(list).filter((j) => j.outcome === "finished").length}`;
   return [
-    `  plans: ${plans.length}; with something learned to say: ${withWorth.length} (${blocks.length} different blocks, ${withWorth.length ? (withWorth.reduce((n, p) => n + p.worth!.length, 0) / withWorth.length).toFixed(1) : 0} lines and ${withWorth.length ? Math.round(withWorth.reduce((n, p) => n + p.worth!.join("\n").length, 0) / withWorth.length) : 0} characters on average)`,
+    `  plans: ${plans.length}; with something learned to say: ${withWorth.length} (${blocks.length} different blocks, ${withWorth.length ? (withWorth.reduce((n, p) => n + p.worth!.length, 0) / withWorth.length).toFixed(1) : 0} lines and ${withWorth.length ? Math.round(withWorth.reduce((n, p) => n + p.worth!.join("\n").length, 0) / withWorth.length) : 0} characters on average); shown to the planner in ${plans.filter((p) => p.worthShown).length} of them`,
     `  plans with a step to check: ${checked.length}; with a step the check thought poor: ${poorPlans.length}`,
     "  The check against what happened (each judged step once while its plan's steps stood):",
     `  ${"".padEnd(28)}| steps | reached | failed or stuck  | finished`,

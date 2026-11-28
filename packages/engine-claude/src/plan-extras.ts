@@ -15,6 +15,8 @@ export interface PlannerExtras {
   expect?: boolean;
   /** The planner keeps notes between plans. */
   notes?: boolean;
+  /** The situation says what the agent has learned. */
+  worth?: boolean;
 }
 
 export const fullSteps = z
@@ -74,5 +76,8 @@ export const CORTEX_ROLE = {
   notes:
     "You keep a few notes between plans (notes): you remember nothing else from one plan to the next. Use them for what you have tried and how it went, what you are waiting for, and what you decided and why. " +
     "They are few (5 at the most) and short, so keep only what will change a later plan, and drop a note once it no longer matters. Read your notes before you plan: do not repeat what a note says failed.",
+  worth:
+    "The situation may say what the agent itself has learned (\"What you have learned\"): how its abilities have turned out, what it has come to fear or like, and steps that have gone badly. " +
+    "That is its own experience in this world: where it differs from what you know of the game in general, go by the experience.",
   expect: "You can say what you expect to find (expect). You are told at once when an expectation does not hold, or when a place the agent knows well is not as it usually is.",
 };

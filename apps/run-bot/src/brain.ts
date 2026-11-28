@@ -457,7 +457,7 @@ export function createBrain<Ctx>(parts: BrainParts<Ctx>, only?: string[]): Regio
         return surprise && { key: `surprise ${surprise.at} ${surprise.kind}`, note: `Something is not as expected: ${surprise.why}. Plan with that in mind.` };
       },
       checkable,
-      ...(parts.learned ? { learned: { worth: (ws) => parts.learned!.worth(ws, menu().map((s) => s.name)), check: parts.learned.check } } : {}),
+      ...(parts.learned ? { learned: { worth: (ws) => parts.learned!.worth(ws, menu().map((s) => s.name)), check: parts.learned.check, show: cortex.worth } } : {}),
       // A routine that has worked three times is named by the planner, once, and saved as a skill.
       ...(chunks
         ? {

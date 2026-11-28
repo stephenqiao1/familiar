@@ -177,6 +177,68 @@ entries named in brackets hold the evidence.*
 
 **Status.** Open. A summary: when an entry below closes one of these, update it here too.
 
+## The prefrontal cortex, stage two: the planner is shown what the bot has learned (2026-11-28)
+
+*How it works is in [brain.md](brain.md), "The prefrontal cortex: what things are worth, and a
+check of the plan".*
+
+**What changed.** `cortex.worth` (0 to 1) shows the planner the lines of stage one, in the
+situation under "What you have learned:". The setting is the share of the caps shown (at 1: up
+to 8 lines and 600 characters). Above 0 the planner's role gains one line: this is the agent's
+own experience, and it counts over what the planner knows of the game in general. It ships at
+0, where the situation, the role and the trace are as they were (tested).
+
+**Live check** (`cortex-check worth noworth`, 5 runs each, the Claude planner, notes off). The
+bot remembers two chests as holding bread. The near one is then shut in bedrock and tried four
+times by hand, each try failing. Then the whole brain runs, hungry.
+
+| | Runs | As expected | Plans | Plans aimed at the near chest | Runs started at the near chest |
+|---|---|---|---|---|---|
+| Shown (worth 1) | 5 | 5 | 39 | 0 | 2 (in 1 run) |
+| Not shown (worth 0) | 5 | 5 | 39 | 3 (in 2 runs) | 8 (in 4 runs) |
+
+Shown, every plan had the line "take_items at pos:68,151,40: not finished the last 4 times."
+and no plan sent the bot there; 7 of 39 reasons spoke of how things had turned out ("take_items
+works well at this chest"), against 2 of 39 not shown. In every run the bot had bread within
+seconds either way.
+
+**What this does and does not show.**
+
+- The difference is small (0 of 39 plans against 3 of 39) and in the right direction. It is not
+  proof: the planner without the block mostly avoided the near chest too, because the bot's
+  memories already said "Failed to take items (No path to the goal!)" in both arms.
+- The check asked for was "a chest empty four times". That cannot arise: the bot sees a chest is
+  empty at the first look, remembers it, and the planner is told so under Storage. The block
+  adds nothing there. The scene here is the nearest case where the description and the
+  experience disagree (the chest is remembered as full, and cannot be reached).
+- The planner is only told of chests the bot has opened, so both chests had to be opened first.
+- The runs started at the near chest were instinct's and dopamine's own, not the planner's
+  steps. The block does not reach them.
+
+**Limits.**
+
+- A skill's record is still not a step's record (stage one's finding). The ability lines
+  ("go_to: worked 7 of 8 times, about 0.5s") count the motor area's short hops, so they flatter
+  walking. The lines for a particular thing and for a step of the goal are the useful ones.
+- "Better or worse off" is now said beyond 0.05 (was 0.02, which said "worse off" of nearly
+  every skill that only costs effort). Still a guess: learned values in a day of play lie
+  between about -0.1 and 0.05.
+- Nothing caps the planner's text as a whole. The thalamus's limit is on the view, as JSON,
+  before the text is written; the block, the note lines and the planner's notes are outside it.
+  The block's own cap (639 characters with its heading at full strength) is the only bound on
+  what it adds. In these runs the text was 3,563 characters on average and 3,981 at most with
+  the block, 3,215 and 3,490 without.
+- The strength scales how much is shown, not what: at 0.5 the first 4 lines in the stage-one
+  order. Nothing chooses lines by how much they matter to this plan beyond that order.
+- Not checked live: what a block of feared and liked things does to a plan (no association
+  became sure enough in these runs).
+
+**The whole brain with it on.** `neuro-check` with `cortex.worth` at 1 for every bot: 146 checks
+pass and 4 fail (`night`, `dark`, and two in `far`), the same four that fail without it.
+
+**Suggested value.** 1 for a bot that plays with the Claude planner: it cost about 350
+characters a plan here and never made a plan worse. Left at 0 until you say.
+
 ## The prefrontal cortex, stage one: what the bot has learned, and a check of the plan, logged only (2026-11-28)
 
 *How it works is in [brain.md](brain.md), "The prefrontal cortex: what things are worth, and a

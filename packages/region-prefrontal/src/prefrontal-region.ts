@@ -2,6 +2,7 @@ import type { Goal, HoldBack, NameRequest, Plan, Planner, Region, Step, Workspac
 import type { Area } from "@familiar/neocortex";
 import type { PlanCheck } from "./check.js";
 import type { Notes } from "./notes.js";
+import { shownWorth, worthBlock } from "./worth.js";
 
 export interface PrefrontalOptions {
   /** What makes the plan (an LLM, or a stand-in). */
@@ -46,9 +47,11 @@ export interface PrefrontalOptions {
   /**
    * What the bot has learned: `worth` gives it in a few lines (worth.ts) as things stand, and
    * `check` judges a plan's steps by it (check.ts; null with no step to judge). Both are worked
-   * out with each plan and go to the trace only: the planner is not shown them, and nothing waits on them. Default: neither.
+   * out with each plan and go to the trace, and nothing waits on them. `show` (0 to 1) is how much
+   * of `worth` the planner is shown, added to the situation under "What you have learned:"
+   * (default 0: none, and the situation is as it was).
    */
-  learned?: { worth(ws: Workspace): string[]; check(ws: Workspace, steps: Step[]): PlanCheck | null };
+  learned?: { worth(ws: Workspace): string[]; check(ws: Workspace, steps: Step[]): PlanCheck | null; show?: number };
   /** How often to re-plan, in ms. Default: 15 000. */
   everyMs?: number;
   /** Give up on a plan after this long. Default: 60 000. */
@@ -152,10 +155,11 @@ export function createPrefrontalRegion(options: PrefrontalOptions): Region {
       lastRun = Date.now();
       const { instruction, maxSteps } = options.guidance?.(ws) ?? {};
       const cap = maxSteps === undefined ? [] : [`Plan at most ${maxSteps} steps.`];
-      const situation = [describe(ws), ...(instruction ? [instruction] : []), ...cap].join("\n");
-      const shown = ws.goal;
-      // What the bot has learned, as things stood when the planner was asked.
+      // What the bot has learned, as things stood when the planner was asked; and as much of it as the planner is shown.
       const worth = options.learned?.worth(ws) ?? [];
+      const worthShown = shownWorth(worth, options.learned?.show ?? 0);
+      const situation = [describe(ws), ...(worthShown.length ? [worthBlock(worthShown)] : []), ...(instruction ? [instruction] : []), ...cap].join("\n");
+      const shown = ws.goal;
       const noted = options.notes?.list().map(({ key, text }) => ({ key, text }));
       const plan = await planner.plan({ situation, currentGoal: shown, ...(noted ? { notes: noted } : {}), ...(woken ? { woken: woken.note } : {}) }, signal);
       const steps = plan.steps.slice(0, maxSteps).map(asStep);
@@ -190,7 +194,7 @@ export function createPrefrontalRegion(options: PrefrontalOptions): Region {
         const given = await (planner.nameRoutine?.(routine, signal) ?? Promise.resolve(null)).catch(() => null);
         named = { routine: routine.steps, doneWhen: routine.doneWhen, ...(given ? { given } : {}), as: options.naming!.named(routine, given) };
       }
-      return { proposals: [], trace: { planner: planner.name, situation, plan, ...(worth.length ? { worth } : {}), ...(check ? { check } : {}), ...(woken ? { [woken.wait ? "told" : "woken"]: woken.note } : {}), ...(refused ? { goalKept: refused } : advanced ? { stepFinished: true } : {}), ...(notes ? { notes } : {}), ...(named ? { named } : {}) } };
+      return { proposals: [], trace: { planner: planner.name, situation, plan, ...(worth.length ? { worth } : {}), ...(worthShown.length ? { worthShown: worthShown.length } : {}), ...(check ? { check } : {}), ...(woken ? { [woken.wait ? "told" : "woken"]: woken.note } : {}), ...(refused ? { goalKept: refused } : advanced ? { stepFinished: true } : {}), ...(notes ? { notes } : {}), ...(named ? { named } : {}) } };
     },
   };
 }

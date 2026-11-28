@@ -34,7 +34,7 @@ export const WORTH = {
   lines: 8,
   chars: 600,
   /** How it usually turns out counts as better or worse off beyond this. */
-  better: 0.02,
+  better: 0.05,
   /** A thing predicting this much harm is feared; this much good, liked. */
   feared: 0.3,
   liked: 0.3,
@@ -137,3 +137,33 @@ export function worthLines(ask: WorthAsk, sources: WorthSources, caps: { lines: 
   }
   return kept;
 }
+
+/** The heading the lines are shown to the planner under. */
+export const WORTH_HEADING = "What you have learned:";
+
+/**
+ * The lines the planner is shown at this strength, 0 to 1: the first of them, up to that share of
+ * the caps (whole lines only). At 0 none; at 1 all of them. So the block, heading and all, is
+ * never longer than `worthRoom(strength)` characters.
+ */
+export function shownWorth(lines: readonly string[], strength: number, caps: { lines: number; chars: number } = WORTH): string[] {
+  const share = Math.max(0, Math.min(1, strength));
+  const most = { lines: Math.ceil(share * caps.lines), chars: Math.round(share * caps.chars) };
+  const kept: string[] = [];
+  let chars = 0;
+  for (const line of lines) {
+    if (kept.length >= most.lines || chars + line.length + (kept.length ? 1 : 0) > most.chars) break;
+    chars += line.length + (kept.length ? 1 : 0);
+    kept.push(line);
+  }
+  return kept;
+}
+
+/** The lines as the planner reads them: under the heading, one to a line. Empty with no lines. */
+export const worthBlock = (lines: readonly string[]): string => (lines.length ? [WORTH_HEADING, ...lines.map((line) => `- ${line}`)].join("\n") : "");
+
+/** The most characters the block can add to the planner's text at this strength (the heading, the lines, a dash before each, and the line breaks). */
+export const worthRoom = (strength: number, caps: { lines: number; chars: number } = WORTH): number => {
+  const share = Math.max(0, Math.min(1, strength));
+  return share === 0 ? 0 : WORTH_HEADING.length + 1 + Math.round(share * caps.chars) + 2 * Math.ceil(share * caps.lines);
+};

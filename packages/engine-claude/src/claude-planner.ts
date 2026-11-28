@@ -97,7 +97,7 @@ export class ClaudePlanner implements Planner {
     this.model = options.model ?? "claude-sonnet-5-5";
     this.effort = options.effort ?? "medium";
     const extras = options.extras ?? {};
-    this.role = options.role ?? [DEFAULT_ROLE, ...(extras.steps ? [CORTEX_ROLE.steps] : []), ...(extras.holdBack ? [CORTEX_ROLE.holdBack] : []), ...(extras.priority ? [CORTEX_ROLE.priority] : []), ...(extras.expect ? [CORTEX_ROLE.expect] : []), ...(extras.notes ? [CORTEX_ROLE.notes] : [])].join(" ");
+    this.role = options.role ?? [DEFAULT_ROLE, ...(extras.steps ? [CORTEX_ROLE.steps] : []), ...(extras.holdBack ? [CORTEX_ROLE.holdBack] : []), ...(extras.priority ? [CORTEX_ROLE.priority] : []), ...(extras.expect ? [CORTEX_ROLE.expect] : []), ...(extras.notes ? [CORTEX_ROLE.notes] : []), ...(extras.worth ? [CORTEX_ROLE.worth] : [])].join(" ");
     this.schema = PlanSchema.extend({ ...(extras.steps ? { steps: fullSteps } : {}), ...(extras.holdBack ? { holdBack: fullHoldBack } : {}), ...(extras.priority ? { priority: PRIORITY } : {}), ...(extras.expect ? { expect: EXPECT } : {}), ...(extras.notes ? { notes: NOTES, dropNotes: DROP_NOTES } : {}) }) as unknown as typeof PlanSchema;
   }
 
