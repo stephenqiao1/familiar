@@ -12,6 +12,7 @@ export { appliesTo, neutral, sameAction, skillOf, type Term, type TermKind } fro
 export { BODY_FIRST, bodyFirst, type BodyFirstOptions } from "./terms/body-first.js";
 export { desperateEasesRestraint } from "./terms/desperate-eases-restraint.js";
 export { givenUp } from "./terms/given-up.js";
+export { heldBack, type HeldBackOptions } from "./terms/held-back.js";
 export { holdForWant } from "./terms/hold-for-want.js";
 export { learnedValue, VALUE_WEIGHT } from "./terms/learned-value.js";
 export { restraint } from "./terms/restraint.js";

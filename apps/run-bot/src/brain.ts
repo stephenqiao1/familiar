@@ -1,4 +1,4 @@
-import { bodyFirst, CONFLICT_SIGNAL, createBasalGanglia, createGoalChannel, createGoalStack, DEFAULT_SELECTION, desperateEasesRestraint, HABIT_SIGNAL, share, type SelectionSettings, type Striatum, givenUp, holdForWant, learnedValue, restraint, restYields, standingChoice, stay, switching, urgeLoosensStay } from "@familiar/basal-ganglia";
+import { bodyFirst, CONFLICT_SIGNAL, createBasalGanglia, createGoalChannel, createGoalStack, DEFAULT_SELECTION, heldBack, desperateEasesRestraint, HABIT_SIGNAL, share, type SelectionSettings, type Striatum, givenUp, holdForWant, learnedValue, restraint, restYields, standingChoice, stay, switching, urgeLoosensStay } from "@familiar/basal-ganglia";
 import { patienceOf, selectionInputs, type SelectionParts } from "./selection-inputs.js";
 import { bodyOf, partsOf } from "./body-channels.js";
 export { patienceOf } from "./selection-inputs.js";
@@ -792,6 +792,7 @@ function unanswered(needs: readonly NeedReading[]): number {
 /** The deciding layers: the only regions that read a view of the state. */
 const PLANNER = "prefrontal";
 const MOTOR = "motor";
+const INSTINCT = "instinct";
 /** The regions whose proposals are the body's own (reflexes, urges, the turn of the head, bedtime): what they do is never part of a learned skill. */
 const BODY_REGIONS = ["reflex", "medulla", "brainstem", "colliculus", "reticular"];
 const SENSORY = "sensory";
@@ -919,6 +920,8 @@ export function createArbiter<Ctx>(parts: SelectionParts<Ctx>): Arbiter {
       holdForWant({ holdOf: read.holdOf }), //                                       no-go: while something is wanted (deciders only)
       restraint({ strengthOf: read.brakeStrengthOf, brake: read.brake }), //         no-go: the patience brake on what has cost the bot (deciders only)
       desperateEasesRestraint({ desperateOf: read.desperateOf, most: read.desperateEases }), // on restraint: a desperate need loosens it
+      // no-go: a choice the goal holds back (the planner's veto), on instinct's choices, habits and the goal's own steps; never a reflex or upkeep, and it eases as a vital need presses
+      heldBack({ strength: (parts.cortex ?? DEFAULT_CORTEX).veto, chosen: (c) => c.region === INSTINCT || c.region === STRIATUM || c.region === MOTOR, holdOf: read.vetoOf, pressing: read.desperateOf }),
       // no-go: a request of the body holds back the deciders' rivals for the same body parts
       bodyFirst({ strength: selection.bodyFirst, body: (c) => c.layer === 0 && c.region !== STRIATUM, clash: (asks, option, ws) => rivals(uses(asks.action, ws), uses(option.action, ws)) }),
       // no-go: a decider's choice to do nothing yields to a step of the goal the motor area is carrying out

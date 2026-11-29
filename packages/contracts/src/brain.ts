@@ -46,8 +46,10 @@ export interface Step {
 
 /** One soft reflex a goal holds back, how strongly, and until when. */
 export interface HoldBack {
-  /** The reflex's name, or the skill it proposes. */
+  /** The reflex's name, or the skill it proposes; or an ability, to hold back the deciders' choice of it (a veto). */
   name: string;
+  /** For an ability: the kind of thing it is held back from being aimed at (e.g. "zombie"). Left out: whatever it is aimed at. */
+  of?: string;
   /** 0 (not at all) to 1 (as far as a reflex can be held back). */
   strength: number;
   /** When it ends: "step" (when the step under way as it was set is finished) or a number of seconds. Left out: with the goal. */

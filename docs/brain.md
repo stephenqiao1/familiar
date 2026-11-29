@@ -1885,9 +1885,26 @@ marked `retired` in the file, and its name stays taken. It is never deleted.
 
 ### The prefrontal cortex: what things are worth, and a check of the plan
 
-The prefrontal cortex is one planner call, or two when a plan is sent back. Around it, code
-works out two things from what the bot itself has learned. The lines can be **shown to the
-planner** (`cortex.worth`). The check can **send a poor plan back once** (`cortex.check`).
+The prefrontal cortex is one planner call, or two when a plan is sent back. Around it are four
+parts of code, each with a strength in `cortex` (0: as the brain was before):
+
+| Part | Setting | What it does |
+|---|---|---|
+| What things are worth | `worth` | The planner is shown what the bot itself has learned |
+| The plan check | `check` | A plan with a poor step is sent back once |
+| The goal stack | `stack` | A goal is set aside and comes back, instead of being wiped |
+| The veto | `veto` | A hold-back on an ability holds back the choice of it |
+
+```
+            ┌──────────── what the bot has learned ────────────┐
+            ▼                                                  ▼
+   the situation ──► PLANNER ──► plan ──► the plan check ──► the goal channel ──► ws.goal
+   (+ worth lines)      ▲                  │ poor: once more      (rule 5: set aside     │ hold-backs on
+                        └──────────────────┘                       or replace)           ▼ abilities
+                                                                              basal ganglia: `held-back`
+```
+
+The first two come from what the bot has learned:
 
 ```
  scorebook (dopamine) ─┐                                    ┌─► trace `worth`
@@ -2011,11 +2028,34 @@ planner** (`cortex.worth`). The check can **send a poor plan back once** (`corte
     standing one and leaves the rest.
   - **Log.** A tick with goals set aside has `setAside` (the goals); a tick on which one was set
     aside, resumed or dropped has `goalEvents` (`what`, `goal`, `stepsDone`, `steps`, `why`).
+- **The veto** (`cortex.veto`, 0 to 1). A hold-back could only damp a soft reflex; what Jev,
+  a habit or the motor area chose was only ever persuaded. Now a hold-back that names an
+  **ability** (optionally `of` a kind of thing: `{ name: "attack", of: "zombie", strength: 1 }`)
+  also holds back the choice of it. It is one more no-go term in the basal ganglia, `held-back`
+  (`packages/basal-ganglia/src/terms/held-back.ts`):
+
+  ```
+  score × (1 − cortex.veto × the hold-back's strength × (1 − desperate))
+  ```
+
+  - **Who it bears on:** candidates from instinct, the striatum (a habit) and the motor area.
+    Never a reflex, and never the body's own upkeep (the medulla's urges).
+  - **It gives way to a vital need.** `desperate` is the hypothalamus's signal, the same one
+    `desperate-eases-restraint` goes by: at 1 the veto is off.
+  - **At most 2 for a goal** (`MOST_VETOES` in `apps/run-bot/src/selection-inputs.ts`,
+    `vetoOf`): the first two hold-backs that name an ability. They end with the goal, or sooner
+    by their own end ("until the step is done", "for 30 seconds").
+  - **A name that is both** a reflex's skill and an ability ("eat", "attack", "flee") does both:
+    the reflex is damped as before, and the choice is held back.
+  - **Log.** The basal ganglia already say which term changed who won: the winner's reason ends
+    "decided by held-back".
+  - **The planner** is told of it only with `veto` and `holdBack` both above 0
+    (`CORTEX_ROLE.veto`, and `of` in the hold-back's schema).
 - **Report.** `pnpm brain-report <log>` has a PREFRONTAL section
   (`scripts/prefrontal-report.ts`): how many plans had something to say, and each judged step
   set against what became of it (failed, stuck, finished, not reached) while the plan's steps
   stood, for steps the check thought poor and for those it did not; and the plans sent back,
-  with how the second answers' steps then went; and the goals set aside, resumed and dropped.
+  with how the second answers' steps then went; the goals set aside, resumed and dropped; and the choices the veto changed.
 
 ### Settings, trace and checks
 
@@ -2025,10 +2065,10 @@ planner** (`cortex.worth`). The check can **send a poor plan back once** (`corte
   shown to the planner), `holdBack` (how far a hold-back's own strength and end count),
   `goalGate` (the goal channel), `sensory` (how much of each surprise is shared; 0: no sensory
   area), `notes` (above 0: the planner keeps notes), `chunks` (above 0: chains are noted and saved as
-  skills), `worth` (how much of what the bot has learned the planner is shown), `check` (how readily a poor plan is sent back; 0 for now), `stack` (how deep the goal stack is and how long a goal waits; 0 for now). With all at 0 the cortex is two areas that only pass the goal down.
+  skills), `worth` (how much of what the bot has learned the planner is shown), `check` (how readily a poor plan is sent back; 0 for now), `stack` (how deep the goal stack is and how long a goal waits; 0 for now), `veto` (how far a hold-back on an ability holds back the choice of it; 0 for now). With all at 0 the cortex is two areas that only pass the goal down.
 - **What the planner may say** follows the settings (`PlannerExtras` in `engine-claude`): steps
   in full with `motor` and `conditions` on, graded hold-backs with `holdBack` on, a priority
-  with `motor` or `goalGate` on, expectations with `sensory` and `conditions` on, notes with `notes` on, the line on its own experience with `worth` on, `under` with `stack` on. With all off it
+  with `motor` or `goalGate` on, expectations with `sensory` and `conditions` on, notes with `notes` on, the line on its own experience with `worth` on, `under` with `stack` on, a hold-back on an ability with `veto` on. With all off it
   is asked exactly what it was asked before.
 - **Trace.** Every area: `ports`. Motor: `step` (the one under way), `advanced` (which step, and
   why), `stuck`, `unread`, `skillProblem`, `cannotStart`. Prefrontal: `woken`, `goalKept`, `notes` (`kept`, `changed`, `added`, `dropped`, `lapsed`,
@@ -2043,7 +2083,7 @@ planner** (`cortex.worth`). The check can **send a poor plan back once** (`corte
   skills learned and how often each was run.
 - **Live.** `pnpm cortex-check [--runs 5] [scene ...]`: `plan`, `stuck`, `staystill`, `retreat`,
   `surprise`, `skill`; `skilljev` (the skill scene with Jev choosing, long); and, only when named because they call the Claude planner, `notes`, `nonotes`
-  (the same scene with notes off), `stack`, `nostack` (a forced retreat mid-task, the goal set aside or wiped), `check` (the notes scene with notes off and poor plans sent back; compare `nonotes`), `worth`, `noworth` (a chest that has failed the bot four times and one that would pay, with what it has learned shown or not), `cost` (ordinary play before and after, `--minutes` each) and `claude` (one run with the Claude planner). The echo planner takes a list of plans
+  (the same scene with notes off), `veto`, `noveto` (the goal holds back eating, Jev choosing; long, run only when named), `stack`, `nostack` (a forced retreat mid-task, the goal set aside or wiped), `check` (the notes scene with notes off and poor plans sent back; compare `nonotes`), `worth`, `noworth` (a chest that has failed the bot four times and one that would pay, with what it has learned shown or not), `cost` (ordinary play before and after, `--minutes` each) and `claude` (one run with the Claude planner). The echo planner takes a list of plans
   (`--plan '[{...},{...}]'`) and moves to the next each time a stuck step wakes it.
 
 ## The basal ganglia: who goes ahead
@@ -2071,6 +2111,7 @@ tick, what each term added or scaled, the go total, the no-go total and the scor
 | `hold-for-want` | no-go | deciders | While something is wanted, options that do not serve the pressing need are scaled down |
 | `restraint` | no-go | deciders | The patience brake on what has cost the bot |
 | `desperate-eases-restraint` | works on `restraint` | deciders | A desperate need takes up to half of the brake off |
+| `held-back` | no-go | instinct, habits, the motor area | A choice the goal holds back (the planner's veto) is scaled by `1 − cortex.veto × its strength`, less as a vital need presses |
 | `body-first` | no-go | deciders | A request of the body in the same contest scales rivals down (below) |
 | `rest-yields` | no-go | deciders and habits | While a step of the goal (the motor area's proposal) is in the contest, a choice to do nothing with the body (idle) is scaled by `1 − cortex.motor` |
 

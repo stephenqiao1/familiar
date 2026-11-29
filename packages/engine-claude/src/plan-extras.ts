@@ -19,6 +19,8 @@ export interface PlannerExtras {
   worth?: boolean;
   /** A goal can be set aside under another (a detour) and come back. */
   stack?: boolean;
+  /** A hold-back may name an ability, to hold back the choice of it. */
+  veto?: boolean;
 }
 
 export const fullSteps = z
@@ -65,11 +67,24 @@ export const UNDER = z
 
 export const DROP_NOTES = z.array(z.string()).describe("Keys of notes you no longer need, to drop at once. Empty if none.");
 
+/** The hold-backs when one may also name an ability (a veto on choosing it). */
+export const vetoHoldBack = z
+  .array(
+    z.object({
+      name: z.string().describe("A reflex from the list the situation gives, or one of the listed abilities: naming an ability holds back the agent's own choice of it (its faster part, its habits, and your steps)."),
+      of: z.string().optional().describe("For an ability only: the kind of thing it must not be aimed at (for example zombie). Leave out to hold the ability back whatever it is aimed at."),
+      strength: z.number().describe("How far to hold it back, from 0 (not at all) to 1 (as far as it can be)."),
+      untilStepDone: z.boolean().optional().describe("True to hold it back only until the step now under way is finished."),
+      forSeconds: z.number().optional().describe("Hold it back for this many seconds only. Leave out (and untilStepDone too) to hold it back for as long as the goal."),
+    }),
+  )
+  .describe("Reflexes to hold back while pursuing this goal, and at most 2 abilities the agent must not choose, each with how strongly and until when. Life-saving reflexes cannot be held back. Empty unless the goal needs it.");
+
 /** A hold-back as the model wrote it (a name, or a name with a strength and an end), in the plan's own form. */
-export function asHoldBack(held: string | { name: string; strength: number; untilStepDone?: boolean | undefined; forSeconds?: number | undefined }) {
+export function asHoldBack(held: string | { name: string; strength: number; untilStepDone?: boolean | undefined; forSeconds?: number | undefined; of?: string | undefined }) {
   if (typeof held === "string") return held;
-  const { name, strength, untilStepDone, forSeconds } = held;
-  return { name, strength, ...(untilStepDone ? { until: "step" as const } : forSeconds && forSeconds > 0 ? { until: forSeconds } : {}) };
+  const { name, strength, untilStepDone, forSeconds, of } = held;
+  return { name, strength, ...(of ? { of } : {}), ...(untilStepDone ? { until: "step" as const } : forSeconds && forSeconds > 0 ? { until: forSeconds } : {}) };
 }
 
 /** What the planner is told about each extra, added to its role. */
@@ -89,5 +104,8 @@ export const CORTEX_ROLE = {
     "A goal can be set aside and come back. When something must be dealt with first, give that as the goal with under true: the current goal waits, with its steps and how far it got, and returns when the detour's steps are finished. " +
     "Goals set aside are listed (\"Set aside\"). To drop a detour and go back at once, give the set-aside goal's text again as the goal, word for word, without under. " +
     "Any other goal given without under is a new main goal, and what was set aside is given up. A goal waits at most ten minutes.",
+  veto:
+    "You can also forbid a choice: name one of the listed abilities in holdBack (with of, the kind of thing, to forbid it only against that) and the agent will not choose it while this goal stands, however much its faster part wants to. " +
+    "At most 2 at a time. It does not stop a reflex that saves its life or its body's own upkeep, and it gives way when a vital need presses hard (it will still eat when starving).",
   expect: "You can say what you expect to find (expect). You are told at once when an expectation does not hold, or when a place the agent knows well is not as it usually is.",
 };

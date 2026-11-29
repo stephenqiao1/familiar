@@ -7,6 +7,7 @@ export interface PrefrontalTick {
   timestamp: number;
   regions: { region: string; trace?: Record<string, unknown> }[];
   skillEvents?: { skill: string; type: string; target?: string }[];
+  winner?: { region: string; reason: string; action: { skill?: string } } | null;
   /** What happened to the goals set aside on this tick (the goal stack). */
   goalEvents?: { what: "set aside" | "resumed" | "dropped"; goal: string; stepsDone: number; steps: number; why: string }[];
 }
@@ -100,6 +101,14 @@ function stackLines(ticks: PrefrontalTick[]): string[] {
   ];
 }
 
+/** The veto: choices the "held-back" term changed (the winner's reason names it). */
+function vetoLines(ticks: PrefrontalTick[]): string[] {
+  const changed = ticks.filter((t) => /decided by [^;]*held-back/.test(t.winner?.reason ?? ""));
+  if (!changed.length) return ["  choices the veto changed: none"];
+  const by = [...changed.reduce((m, t) => m.set(`${t.winner!.action.skill ?? "?"} (${t.winner!.region})`, (m.get(`${t.winner!.action.skill ?? "?"} (${t.winner!.region})`) ?? 0) + 1), new Map<string, number>())].sort((a, b) => b[1] - a[1]);
+  return [`  choices the veto changed: ${changed.length} ticks; what won in its place: ${by.map(([k, n]) => `${k} x${n}`).join(", ")}`];
+}
+
 export function prefrontalReport(ticks: PrefrontalTick[]): string[] {
   const plans = ticks.map((t) => trace<PlanTrace>(t, "prefrontal")).filter((p) => p.plan);
   if (!plans.length) return ["  no plans in this log"];
@@ -121,6 +130,7 @@ export function prefrontalReport(ticks: PrefrontalTick[]): string[] {
     row("steps it did not", fine),
     ...sentBackLines(plans, judged),
     ...stackLines(ticks),
+    ...vetoLines(ticks),
     ...poor.slice(0, 8).map((j) => `    poor: step ${j.step + 1} ${j.skill}${j.target ? ` at ${j.target}` : ""} (${j.poor}; chance ${j.chance === null ? "unknown" : j.chance.toFixed(2)}) of "${j.goal.slice(0, 50)}": ${j.outcome}`),
     ...wrong(fine).slice(0, 8).map((j) => `    missed: step ${j.step + 1} ${j.skill}${j.target ? ` at ${j.target}` : ""} (chance ${j.chance === null ? "unknown" : j.chance.toFixed(2)}) of "${j.goal.slice(0, 50)}": ${j.outcome}`),
   ];

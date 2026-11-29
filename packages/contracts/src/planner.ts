@@ -29,7 +29,7 @@ export interface Plan {
   /** Responses to load in advance: when the thing appears, do the skill at once. At most 3. Default: none. */
   ifThen?: IfThen[];
   /** Soft reflexes to hold back while pursuing this goal: a name (in full, for as long as the goal), or with a strength and an end. Default: none. */
-  holdBack?: (string | Pick<HoldBack, "name" | "strength" | "until">)[];
+  holdBack?: (string | Pick<HoldBack, "name" | "strength" | "until" | "of">)[];
   /** Kinds or ids of things to be told about in full from now on (what it is shown is a selection). At most 5. Default: none. */
   detail?: string[];
   /** What to expect while pursuing this goal: the sensory area reports one that does not hold. At most 3. Default: none. */

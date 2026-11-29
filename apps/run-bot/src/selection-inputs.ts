@@ -1,4 +1,4 @@
-import type { CortexSettings } from "@familiar/neocortex";
+import { DEFAULT_CORTEX, type CortexSettings } from "@familiar/neocortex";
 import type { Choice, SelectionSettings } from "@familiar/basal-ganglia";
 import type { Candidate, Skill, State, Workspace } from "@familiar/contracts";
 import { needsNow, situationOf, thingsInView } from "@familiar/minecraft";
@@ -20,7 +20,10 @@ import {
   type Scorebook,
 } from "@familiar/neuromodulators";
 import { COMPETE, DESPERATE_SIGNAL } from "@familiar/region-hypothalamus";
-import { URGE_SIGNAL } from "@familiar/region-brainstem";
+import { lapsed, URGE_SIGNAL } from "@familiar/region-brainstem";
+
+/** A goal's hold-backs on choices: at most this many count. */
+export const MOST_VETOES = 2;
 
 // What the rules about who wins read: the scorebook, the modulators' signals, the needs and the
 // running skill's persistence. One place, so that every term (and the old arbiter kept for
@@ -71,6 +74,11 @@ export function selectionInputs<Ctx>(parts: SelectionParts<Ctx>) {
     const target = "target" in action ? action.target : undefined;
     return [situation(ws.state), target === undefined ? undefined : aimOf(ws.state, target)] as const;
   };
+  /** The kind of thing an option is aimed at: a thing in view or remembered as its kind, "nearest:<kind>" as that kind. */
+  const kindOf = (ws: Workspace, candidate: Candidate) => {
+    const target = "target" in candidate.action ? candidate.action.target : undefined;
+    return target?.startsWith("nearest:") ? target.slice("nearest:".length) : where(ws, candidate)[1]?.kind;
+  };
   return {
     /** What a skill is worth here: its learned benefit against its cost, tilted by the dopamine level. */
     valueOf: (skill: string, ws: Workspace) => skillValue(scorebook.get(situation(ws.state), skill), ws.signals[DOPAMINE_SIGNAL]?.value ?? personality.restingDA),
@@ -95,6 +103,19 @@ export function selectionInputs<Ctx>(parts: SelectionParts<Ctx>) {
     /** The brake itself: patience holds back (or, when low, lets loose). */
     brake: (strength: number, ws: Workspace) => brakeFactor(patienceOf(ws, patience), strength),
     desperateOf: (ws: Workspace) => ws.signals[DESPERATE_SIGNAL]?.value ?? 0,
+    /**
+     * How strongly the goal holds back the choice of this skill right now, 0 to 1: the strongest of its vetoes still in force
+     * that names the skill (and, if it says a kind of thing, that the choice is aimed at one). A veto is a hold-back naming an
+     * ability; the first `MOST_VETOES` of a goal count. They end with the goal, or sooner by their own end.
+     */
+    vetoOf(skill: string, candidate: Candidate, ws: Workspace) {
+      const goal = ws.goal;
+      if (!goal?.holdBack.length) return 0;
+      const graded = (parts.cortex ?? DEFAULT_CORTEX).holdBack;
+      const vetoes = goal.holdBack.filter((h) => parts.skills.some((s) => s.name === h.name)).slice(0, MOST_VETOES);
+      const held = vetoes.filter((h) => h.name === skill && !(graded > 0 && lapsed(h, goal, now())) && (h.of === undefined || kindOf(ws, candidate) === h.of));
+      return Math.max(0, ...held.map((h) => 1 + graded * (h.strength - 1)));
+    },
     /** How much of the brake a desperate need takes off, at most. */
     desperateEases: COMPETE.brakeOff,
     /** The skill was given up on a moment ago and may not be started again yet. */

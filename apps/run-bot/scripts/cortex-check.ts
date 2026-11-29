@@ -4,6 +4,7 @@
 // The planner is the echo planner with a fixed plan (or a list: it moves to the next when a stuck
 // step wakes it), so only Jev is a model here. `claude` runs the stuck scene once with the Claude planner.
 // `notes` and `nonotes` are the planner's notes, with the Claude planner (run only when named).
+// `veto` and `noveto` are the veto: the goal holds back eating, with Jev choosing, hungry and then starving.
 // `stack` and `nostack` are the goal stack: a forced retreat mid-task, with the goal set aside or wiped.
 // `check` is the cow scene with notes off and poor plans sent back (compare with `nonotes`; the Claude planner; run only when named).
 // `worth` and `noworth` are the planner shown what the bot has learned, or not (the Claude planner; run only when named).
@@ -193,6 +194,14 @@ const scenes: Record<string, () => Promise<Row>> = {
   /** The same scene with the lines only logged, to compare. */
   async noworth() {
     return row("7 what it has learned, not shown (the same scene, cortex.worth 0)", await times(() => worthRun(0)));
+  },
+  /** The veto: the goal holds back eating; Jev's choice to eat loses, and wins again when the bot is starving. */
+  async veto() {
+    return row("10 the veto (the goal holds back eat; hungry, then starving; Jev chooses; cortex.veto 1)", await times(() => vetoRun(1)));
+  },
+  /** The same with no veto: a hold-back only damps reflexes, and Jev eats when it likes. */
+  async noveto() {
+    return row("10 without the veto (the same scene, cortex.veto 0)", await times(() => vetoRun(0)));
   },
   /** The goal stack: a forced retreat in the middle of a task sets the goal aside, and it comes back at the step it left. */
   async stack() {
@@ -519,7 +528,7 @@ async function skillRun(jev: boolean): Promise<Run> {
 }
 
 const MINUTES = flag("minutes", 60);
-const OFF = { motor: 0, conditions: 0, holdBack: 0, goalGate: 0, sensory: 0, notes: 0, chunks: 0, worth: 0, check: 0, stack: 0 };
+const OFF = { motor: 0, conditions: 0, holdBack: 0, goalGate: 0, sensory: 0, notes: 0, chunks: 0, worth: 0, check: 0, stack: 0, veto: 0 };
 
 /** One arm of the cost scene: ordinary play at the base for a while, with Jev and the Claude planner, and the cortex as given. */
 async function costArm(name: string, cortex: object | undefined): Promise<{ ticks: Tick[]; line: string }> {
@@ -584,6 +593,58 @@ async function stackRun(stack: number): Promise<Run> {
   };
 }
 
+/**
+ * One run of the veto scene. The echo planner's goal holds back the ability `eat` in full. The
+ * bot carries bread and is made hungry (food about 12 of 20), then left a while; then starved
+ * (food 0, so its health falls) and left again. Counted in each stretch: the ticks on which Jev's choice to
+ * eat lost and the winner's reason named the term, the ticks on which Jev's eat won, and who
+ * started each meal.
+ */
+async function vetoRun(veto: number): Promise<Run> {
+  await freshPlaza();
+  // The goal's words say nothing of food: Jev is not asked to go hungry, only stopped.
+  const plan = { goal: "Stand watch on the plaza.", steps: [], reason: "", holdBack: [{ name: "eat", strength: 1 }] };
+  let [hungryAt, starvingAt] = [0, 0];
+  const drain = async (to: number) => {
+    rcon(`effect give ${BOT} hunger 120 255 true`);
+    for (let waited = 0; waited < 240 && !(playerNumber("foodLevel") <= to); waited++) await sleep(250);
+    rcon(`effect clear ${BOT} hunger`);
+  };
+  const ticks = await play(
+    async () => {
+      rcon(`give ${BOT} bread 8`);
+      await sleep(17_000);
+      await drain(12);
+      hungryAt = Date.now();
+      await sleep(45_000);
+      starvingAt = Date.now();
+      await drain(0);
+      await sleep(60_000);
+    },
+    { whole: true, plan, settings: { ...STILL, cortex: { veto } } },
+  );
+  const stretch = (from: number, to: number) => {
+    const part = ticks.filter((t) => t.timestamp >= from && t.timestamp < to);
+    const jevEat = (t: Tick) => t.winner?.region === "instinct" && t.winner.action.skill === "eat";
+    const proposed = part.filter((t) => ((t.regions.find((r) => r.region === "instinct") as unknown as { proposals?: { action: { skill?: string } }[] } | undefined)?.proposals ?? []).some((p) => p.action.skill === "eat"));
+    // Lost to the veto: Jev offered eat, something else went ahead, and the winner's reason names the term.
+    const lost = proposed.filter((t) => !jevEat(t) && /held-back/.test(t.winner?.reason ?? ""));
+    const won = part.filter(jevEat);
+    // Each meal: who started it, and how hard a vital need pressed then.
+    const meals = part.flatMap((t) => (t.skillEvents ?? []).filter((e) => e.skill === "eat" && e.type === "started").map((e) => ({ by: (e as { by?: string }).by ?? "?", desperate: t.signals.desperate?.value ?? 0, food: t.state.data.self.food })));
+    const desperate = Math.max(0, ...part.map((t) => t.signals.desperate?.value ?? 0));
+    return { lost: lost.length, won: won.length, meals, text: `desperate up to ${desperate.toFixed(2)}: Jev offered eat on ${proposed.length} ticks, lost to the veto on ${lost.length}, went ahead on ${won.length}; meals: ${meals.map((m) => `by ${m.by} at food ${m.food}, desperate ${m.desperate.toFixed(2)}`).join("; ") || "none"}` };
+  };
+  const [hungry, starving] = [stretch(hungryAt, starvingAt - 1), stretch(starvingAt, Infinity)];
+  const jevMeals = [...hungry.meals, ...starving.meals].filter((m) => m.by === "instinct");
+  return {
+    ticks,
+    // As expected with the veto: Jev's eat lost to it, and Jev ate only once a vital need pressed. Without: the term is never named.
+    ok: veto > 0 ? hungry.lost + starving.lost > 0 && jevMeals.every((m) => m.desperate > 0) : hungry.lost + starving.lost === 0,
+    note: `hungry (food about 12): ${hungry.text} | starving (food falling to 0): ${starving.text}`,
+  };
+}
+
 /** One run of the stuck scene. The first plan's only step is a spot in mid-air; the second is a walk it can do. */
 async function stuckRun(): Promise<Run> {
   const cannot = { text: "walk to the high ledge", skill: "go_to", target: `pos:72,${Y + 9},40`, doneWhen: `within 2 of pos:72,${Y + 9},40` };
@@ -612,7 +673,7 @@ async function stuckRun(): Promise<Run> {
 /** The scenes that call the Claude planner are run only when named. */
 const PAID = ["claude", "notes", "nonotes", "cost", "worth", "noworth", "check"];
 /** A long scene that is run only when named. */
-const LONG = ["skilljev"];
+const LONG = ["skilljev", "veto", "noveto"];
 const names = wanted.length ? wanted : Object.keys(scenes).filter((name) => !PAID.includes(name) && !LONG.includes(name));
 const unknown = names.filter((name) => !scenes[name]);
 if (unknown.length) {

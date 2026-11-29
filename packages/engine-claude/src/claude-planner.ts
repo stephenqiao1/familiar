@@ -1,7 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import type { Goal, ItemWant, NameRequest, Plan, Planner, PlanRequest, Review, ReviewRequest } from "@familiar/contracts";
-import { asHoldBack, CORTEX_ROLE, DROP_NOTES, EXPECT, fullHoldBack, NOTES, fullSteps, PRIORITY, UNDER, type PlannerExtras } from "./plan-extras.js";
+import { asHoldBack, CORTEX_ROLE, DROP_NOTES, EXPECT, fullHoldBack, NOTES, fullSteps, PRIORITY, UNDER, vetoHoldBack, type PlannerExtras } from "./plan-extras.js";
 import { z } from "zod";
 
 export interface ClaudePlannerOptions {
@@ -97,8 +97,8 @@ export class ClaudePlanner implements Planner {
     this.model = options.model ?? "claude-sonnet-5-5";
     this.effort = options.effort ?? "medium";
     const extras = options.extras ?? {};
-    this.role = options.role ?? [DEFAULT_ROLE, ...(extras.steps ? [CORTEX_ROLE.steps] : []), ...(extras.holdBack ? [CORTEX_ROLE.holdBack] : []), ...(extras.priority ? [CORTEX_ROLE.priority] : []), ...(extras.expect ? [CORTEX_ROLE.expect] : []), ...(extras.notes ? [CORTEX_ROLE.notes] : []), ...(extras.worth ? [CORTEX_ROLE.worth] : []), ...(extras.stack ? [CORTEX_ROLE.stack] : [])].join(" ");
-    this.schema = PlanSchema.extend({ ...(extras.steps ? { steps: fullSteps } : {}), ...(extras.holdBack ? { holdBack: fullHoldBack } : {}), ...(extras.priority ? { priority: PRIORITY } : {}), ...(extras.expect ? { expect: EXPECT } : {}), ...(extras.notes ? { notes: NOTES, dropNotes: DROP_NOTES } : {}), ...(extras.stack ? { under: UNDER } : {}) }) as unknown as typeof PlanSchema;
+    this.role = options.role ?? [DEFAULT_ROLE, ...(extras.steps ? [CORTEX_ROLE.steps] : []), ...(extras.holdBack ? [CORTEX_ROLE.holdBack] : []), ...(extras.priority ? [CORTEX_ROLE.priority] : []), ...(extras.expect ? [CORTEX_ROLE.expect] : []), ...(extras.notes ? [CORTEX_ROLE.notes] : []), ...(extras.worth ? [CORTEX_ROLE.worth] : []), ...(extras.stack ? [CORTEX_ROLE.stack] : []), ...(extras.veto ? [CORTEX_ROLE.veto] : [])].join(" ");
+    this.schema = PlanSchema.extend({ ...(extras.steps ? { steps: fullSteps } : {}), ...(extras.holdBack ? { holdBack: extras.veto ? vetoHoldBack : fullHoldBack } : {}), ...(extras.priority ? { priority: PRIORITY } : {}), ...(extras.expect ? { expect: EXPECT } : {}), ...(extras.notes ? { notes: NOTES, dropNotes: DROP_NOTES } : {}), ...(extras.stack ? { under: UNDER } : {}) }) as unknown as typeof PlanSchema;
   }
 
   async plan(request: PlanRequest, signal?: AbortSignal): Promise<Plan> {

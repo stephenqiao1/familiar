@@ -40,6 +40,12 @@ entries named in brackets hold the evidence.*
    far threats alone" is still persuasion; a want for an item still exists only while a goal asks
    for it; and a step's proposal at the usual priority (0.5) loses to anything else Jev is sure
    of (see "The neocortex, stage two").
+   **More closed 2026-11-29 by the prefrontal extension.** A forced retreat no longer wipes the
+   planner's goal: it is set aside and comes back at the step it left (`cortex.stack`). The
+   planner can forbid a choice by code, by ability and kind of thing (`cortex.veto`), so "leave
+   zombies alone" is no longer only persuasion for Jev, habits and the plan's own steps.
+   **Still open:** the veto cannot say "far" (it is by kind, not distance), and a soft reflex is
+   still only damped. Both settings ship at 0.
 
 3. **What the bot does depends on what Jev picks, and the live checks are not steady.** With Jev
    in, the same scene passes one run and fails the next. So the dependable checks run on
@@ -176,6 +182,65 @@ entries named in brackets hold the evidence.*
     **Would fix:** add the other dangers as vital needs, and put a time on every memory.
 
 **Status.** Open. A summary: when an entry below closes one of these, update it here too.
+
+## The prefrontal cortex, stage five: a veto on one named choice (2026-11-29)
+
+*How it works is in [brain.md](brain.md), "The veto", and the `held-back` row of the basal
+ganglia's terms.*
+
+**What changed.** `cortex.veto` (0 to 1, ships at 0). A hold-back that names an ability, with
+an optional kind of thing (`{ name: "attack", of: "zombie", strength: 1 }`), holds back the
+choice of it by instinct, a habit or the motor area: one more no-go term, `held-back`, scaling
+the score by 1 − setting × the hold-back's strength. Never a reflex or the body's upkeep. It
+eases as a vital need presses (the hypothalamus's `desperate` signal) and is off when that is
+full. At most 2 for a goal, ending with the goal.
+
+**Live check** (`cortex-check veto noveto`, 5 runs each, Jev choosing, the echo planner). The
+goal's words say only "Stand watch on the plaza"; its hold-back names `eat` at full strength.
+The bot carries bread, is made hungry (food about 12), then starved (food to 0).
+
+| | Runs | As expected | Jev's eat lost to the veto | When Jev ate |
+|---|---|---|---|---|
+| Veto on (1) | 5 | 5 | on 6 to 12 ticks a run ("decided by held-back") | at food 0, with `desperate` at 1.00, every run |
+| Veto off (0) | 5 | 5 | never | at food 3 to 9, with `desperate` at 0 to 0.25 |
+
+So the choice loses while the goal holds it back, and wins again when the bot is starving.
+
+**What this does and does not show.**
+
+- A first version of the scene showed nothing, and that is a finding: with the goal's words
+  saying "do not eat yet", Jev chose to idle with or without the veto, down to food 3. Words
+  alone already persuade Jev most of the time. The veto is for when they do not.
+- With the veto on, the bot does not eat until `desperate` is high: at food 3 it is 0.25, so
+  the choice is still scaled to a quarter. A planner that holds back `eat` in full takes the
+  bot to food 0 before it eats. The body's own urge to eat is also damped by the same
+  hold-back (as it was before this stage), so nothing else feeds it sooner.
+- The Claude planner setting a veto of its own was not checked live: the scene's plan is fixed.
+
+`neuro-check` with all four new settings at 1 for every bot: 145 checks pass and 5 fail. Four
+are the usual ones (`night`, `dark`, two in `far`). The fifth, in `soak`, was "skills are not
+restarted every tick" (306 starts in 718 ticks). It is not from the new parts: `soak` run
+again passed 2 of 2 with them on, and failed 1 of 2 with them off, the same way.
+**The cause is older and still open:** a step whose skill ends at once (a `sleep` or `go_to`
+with no path, or a walk in short hops) is proposed again by the motor area on the next tick, so
+it can start a hundred times in a minute. The givenUp wait and the three-fails rule do not slow
+it. **Would fix:** let a step's skill that just failed wait before the motor area offers it again.
+
+**Problem 2 ("leave far threats alone is still persuasion").** Closed in part. The planner can
+now forbid a choice by code: `attack` or `flee` of a kind of thing, for Jev, a habit and its own
+steps. Not closed: it cannot say "far" (a veto is by kind, not by distance), and a soft reflex
+that would attack or flee is damped as before, not stopped.
+
+**Limits.**
+
+- A veto is by ability and kind only. It cannot name one thing, a distance or a place.
+- A name that is both a reflex's skill and an ability does both at once: there is no way to
+  hold back the choice and leave the reflex alone, or the other way round.
+- It bears on instinct, habits and the motor area. Dopamine's own wants are not held back.
+- The motor area's step for the goal's own vetoed ability is held back too: a plan can forbid
+  what one of its steps asks for. Nothing warns of it (the plan check could).
+- Only the first two hold-backs naming an ability count; a third is ignored in silence.
+- Guesses: 2 for a goal; easing in a straight line with `desperate`.
 
 ## The prefrontal cortex, stage four: a goal is set aside, not wiped (2026-11-29)
 

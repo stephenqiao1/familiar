@@ -256,7 +256,8 @@
     "cortex": {
       "worth": 1,
       "check": 0,
-      "stack": 0
+      "stack": 0,
+      "veto": 0
     }
   },
   "Brave": {
