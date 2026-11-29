@@ -1,6 +1,6 @@
 # Familiar
 
-Familiar is a generic AI player for Minecraft. Each bot has a brain built from separate parts (regions): **reflex**, **medulla**, **brainstem** and **colliculus** (wired-in reactions, body upkeep, the layer that tunes them, and the fast map that turns the head toward sights and sounds), **instinct** (the fast decision model Jev) and **prefrontal cortex** (an LLM that sets goals). The parts share one workspace and an arbiter picks what to do. See [docs/brain.md](docs/brain.md).
+Familiar is a generic AI player for Minecraft. Each bot has a brain built from separate parts (regions): **reflex**, **medulla**, **brainstem** and **colliculus** (wired-in reactions, body upkeep, the layer that tunes them, and the fast map that turns the head toward sights and sounds), **instinct** (the fast decision model Jev) and **prefrontal cortex** (an LLM that sets goals). The parts share one workspace and an arbiter picks what to do. See [docs/brain.md](docs/brain.md). The background on each brain part is in [docs/learning](docs/learning/README.md).
 
 It is a pnpm monorepo of small packages that talk only through shared types in `@familiar/contracts`. Only `@familiar/minecraft` touches Minecraft or Mineflayer; the core, the brain regions and every decision engine stay game-agnostic so they can be reused in other projects.
 

@@ -1,0 +1,563 @@
+<title>Dopamine in Familiar</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: one column of numbered-by-order steps; each step is a picture first, one line of words after. */
+:root{
+  --bg:#f6f8f8; --panel:#ffffff; --fg:#17232a; --muted:#5b6b73; --line:#d5dde0;
+  --da:#b86a00; --da-soft:#fbe9cc; --good:#1f8a5b; --good-soft:#d8f0e4; --bad:#c2413a; --bad-soft:#f8dedb; --blue:#2c6fb3; --blue-soft:#dde9f6; --se:#0f7f86; --se-soft:#d3eef0;
+  --display:"Space Grotesk",system-ui,sans-serif; --body:"Inter",system-ui,sans-serif; --mono:"JetBrains Mono",ui-monospace,monospace;
+}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
+  --bg:#10181c; --panel:#18232a; --fg:#e6eef0; --muted:#93a4ac; --line:#2c3b43;
+  --da:#f2a93b; --da-soft:#4a3410; --good:#4fc08d; --good-soft:#163a2a; --bad:#ef7b73; --bad-soft:#47201d; --blue:#74aee6; --blue-soft:#1b3350; --se:#4fc7cf; --se-soft:#123a3e; color-scheme:dark } }
+:root[data-theme="dark"]{
+  --bg:#10181c; --panel:#18232a; --fg:#e6eef0; --muted:#93a4ac; --line:#2c3b43;
+  --da:#f2a93b; --da-soft:#4a3410; --good:#4fc08d; --good-soft:#163a2a; --bad:#ef7b73; --bad-soft:#47201d; --blue:#74aee6; --blue-soft:#1b3350; --se:#4fc7cf; --se-soft:#123a3e; color-scheme:dark }
+body{background:var(--bg);color:var(--fg);font-family:var(--body);font-size:16px;line-height:1.5}
+.wrap{max-width:980px;margin:0 auto;padding-block:32px 64px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:28px}
+h1{font-family:var(--display);font-size:2.2rem;line-height:1.1;margin:0;text-wrap:balance}
+h2{font-family:var(--display);font-size:1.25rem;margin:0;text-wrap:balance}
+p{margin:0;max-width:65ch}
+.lead{color:var(--muted);font-size:1.05rem}
+.step{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:20px;display:flex;flex-direction:column;gap:14px;min-width:0}
+.note{color:var(--muted);font-size:.92rem}
+.scroll{overflow-x:auto}
+code,.mono{font-family:var(--mono);font-size:.88em}
+svg text{font-family:var(--body);fill:var(--fg)}
+.box{fill:var(--panel);stroke:var(--line);stroke-width:1.5}
+.box.da{fill:var(--da-soft);stroke:var(--da)}
+.box.blue{fill:var(--blue-soft);stroke:var(--blue)}
+.arr{stroke:var(--muted);stroke-width:1.6;fill:none}
+.sub{fill:var(--muted);font-size:11.5px}
+.ttl{font-weight:600;font-size:13.5px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+button{font:inherit;font-size:.9rem;padding:7px 12px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--fg);cursor:pointer}
+button:hover{border-color:var(--da)}
+button:focus-visible,input:focus-visible{outline:2px solid var(--da);outline-offset:2px}
+button.good{border-color:var(--good);color:var(--good)} button.bad{border-color:var(--bad);color:var(--bad)}
+.big{font-family:var(--display);font-size:1.7rem;font-variant-numeric:tabular-nums}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:20px}
+.grid2>*{min-width:0}
+label{display:flex;flex-direction:column;gap:4px;font-size:.9rem;color:var(--muted)}
+input[type=range]{width:100%;accent-color:var(--da)}
+.meter{display:grid;grid-template-columns:86px 1fr 52px;gap:10px;align-items:center;font-size:.9rem}
+.track{height:14px;background:var(--bg);border:1px solid var(--line);border-radius:7px;position:relative;overflow:hidden}
+.fill{position:absolute;top:0;bottom:0;left:0;border-radius:7px}
+.num{font-variant-numeric:tabular-nums;text-align:right;font-family:var(--mono);font-size:.85rem}
+.tug{display:flex;height:30px;border-radius:8px;overflow:hidden;border:1px solid var(--line);background:var(--bg)}
+.tug div{display:flex;align-items:center;justify-content:center;font-size:.8rem;font-weight:600;white-space:nowrap;overflow:hidden;min-width:0}
+.tug .g{background:var(--good-soft);color:var(--good)} .tug .r{background:var(--bad-soft);color:var(--bad)}
+.chip{display:inline-block;padding:3px 9px;border-radius:999px;border:1px solid var(--line);font-size:.85rem;background:var(--bg)}
+.chip.da{border-color:var(--da);background:var(--da-soft)}
+.chip.blue{border-color:var(--blue);background:var(--blue-soft)}
+.fan{display:grid;grid-template-columns:auto auto 1fr;gap:10px 12px;align-items:center}
+.fan .to{color:var(--muted)}
+.bars{display:flex;align-items:flex-end;gap:14px;height:120px}
+.bars div{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:4px;font-size:.8rem;color:var(--muted);height:100%}
+.bars i{display:block;width:100%;max-width:56px;border-radius:5px 5px 0 0;background:var(--da)}
+.win{border-color:var(--good)!important;background:var(--good-soft)}
+.pipe{display:flex;flex-direction:column;gap:10px}
+.phead,.prow{display:grid;grid-template-columns:minmax(0,1fr) 18px minmax(0,220px) 18px minmax(0,1fr);gap:8px;align-items:center}
+.phead{font-size:.75rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+.when{font-family:var(--display);font-size:.95rem;margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
+.io{display:flex;flex-wrap:wrap;gap:6px}
+.ar{color:var(--muted);text-align:center}
+.blk{background:var(--da-soft);border:1.5px solid var(--da);border-radius:8px;padding:10px 12px;display:flex;flex-direction:column;gap:2px;font-size:.85rem}
+.blk b{font-size:.95rem}
+.blk.use{background:var(--blue-soft);border-color:var(--blue)}
+.chip.k1,.chip.k2{border-color:var(--good);background:var(--good-soft)}
+.chip.k3{border-color:var(--da);border-style:dashed;background:var(--panel)}
+.chip.k4{border-color:var(--blue);background:var(--blue-soft)}
+.chip.k5{border-color:var(--bad);background:var(--bad-soft)}
+.chip.k6{border-color:var(--fg);background:var(--panel);font-weight:600}
+@media (max-width:640px){
+  .phead{display:none}
+  .prow{grid-template-columns:1fr;gap:4px;padding:10px;border:1px solid var(--line);border-radius:8px}
+  .ar{transform:rotate(90deg)}
+}
+.tab{display:flex;flex-direction:column;gap:28px;min-width:0}
+.tabs{display:flex;gap:8px;border-bottom:1px solid var(--line);padding-bottom:10px}
+.tabbtn{font-family:var(--display);font-size:1rem;padding:8px 16px}
+.tabbtn[aria-current="page"]{background:var(--fg);color:var(--bg);border-color:var(--fg)}
+.blk.se{background:var(--se-soft);border-color:var(--se)}
+.chip.se{border-color:var(--se);background:var(--se-soft)}
+.chip.k3s{border-color:var(--se);border-style:dashed;background:var(--panel)}
+.formula{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-family:var(--mono);font-size:1rem}
+.formula span{padding:4px 8px;border-radius:6px}
+.f-da{background:var(--da-soft);border:1px solid var(--da)}
+.f-se{background:var(--se-soft);border:1px solid var(--se)}
+.prop.meet{flex-direction:column;justify-content:flex-start;gap:4px}
+.cmp{border-collapse:collapse;width:100%;min-width:520px;font-size:.9rem}
+.cmp th,.cmp td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+.cmp tbody th{color:var(--muted);font-weight:500}
+.c-da{color:var(--da)} .c-se{color:var(--se)}
+.dotstep{width:34px;height:34px;border-radius:50%;border:1.5px solid var(--line);display:flex;align-items:center;justify-content:center;font-size:.85rem;color:var(--muted)}
+.dotstep.on{background:var(--se-soft);border-color:var(--se);color:var(--fg)}
+.prop{border:1px solid var(--line);border-radius:8px;padding:10px 12px;display:flex;justify-content:space-between;gap:10px;font-size:.9rem}
+</style>
+
+<div class="wrap">
+  <nav class="tabs" aria-label="Neuromodulators">
+    <button type="button" class="tabbtn" data-tab="dopamine" id="tabbtn-dopamine">Dopamine</button>
+    <button type="button" class="tabbtn" data-tab="serotonin" id="tabbtn-serotonin">Serotonin</button>
+  </nav>
+  <div class="tab" id="tab-dopamine">
+  <header style="display:flex;flex-direction:column;gap:8px">
+    <h1>Dopamine in Familiar</h1>
+    <p class="lead">One region turns what just happened into a slow level and a scorebook. Both change which skill wins next.</p>
+  </header>
+
+  <section class="step">
+    <h2>The whole path, each tick</h2>
+    <p>Read each row left to right: what goes in, what the block does, what comes out. The numbers follow one example: <strong>a starving bot eats bread</strong>.</p>
+    <div class="pipe">
+      <div class="phead"><span>Goes in</span><span></span><span>Block</span><span></span><span>Comes out</span></div>
+
+      <div class="when">Every tick</div>
+      <div class="prow">
+        <div class="io"><span class="chip">last state: food 4/20</span><span class="chip">this state: food 12/20</span><span class="chip">skill events</span></div>
+        <span class="ar">→</span>
+        <div class="blk"><b>1. Reward rules</b><span>Compare the two states and score what changed.</span></div>
+        <span class="ar">→</span>
+        <div class="io"><span class="chip k1">raw reward +0.32</span></div>
+      </div>
+      <div class="prow">
+        <div class="io"><span class="chip k1">raw reward +0.32</span><span class="chip">how often this rule paid lately: 0</span></div>
+        <span class="ar">→</span>
+        <div class="blk"><b>2. Shrink repeats</b><span>Halve a reward for each recent repeat.</span></div>
+        <span class="ar">→</span>
+        <div class="io"><span class="chip k2">reward +0.32</span><span class="chip da">signal: reward</span></div>
+      </div>
+      <div class="prow">
+        <div class="io"><span class="chip k2">reward +0.32</span><span class="chip">time since last tick</span><span class="chip">resting level 0.5</span></div>
+        <span class="ar">→</span>
+        <div class="blk"><b>3. Slow level</b><span>Fade old rewards, add the new one.</span></div>
+        <span class="ar">→</span>
+        <div class="io"><span class="chip k3">level 0.50 → 0.54</span><span class="chip da">signal: dopamine</span></div>
+      </div>
+      <div class="prow">
+        <div class="io"><span class="chip k2">reward +0.32</span><span class="chip">running skill: eat</span><span class="chip">situation when it started</span></div>
+        <span class="ar">→</span>
+        <div class="blk"><b>4. Skill's episode</b><span>Add up rewards while the skill runs.</span></div>
+        <span class="ar">→</span>
+        <div class="io"><span class="chip k4">episode: eat, hungry by day, outcome +0.32</span></div>
+      </div>
+
+      <div class="when">When the skill ends</div>
+      <div class="prow">
+        <div class="io"><span class="chip k4">episode: eat, outcome +0.32</span><span class="chip">expected so far: 0</span><span class="chip">learning step 0.1</span></div>
+        <span class="ar">→</span>
+        <div class="blk"><b>5. Scorebook</b><span>Surprise = outcome − expected. Move the entry a little.</span></div>
+        <span class="ar">→</span>
+        <div class="io"><span class="chip k5">eat: benefit 1.03, cost 0.97</span><span class="chip da">signal: surprise 0.32</span><span class="chip">saved to scorebook.json</span></div>
+      </div>
+
+      <div class="when">Every tick, for each skill being proposed</div>
+      <div class="prow">
+        <div class="io"><span class="chip k3">level 0.54</span><span class="chip k5">eat: benefit 1.03, cost 0.97</span></div>
+        <span class="ar">→</span>
+        <div class="blk"><b>6. Skill value</b><span>2 × level × benefit − 2 × (1 − level) × cost.</span></div>
+        <span class="ar">→</span>
+        <div class="io"><span class="chip k6">value of eat: +0.22</span></div>
+      </div>
+
+      <div class="when">Where it changes behaviour</div>
+      <div class="prow">
+        <div class="io"><span class="chip k6">value of each skill</span><span class="chip">proposals from all regions (skill, urgency)</span></div>
+        <span class="ar">→</span>
+        <div class="blk use"><b>Arbiter</b><span>Score = urgency + 0.2 × value. Highest wins.</span></div>
+        <span class="ar">→</span>
+        <div class="io"><span class="chip">one action, sent to the skill executor</span></div>
+      </div>
+      <div class="prow">
+        <div class="io"><span class="chip">things in view</span><span class="chip k6">value of heading to each kind</span></div>
+        <span class="ar">→</span>
+        <div class="blk use"><b>Cues</b><span>Want what paid off before.</span></div>
+        <span class="ar">→</span>
+        <div class="io"><span class="chip">proposal: go to it, urgency up to 0.3 (to the arbiter)</span></div>
+      </div>
+      <div class="prow">
+        <div class="io"><span class="chip k3">level 0.54</span></div>
+        <span class="ar">→</span>
+        <div class="blk use"><b>Movement</b><span>Higher level, a little more speed.</span></div>
+        <span class="ar">→</span>
+        <div class="io"><span class="chip">speed drive for walking</span></div>
+      </div>
+    </div>
+    <p class="note">A coloured chip that comes out of one block is the same chip going into a later one. Orange chips are signals shared in the workspace for other regions. The +0.32 is an example figure.</p>
+  </section>
+
+  <section class="step">
+    <h2>How big is a reward?</h2>
+    <div class="grid2">
+      <div style="display:flex;flex-direction:column;gap:8px">
+        <p><strong>Bigger need, bigger reward.</strong> The same meal at three hunger levels.</p>
+        <div class="bars">
+          <div><span>0.72</span><i style="height:100%"></i><span>starving</span></div>
+          <div><span>0.16</span><i style="height:22%"></i><span>peckish</span></div>
+          <div><span>0.01</span><i style="height:2%"></i><span>full</span></div>
+        </div>
+        <p class="note">Reward = how far the need fell × how big it was.</p>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:8px">
+        <p><strong>Repeats shrink.</strong> The same rule paying four times in a row.</p>
+        <div class="bars">
+          <div><span>1</span><i style="height:100%"></i><span>1st</span></div>
+          <div><span>½</span><i style="height:50%"></i><span>2nd</span></div>
+          <div><span>¼</span><i style="height:25%"></i><span>3rd</span></div>
+          <div><span>⅛</span><i style="height:12.5%"></i><span>4th</span></div>
+        </div>
+        <p class="note">It recovers after about five quiet minutes. Punishments never shrink.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="step">
+    <h2>The slow level: try it</h2>
+    <p>Press the buttons to give the bot rewards and watch the <code>dopamine</code> signal. It follows the last three minutes or so, then drifts back to rest.</p>
+    <div class="row">
+      <button class="good" id="t-plus" type="button">+1 good thing</button>
+      <button class="good" id="t-new" type="button">+0.5 something new</button>
+      <button class="bad" id="t-minus" type="button">−1 got hurt</button>
+      <button id="t-wait" type="button">Wait 1 minute</button>
+      <button id="t-reset" type="button">Reset</button>
+      <span class="big" id="t-now" style="margin-left:auto;color:var(--da)">0.50</span>
+    </div>
+    <div class="scroll">
+    <svg id="t-svg" viewBox="0 0 900 230" width="900" height="230" role="img" aria-label="Dopamine level over time">
+      <line x1="50" y1="20" x2="50" y2="200" stroke="var(--line)"/><line x1="50" y1="200" x2="880" y2="200" stroke="var(--line)"/>
+      <line x1="50" y1="110" x2="880" y2="110" stroke="var(--muted)" stroke-dasharray="4 4"/><text class="sub" x="876" y="104" text-anchor="end">rest 0.5</text>
+      <line x1="50" y1="173" x2="880" y2="173" stroke="var(--bad)" stroke-dasharray="2 5"/><text class="sub" x="876" y="188" text-anchor="end">floor 0.15: never gives up forever</text>
+      <text class="sub" x="42" y="24" text-anchor="end">1</text><text class="sub" x="42" y="204" text-anchor="end">0</text>
+      <text class="sub" x="50" y="220">start</text><text class="sub" id="t-end" x="880" y="220" text-anchor="end">10 min</text>
+      <polyline id="t-line" fill="none" stroke="var(--da)" stroke-width="2.5" stroke-linejoin="round" points=""/>
+      <circle id="t-dot" r="5" fill="var(--da)" cx="50" cy="110"/>
+    </svg>
+    </div>
+  </section>
+
+  <section class="step">
+    <h2>The scorebook: learning from surprise</h2>
+    <p>When a skill ends, surprise = what it got − what was expected. Pick how well the skill went, then end it a few times.</p>
+    <div class="grid2">
+      <div style="display:flex;flex-direction:column;gap:12px">
+        <label>How it went this time: <span class="mono" id="s-outv">+1.0</span>
+          <input type="range" id="s-out" min="-1" max="1.5" step="0.1" value="1"></label>
+        <div class="row">
+          <button id="s-run" type="button">Skill ends</button>
+          <button id="s-run5" type="button">Ends 5 times</button>
+          <button class="bad" id="s-die" type="button">Bot dies (−5)</button>
+          <button id="s-reset" type="button">Reset</button>
+        </div>
+        <p class="note">Last surprise: <span class="mono" id="s-sur">none yet</span>. Each run moves things by a tenth of the surprise.</p>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:10px">
+        <div class="meter"><span>Expected</span><div class="track"><div class="fill" id="s-exp" style="background:var(--blue)"></div></div><span class="num" id="s-expv">0.00</span></div>
+        <div class="meter"><span>Benefit</span><div class="track"><div class="fill" id="s-ben" style="background:var(--good)"></div></div><span class="num" id="s-benv">1.00</span></div>
+        <div class="meter"><span>Cost</span><div class="track"><div class="fill" id="s-cost" style="background:var(--bad)"></div></div><span class="num" id="s-costv">1.00</span></div>
+        <p class="note">Good surprises grow benefit and shrink cost. Bad ones do the opposite. As expected catches up, the same result stops being a surprise.</p>
+      </div>
+    </div>
+    <div>
+      <p class="note" style="margin-bottom:6px">One entry per skill, per rough situation:</p>
+      <div class="row"><span class="chip da">attack</span><span class="to">in</span><span class="chip">night</span><span class="chip">threatened</span><span class="chip">hungry</span><span class="chip">underground</span><span class="chip">alone</span></div>
+    </div>
+  </section>
+
+  <section class="step">
+    <h2>Level + scorebook = what a skill is worth</h2>
+    <p>The level decides which side counts more. Drag it, using the benefit and cost you built above.</p>
+    <label>Dopamine level: <span class="mono" id="v-dav">0.50</span>
+      <input type="range" id="v-da" min="0.15" max="1" step="0.01" value="0.5"></label>
+    <div class="tug" id="v-tug"><div class="g" id="v-g">benefit</div><div class="r" id="v-r">cost</div></div>
+    <div class="row"><span>Value</span><span class="big" id="v-val">0.00</span><span class="note mono">= 2 × level × benefit − 2 × (1 − level) × cost</span></div>
+    <p class="note">High level: benefit counts more, so costly but rewarding things look good. Low level: cost counts more, so the bot plays safe.</p>
+    <div class="grid2">
+      <div class="prop" id="v-a"><span>This skill, urgency 0.50</span><span class="mono" id="v-as"></span></div>
+      <div class="prop" id="v-b"><span>A rival skill, urgency 0.55</span><span class="mono">0.55</span></div>
+    </div>
+    <p class="note">The arbiter adds 0.2 × value to urgency. The green one wins. A life-saving reflex (urgency 1) always wins, whatever was learned.</p>
+  </section>
+
+  <section class="step">
+    <h2>Who listens to dopamine</h2>
+    <div class="fan">
+      <span class="chip da">dopamine</span><span class="to">→</span><div class="row"><span class="chip blue">arbiter</span><span class="chip blue">cues</span><span class="chip blue">movement speed</span></div>
+      <span class="chip da">reward</span><span class="to">→</span><div class="row"><span class="chip">noradrenaline: keep at it</span><span class="chip">memory: remember this</span><span class="chip">colliculus: look at it</span></div>
+      <span class="chip da">surprise</span><span class="to">→</span><div class="row"><span class="chip">acetylcholine: pay attention</span><span class="chip">noradrenaline: search</span></div>
+      <span class="chip da">bad_surprise</span><span class="to">→</span><div class="row"><span class="chip">noradrenaline: raise alarm</span></div>
+      <span class="chip da">novelty</span><span class="to">→</span><div class="row"><span class="chip">noradrenaline: explore more</span></div>
+    </div>
+    <p class="note">Orange chips are signals dopamine shares in the workspace. Regions never call each other; they only read these.</p>
+  </section>
+  </div>
+
+  <div class="tab" id="tab-serotonin" hidden>
+  <header style="display:flex;flex-direction:column;gap:8px">
+    <h1>Serotonin in Familiar</h1>
+    <p class="lead">One region asks "how good does the near future look?" and turns the answer into patience. Patience sets how long the bot sticks, how far it plans and how readily it takes risks.</p>
+  </header>
+
+  <section class="step">
+    <h2>The whole path, each tick</h2>
+    <p>Read each row left to right. The numbers follow one example: <strong>a safe but hungry bot, by day</strong>.</p>
+    <div class="pipe">
+      <div class="phead"><span>Goes in</span><span></span><span>Block</span><span></span><span>Comes out</span></div>
+
+      <div class="when">Every tick</div>
+      <div class="prow">
+        <div class="io"><span class="chip">state: health, nearest threat, food, light, shelter</span><span class="chip">what the goal wants carried</span><span class="chip">last 5 skill results</span></div>
+        <span class="ar">→</span>
+        <div class="blk se"><b>1. Five readings</b><span>Each scores one thing from 0 (bad) to 1 (good).</span></div>
+        <span class="ar">→</span>
+        <div class="io"><span class="chip k4">safety 0.9</span><span class="chip k4">fed 0.3</span><span class="chip k4">light and shelter 1.0</span><span class="chip k4">equipped 0.5</span><span class="chip k4">progress 0.6</span></div>
+      </div>
+      <div class="prow">
+        <div class="io"><span class="chip k4">the five readings</span></div>
+        <span class="ar">→</span>
+        <div class="blk se"><b>2. Outlook</b><span>Take their average.</span></div>
+        <span class="ar">→</span>
+        <div class="io"><span class="chip k1">outlook 0.66</span><span class="chip se">signal: outlook</span></div>
+      </div>
+      <div class="prow">
+        <div class="io"><span class="chip k1">outlook 0.66</span><span class="chip">patience so far: 0.50</span><span class="chip">is the outlook rising or falling?</span><span class="chip">sudden danger? (alarm jump from noradrenaline)</span></div>
+        <span class="ar">→</span>
+        <div class="blk se"><b>3. Patience</b><span>Drift slowly toward the outlook. Sudden danger cuts it by 0.2 at once.</span></div>
+        <span class="ar">→</span>
+        <div class="io"><span class="chip k3s">patience 0.50, creeping up to 0.66</span><span class="chip se">signal: patience</span></div>
+      </div>
+
+      <div class="when">Where it changes behaviour</div>
+      <div class="prow">
+        <div class="io"><span class="chip k3s">patience</span><span class="chip da">chance this skill pays off (dopamine's scorebook)</span><span class="chip da">a reward just arrived? (dopamine's reward signal)</span></div>
+        <span class="ar">→</span>
+        <div class="blk use"><b>Should I quit?</b><span>Give-up time = 2 min × (0.5 + patience) × (0.5 + chance). A reward restarts the clock.</span></div>
+        <span class="ar">→</span>
+        <div class="io"><span class="chip">stay bonus, up to +0.15, for the running skill (to the arbiter)</span><span class="chip">"give up" when time runs out</span></div>
+      </div>
+      <div class="prow">
+        <div class="io"><span class="chip k3s">patience</span><span class="chip">is this skill risky?</span></div>
+        <span class="ar">→</span>
+        <div class="blk use"><b>Brake</b><span>Multiply a risky skill's score by 1.2 − 0.6 × patience.</span></div>
+        <span class="ar">→</span>
+        <div class="io"><span class="chip">×1.17 when impatient … ×0.63 when patient (to the arbiter)</span></div>
+      </div>
+      <div class="prow">
+        <div class="io"><span class="chip k3s">patience</span></div>
+        <span class="ar">→</span>
+        <div class="blk use"><b>Planning horizon</b><span>Tell the planner how far ahead to think.</span></div>
+        <span class="ar">→</span>
+        <div class="io"><span class="chip">a note and a limit of 2 to 5 steps (to the prefrontal cortex)</span></div>
+      </div>
+    </div>
+    <p class="note">Teal blocks are serotonin's own state. Orange chips come from dopamine. Serotonin never proposes an action; it only shapes how others are scored.</p>
+  </section>
+
+  <section class="step">
+    <h2>Outlook and patience: try it</h2>
+    <p>Set how the bot's life looks, then let time pass. Patience follows the outlook slowly, over about a minute.</p>
+    <div class="grid2">
+      <div style="display:flex;flex-direction:column;gap:8px">
+        <label>Safety (no threat near, healthy) <input type="range" id="q-safety" min="0" max="1" step="0.05" value="0.9"></label>
+        <label>Fed (food bar and food carried) <input type="range" id="q-fed" min="0" max="1" step="0.05" value="0.3"></label>
+        <label>Light and shelter <input type="range" id="q-light" min="0" max="1" step="0.05" value="1"></label>
+        <label>Equipped (has what the goal wants) <input type="range" id="q-equip" min="0" max="1" step="0.05" value="0.5"></label>
+        <label>Progress (skills succeeding, steps done) <input type="range" id="q-prog" min="0" max="1" step="0.05" value="0.6"></label>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:12px">
+        <div class="row"><span>Outlook</span><span class="big" id="q-out">0.66</span></div>
+        <div class="row"><span>Patience</span><span class="big" id="q-pat" style="color:var(--se)">0.50</span></div>
+        <div class="row">
+          <button type="button" id="q-30">Let 30 s pass</button>
+          <button type="button" id="q-120">Let 2 min pass</button>
+          <button type="button" class="bad" id="q-shock">Sudden danger</button>
+          <button type="button" id="q-reset">Reset</button>
+        </div>
+      </div>
+    </div>
+    <div class="scroll">
+    <svg viewBox="0 0 900 230" width="900" height="230" role="img" aria-label="Patience and outlook over time">
+      <line x1="50" y1="20" x2="50" y2="200" stroke="var(--line)"/><line x1="50" y1="200" x2="880" y2="200" stroke="var(--line)"/>
+      <line x1="50" y1="110" x2="880" y2="110" stroke="var(--line)" stroke-dasharray="4 4"/>
+      <text class="sub" x="42" y="24" text-anchor="end">1</text><text class="sub" x="42" y="114" text-anchor="end">0.5</text><text class="sub" x="42" y="204" text-anchor="end">0</text>
+      <text class="sub" x="50" y="220">start</text><text class="sub" id="q-end" x="880" y="220" text-anchor="end">5 min</text>
+      <polyline id="q-oline" fill="none" stroke="var(--muted)" stroke-width="1.5" stroke-dasharray="5 4" points=""/>
+      <polyline id="q-pline" fill="none" stroke="var(--se)" stroke-width="2.5" stroke-linejoin="round" points=""/>
+      <circle id="q-dot" r="5" fill="var(--se)" cx="50" cy="110"/>
+      <text class="sub" x="876" y="34" text-anchor="end">solid: patience · dashed: outlook</text>
+    </svg>
+    </div>
+    <p class="note">When the outlook has just improved, patience gets a small extra lift (up to 0.1); when it has just worsened, a small extra drop. Patience stays between 0.05 and 0.95.</p>
+  </section>
+
+  <section class="step">
+    <h2>What patience changes</h2>
+    <label>Patience: <span class="mono" id="q-pv">0.50</span>
+      <input type="range" id="q-p" min="0.05" max="0.95" step="0.01" value="0.5"></label>
+    <div class="grid2">
+      <div style="display:flex;flex-direction:column;gap:8px">
+        <p><strong>How long before giving up</strong></p>
+        <label>Chance the skill pays off (from dopamine's scorebook): <span class="mono" id="q-cv">0.50</span>
+          <input type="range" id="q-c" min="0.1" max="0.9" step="0.05" value="0.5"></label>
+        <div class="meter"><span>Give up after</span><div class="track"><div class="fill" id="q-gu" style="background:var(--se)"></div></div><span class="num" id="q-guv">120 s</span></div>
+        <p class="note">Waiting longest takes both patience and a good chance of payoff. After three times the base time with no progress, patience is ignored.</p>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:8px">
+        <p><strong>The brake on risky skills</strong></p>
+        <div class="meter"><span>Risky score</span><div class="track"><div class="fill" id="q-br" style="background:var(--bad)"></div></div><span class="num" id="q-brv">×0.90</span></div>
+        <p class="note" id="q-brn">A risky skill proposed at 0.60 is scored 0.54.</p>
+        <p><strong>How far the planner looks</strong></p>
+        <div class="row" id="q-steps"></div>
+        <p class="note" id="q-hz">No special note to the planner.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="step">
+    <h2>Where serotonin meets dopamine</h2>
+    <p>They are separate dials. Neither reads the other's level. They meet in three places.</p>
+    <div class="formula"><span>score =</span><span>(</span><span>urgency</span><span>+</span><span class="f-da">0.2 × value</span><span>+</span><span class="f-se">stay bonus</span><span>)</span><span>×</span><span class="f-se">brake</span></div>
+    <div class="grid2">
+      <div class="prop meet"><b>1. One score in the arbiter</b><span>Dopamine adds what a skill is worth. Serotonin adds a bonus for the running skill and brakes risky ones.</span></div>
+      <div class="prop meet"><b>2. Chance of payoff</b><span>Dopamine's scorebook counts how often a skill works. Serotonin uses that to decide how long to keep trying.</span></div>
+      <div class="prop meet"><b>3. Rewards restart the clock</b><span>Each reward dopamine reports counts as progress, so the bot doesn't give up on something that is paying.</span></div>
+    </div>
+    <div class="scroll">
+    <table class="cmp">
+      <thead><tr><th></th><th class="c-da">Dopamine</th><th class="c-se">Serotonin</th></tr></thead>
+      <tbody>
+        <tr><th>Question it answers</th><td>Is this worth doing?</td><td>Is it worth waiting for?</td></tr>
+        <tr><th>What it follows</th><td>Rewards that just happened</td><td>How the near future looks</td></tr>
+        <tr><th>How fast it moves</th><td>Fades over about 3 minutes</td><td>Follows over about 1 minute</td></tr>
+        <tr><th>Does it learn?</th><td>Yes, the scorebook</td><td>No, it only tracks the present</td></tr>
+        <tr><th>When high</th><td>Takes on costly, rewarding things</td><td>Sticks with tasks, plans further, holds back from risk</td></tr>
+        <tr><th>When low</th><td>Plays cheap and safe</td><td>Quits sooner, plans short, reacts fast</td></tr>
+      </tbody>
+    </table>
+    </div>
+    <p class="note">The one sudden input to patience is not dopamine: it is noradrenaline's alarm jump, which cuts patience at once.</p>
+  </section>
+  </div>
+</div>
+
+<script>
+(function(){
+  var $=function(id){return document.getElementById(id)};
+  // Slow level: same maths as tonic.ts (fade 180 s, gain 0.5, floor 0.15, rest 0.5).
+  var t=0,recent=0,pts=[];
+  function level(){return Math.max(0.15,1/(1+Math.exp(-0.5*recent)))}
+  function push(){pts.push([t,level()])}
+  function advance(sec){for(var i=0;i<sec/5;i++){recent*=Math.exp(-5/180);t+=5;push()}}
+  function drawT(){
+    var span=Math.max(600,t),s='';
+    for(var i=0;i<pts.length;i++){s+=(50+pts[i][0]/span*830).toFixed(1)+','+(200-pts[i][1]*180).toFixed(1)+' '}
+    $('t-line').setAttribute('points',s);
+    var last=pts[pts.length-1];
+    $('t-dot').setAttribute('cx',50+last[0]/span*830);$('t-dot').setAttribute('cy',200-last[1]*180);
+    $('t-now').textContent=last[1].toFixed(2);
+    $('t-end').textContent=Math.round(span/60)+' min';
+    $('v-da').value=last[1];drawV();
+  }
+  function give(r){recent+=r;push();advance(15);drawT()}
+  function resetT(){t=0;recent=0;pts=[];push();drawT()}
+  $('t-plus').onclick=function(){give(1)};$('t-new').onclick=function(){give(0.5)};$('t-minus').onclick=function(){give(-1)};
+  $('t-wait').onclick=function(){advance(60);drawT()};$('t-reset').onclick=resetT;
+
+  // Scorebook: same update as scorebook.ts (OpAL), step 0.1.
+  var e={expected:0,benefit:1,cost:1};
+  function learn(outcome){
+    var sur=outcome-e.expected;
+    e.expected+=0.1*sur;
+    e.benefit=Math.max(0,e.benefit+0.1*e.benefit*sur);
+    e.cost=Math.max(0,e.cost-0.1*e.cost*sur);
+    $('s-sur').textContent=(sur>=0?'+':'')+sur.toFixed(2)+(sur>0.05?' (better than expected)':sur<-0.05?' (worse than expected)':' (as expected)');
+  }
+  function pct(v,max){return Math.max(0,Math.min(100,v/max*100))+'%'}
+  function drawS(){
+    $('s-exp').style.width=pct(e.expected+1,2.5);$('s-expv').textContent=e.expected.toFixed(2);
+    $('s-ben').style.width=pct(e.benefit,3);$('s-benv').textContent=e.benefit.toFixed(2);
+    $('s-cost').style.width=pct(e.cost,3);$('s-costv').textContent=e.cost.toFixed(2);
+    drawV();
+  }
+  var out=$('s-out');
+  out.oninput=function(){var v=+out.value;$('s-outv').textContent=(v>=0?'+':'')+v.toFixed(1)};
+  $('s-run').onclick=function(){learn(+out.value);drawS()};
+  $('s-run5').onclick=function(){for(var i=0;i<5;i++)learn(+out.value);drawS()};
+  $('s-die').onclick=function(){learn(Math.min(+out.value,-5));drawS()};
+  $('s-reset').onclick=function(){e={expected:0,benefit:1,cost:1};$('s-sur').textContent='none yet';drawS()};
+
+  // Value: same as effort.ts and the arbiter's weight of 0.2.
+  function drawV(){
+    var da=+$('v-da').value,g=2*da*e.benefit,r=2*(1-da)*e.cost,val=g-r,tot=g+r||1;
+    $('v-dav').textContent=da.toFixed(2);
+    $('v-g').style.width=(g/tot*100)+'%';$('v-r').style.width=(r/tot*100)+'%';
+    $('v-g').textContent='benefit '+g.toFixed(2);$('v-r').textContent='cost '+r.toFixed(2);
+    $('v-val').textContent=(val>=0?'+':'')+val.toFixed(2);
+    $('v-val').style.color=val>=0?'var(--good)':'var(--bad)';
+    var score=0.5+0.2*val;
+    $('v-as').textContent='0.50 + 0.2 × '+val.toFixed(2)+' = '+score.toFixed(2);
+    $('v-a').classList.toggle('win',score>0.55);$('v-b').classList.toggle('win',score<=0.55);
+  }
+  $('v-da').oninput=drawV;
+  resetT();drawS();
+
+  // Serotonin: same maths as patience.ts (60 s to follow, trend nudge up to 0.1 over 30 s, shock 0.2).
+  var clampP=function(n){return Math.min(0.95,Math.max(0.05,n))};
+  var qIds=['q-safety','q-fed','q-light','q-equip','q-prog'];
+  var qt=0,slow=0.5,qh=[],qpts=[];
+  function outlook(){var s=0;for(var i=0;i<qIds.length;i++)s+=+$(qIds[i]).value;return s/qIds.length}
+  function qStep(){
+    var o=outlook();qt+=5;
+    slow=clampP(slow+(o-slow)*Math.min(1,5/60));
+    qh.push([qt,o]);qh=qh.filter(function(h){return qt-h[0]<=30});
+    var nudge=Math.min(0.1,Math.max(-0.1,o-qh[0][1]));
+    qpts.push([qt,clampP(slow+nudge),o]);
+  }
+  function qAdvance(sec){for(var i=0;i<sec/5;i++)qStep();drawQ()}
+  function drawQ(){
+    var span=Math.max(300,qt),p='',o='';
+    for(var i=0;i<qpts.length;i++){var x=(50+qpts[i][0]/span*830).toFixed(1);p+=x+','+(200-qpts[i][1]*180).toFixed(1)+' ';o+=x+','+(200-qpts[i][2]*180).toFixed(1)+' '}
+    $('q-pline').setAttribute('points',p);$('q-oline').setAttribute('points',o);
+    var last=qpts[qpts.length-1];
+    $('q-dot').setAttribute('cx',50+last[0]/span*830);$('q-dot').setAttribute('cy',200-last[1]*180);
+    $('q-pat').textContent=last[1].toFixed(2);$('q-out').textContent=outlook().toFixed(2);
+    $('q-end').textContent=Math.round(span/60)+' min';
+    $('q-p').value=last[1];drawE();
+  }
+  function resetQ(){qt=0;slow=0.5;qh=[];qpts=[[0,0.5,outlook()]];drawQ()}
+  for(var qi=0;qi<qIds.length;qi++)$(qIds[qi]).oninput=function(){$('q-out').textContent=outlook().toFixed(2)};
+  $('q-30').onclick=function(){qAdvance(30)};$('q-120').onclick=function(){qAdvance(120)};
+  $('q-shock').onclick=function(){slow=clampP(slow-0.2);qpts.push([qt,clampP(slow),outlook()]);qAdvance(5)};
+  $('q-reset').onclick=resetQ;
+
+  // Effects: same as effects.ts.
+  function drawE(){
+    var p=+$('q-p').value,c=+$('q-c').value;
+    $('q-pv').textContent=p.toFixed(2);$('q-cv').textContent=c.toFixed(2);
+    var gu=120*(0.5+p)*(0.5+c);
+    $('q-gu').style.width=(gu/244*100)+'%';$('q-guv').textContent=Math.round(gu)+' s';
+    var br=1.2-0.6*p;
+    $('q-br').style.width=(br/1.2*100)+'%';$('q-brv').textContent='×'+br.toFixed(2);
+    $('q-brn').textContent='A risky skill proposed at 0.60 is scored '+(0.6*br).toFixed(2)+'.';
+    var steps=Math.round(2+3*p),h='';
+    for(var i=1;i<=5;i++)h+='<span class="dotstep'+(i<=steps?' on':'')+'">'+i+'</span>';
+    $('q-steps').innerHTML=h;
+    $('q-hz').textContent=p<0.35?'Planner is told: focus on immediate needs, things that pay off within a minute or two.':p>0.65?'Planner is told: you can afford longer projects.':'No special note to the planner. It may plan '+steps+' steps.';
+  }
+  $('q-p').oninput=drawE;$('q-c').oninput=drawE;
+  resetQ();
+
+  // Tabs, routed on the hash.
+  var tabs=['dopamine','serotonin'];
+  function showTab(){
+    var want=location.hash.replace('#','');if(tabs.indexOf(want)<0)want='dopamine';
+    for(var i=0;i<tabs.length;i++){
+      $('tab-'+tabs[i]).hidden=tabs[i]!==want;
+      if(tabs[i]===want)$('tabbtn-'+tabs[i]).setAttribute('aria-current','page');else $('tabbtn-'+tabs[i]).removeAttribute('aria-current');
+    }
+  }
+  for(var ti=0;ti<tabs.length;ti++)$('tabbtn-'+tabs[ti]).onclick=function(){location.hash=this.getAttribute('data-tab');showTab()};
+  window.addEventListener('hashchange',showTab);showTab();
+})();
+</script>
