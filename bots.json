@@ -255,8 +255,8 @@
     },
     "cortex": {
       "worth": 1,
-      "check": 0,
-      "stack": 0,
+      "check": 1,
+      "stack": 1,
       "veto": 0
     }
   },

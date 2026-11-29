@@ -101,7 +101,9 @@ export function conditionsNote(conditions: Conditions, needs: readonly string[])
   return (
     `Conditions (for a step's doneWhen and giveUpWhen, and for what you expect), each written exactly in one of these forms: ${conditions.forms.join("; ")}. ` +
     `For example: "carrying 3 bread", "within 3 of chest", "within 2 of base chest", "need hunger below 0.3", "time is night", "sees zombie", "not sees zombie". ` +
-    `Needs: ${needs.join(", ")}.`
+    `Needs: ${needs.join(", ")}. ` +
+    // Planners wrote these backwards ("give up when: need health below 0.3" to mean badly hurt), and such a step was given up the tick it began.
+    `A need is how hard it presses, from 0 (met) to 1 (desperate), so it is low when all is well: "need hunger below 0.3" is true while the agent is fed, and "not need health below 0.5" is true once it is badly hurt.`
   );
 }
 

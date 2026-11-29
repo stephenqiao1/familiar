@@ -209,6 +209,48 @@ describe("the motor area", () => {
     expect(ended).toHaveLength(2);
   });
 
+  it("a skill that ends at once with the step not finished is offered again only after a wait, longer each time; five in a row and the step is stuck", async () => {
+    const m = setUp([{ text: "walk", skill: "go_to", doneWhen: "has chest" }]);
+    expect((await m.tick()).proposals).toHaveLength(1);
+    /** The skill starts and is done 100 ms later. */
+    const spin = () => {
+      m.store.addEvent({ skill: "go_to", type: "started", timestamp: m.now() + 1 });
+      m.store.addEvent({ skill: "go_to", type: "done", timestamp: m.now() + 101 });
+    };
+    spin();
+    // 500 ms after the first: not yet at 400 ms, offered at 600 ms.
+    expect(await m.tick({}, 400)).toMatchObject({ proposals: [], trace: { retryIn: expect.any(Number) } });
+    expect((await m.tick({}, 250)).proposals).toHaveLength(1);
+    spin();
+    // 1 s after the second.
+    expect((await m.tick({}, 800)).proposals).toEqual([]);
+    expect((await m.tick({}, 400)).proposals).toHaveLength(1);
+    // Waiting is not "has not got to run": no stuck report for it, even past the usual time.
+    for (let i = 0; i < 2; i++) {
+      spin();
+      expect((await m.tick({}, 300)).trace.stuck).toBeUndefined();
+      await m.tick({}, 8000);
+    }
+    spin();
+    expect((await m.tick({}, 300)).trace.stuck).toEqual({ step: 0, why: "go_to has ended at once 5 times and the step is still not finished" });
+  });
+
+  it("a run that took a while is work, however many it takes: no wait, and no count", async () => {
+    const m = setUp([{ text: "mine five", skill: "break_block", doneWhen: "has chest" }]);
+    await m.tick();
+    for (let i = 0; i < 8; i++) {
+      m.store.addEvent({ skill: "break_block", type: "started", timestamp: m.now() + 1 });
+      m.store.addEvent({ skill: "break_block", type: "done", timestamp: m.now() + 1500 });
+      const out = await m.tick({}, 1600);
+      expect(out.proposals).toHaveLength(1);
+      expect(out.trace.stuck).toBeUndefined();
+    }
+    // One cut short from outside is neither.
+    m.store.addEvent({ skill: "break_block", type: "started", timestamp: m.now() + 1 });
+    m.store.addEvent({ skill: "break_block", type: "interrupted", timestamp: m.now() + 50 });
+    expect((await m.tick({}, 100)).proposals).toHaveLength(1);
+  });
+
   it("proposes nothing for a skill that cannot start, or while the goal counts for nothing", async () => {
     const step = { text: "walk", skill: "go_to", doneWhen: "has chest" };
     expect((await setUp([step], { canStart: () => false }).tick()).trace.cannotStart).toBe("go_to");

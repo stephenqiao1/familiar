@@ -1,7 +1,7 @@
 import type { Feedback, Goal, Proposal, SkillEvent, Step, Workspace } from "@familiar/contracts";
 import type { Area, AreaOutput, Condition } from "@familiar/neocortex";
 import type { Chain, Link } from "./chunks.js";
-import { begin, counted, keyOf, REPORT_AGAIN_MS, stuckWhy, type StepRun } from "./step-run.js";
+import { begin, counted, keyOf, MOST_ENDS, REPORT_AGAIN_MS, retryWait, stuckWhy, type StepRun } from "./step-run.js";
 
 export interface MotorOptions {
   /** How much of the goal's priority its proposals carry, 0 to 1. At 0 it does nothing: the goal passes straight through to the area below. */
@@ -170,20 +170,24 @@ export function createMotorArea(options: MotorOptions): Area {
     const running = skill !== null && ws.current?.skill === skill;
     // A skill that is running is timed from when it started.
     if (running) run = { ...run, since: Math.max(run.since, ws.current!.startedAt) };
-    const why = stuckWhy(run, skill, now, { giveUp: giveUp?.holds(ws) ? giveUp.text : null, usualMs: skill ? (options.usualMs?.(skill, now) ?? null) : null, running, rests: skill !== null && (options.rests?.(skill) ?? false) });
+    // Its skill just ended and the step is not finished: it is offered again only after a wait, longer each time in a row.
+    const retryIn = running || run.endedAt === undefined ? 0 : Math.max(0, run.endedAt + retryWait(run.ends ?? 0) - now);
+    const why = stuckWhy(run, skill, now, { giveUp: giveUp?.holds(ws) ? giveUp.text : null, usualMs: skill ? (options.usualMs?.(skill, now) ?? null) : null, running, rests: skill !== null && (options.rests?.(skill) ?? false), waiting: retryIn > 0 });
     // One report at a time: a step that goes on being stuck is reported again only after a while.
     if (why && (!stuck || now - stuck.at >= REPORT_AGAIN_MS)) {
       stuck = { step: index, text: step.text, why, at: now };
       trace.stuck = { step: index, why };
       if (!giveUp?.holds(ws)) tell(key, step, "stuck", ws);
-      run = { ...begin(key, now), seenTo: run.seenTo };
+      // (The ends in a row start again with the report; the wait before the next offer stays as long as it had become.)
+      run = { ...begin(key, now), seenTo: run.seenTo, ...(run.endedAt === undefined ? {} : { ends: Math.min(run.ends ?? 0, MOST_ENDS - 1), endedAt: run.endedAt }), ...(run.startedAt === undefined ? {} : { startedAt: run.startedAt }) };
     }
     const focus: Feedback = { goal, step: skill ? null : { index, text: step.text } };
     if (!skill) return { action: [], feedback: focus, up: { step: index, as: "focus", ...report() }, trace };
     const urgency = strength * Math.min(goal.priority, MOST_URGENCY) * (options.weightOf?.(goal, ws) ?? 1);
     const able = options.canStart(skill, step.target, ws);
     if (!able) trace.cannotStart = skill;
-    const action: Proposal[] = able && urgency > 0 ? [{ action: { skill, ...(step.target ? { target: step.target } : {}) }, urgency, reason: `step ${index + 1} of the goal: ${step.text}` }] : [];
+    if (retryIn > 0) trace.retryIn = Math.round(retryIn);
+    const action: Proposal[] = able && urgency > 0 && retryIn <= 0 ? [{ action: { skill, ...(step.target ? { target: step.target } : {}) }, urgency, reason: `step ${index + 1} of the goal: ${step.text}` }] : [];
     return { action, feedback: focus, up: { step: index, as: "skill", ...report() }, trace };
   }
 

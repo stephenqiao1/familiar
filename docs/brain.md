@@ -1673,7 +1673,9 @@ the goal keeps both: `goal.steps` (the texts, as before) and `goal.specs` (the s
 **Conditions** are written in a small vocabulary. The game side defines the kinds
 (`packages/minecraft/src/brain/conditions.ts`); `createConditions` in `packages/neocortex` reads
 the text and adds "not". The planner is shown the forms, an example of each and the needs'
-names in its situation (`conditionsNote`).
+names in its situation (`conditionsNote`). The note also says which way a need runs (0 is met, 1 is
+desperate, so `need health below 0.3` is true while healthy): planners wrote these backwards,
+and a step with such a "give up when" was given up the tick it began.
 
 | Form | True when |
 |---|---|
@@ -1710,11 +1712,18 @@ its feedback and looks at the step the goal is at (`goal.specs[goal.stepsDone]`)
   nothing does not outvote a step. Anything else Jev chooses competes with the step as usual.
 - **Stuck** (`step-run.ts`). A step is stuck when its `giveUpWhen` is true; when its skill has
   failed 3 times (`MOST_FAILS`; being cut short by a protective reflex counts, as it does for
-  the scorebook); when its skill has run 3 times its usual time (`TIMES_USUAL`; the usual time
+  the scorebook); when its skill has ended at once 5 times in a row, done or failed, with the
+  step still not finished (`MOST_ENDS`: it is going round in circles; "at once" is within a
+  second of starting, `QUICK_END_MS`, so a step that takes many real runs is not counted); when
+  its skill has run 3 times its usual time (`TIMES_USUAL`; the usual time
   is the cerebellum's, or 30 s while it has learned none); or when its skill has not got to run
   at all for that long (it cannot start, or something else keeps winning). A skill that only
   rests (`idle`: it uses no part of the body) is never judged by time while it runs: a wait has
-  no usual length. It then reports
+  no usual length.
+  **A skill that ends at once is not offered again at once** (`retryWait`): after such an end
+  the step waits half a second, then one, two, four, and eight at the most, before its skill is
+  proposed again (the trace says `retryIn`). Without this a walk with no path was started on
+  every tick. While it waits, not getting to run is no sign of being stuck. It then reports
   `up.stuck = { step, text, why, at }`, and starts its clocks again. The report stands for as
   long as that step is the one under way, and a step that goes on being stuck is reported again
   no sooner than 30 seconds later (`REPORT_AGAIN_MS`).
@@ -2065,7 +2074,7 @@ The first two come from what the bot has learned:
   shown to the planner), `holdBack` (how far a hold-back's own strength and end count),
   `goalGate` (the goal channel), `sensory` (how much of each surprise is shared; 0: no sensory
   area), `notes` (above 0: the planner keeps notes), `chunks` (above 0: chains are noted and saved as
-  skills), `worth` (how much of what the bot has learned the planner is shown), `check` (how readily a poor plan is sent back; 0 for now), `stack` (how deep the goal stack is and how long a goal waits; 0 for now), `veto` (how far a hold-back on an ability holds back the choice of it; 0 for now). With all at 0 the cortex is two areas that only pass the goal down.
+  skills), `worth` (how much of what the bot has learned the planner is shown), `check` (how readily a poor plan is sent back), `stack` (how deep the goal stack is and how long a goal waits), `veto` (how far a hold-back on an ability holds back the choice of it). The four last default to 0; Player has `worth`, `check` and `stack` at 1 and `veto` at 0. With all at 0 the cortex is two areas that only pass the goal down.
 - **What the planner may say** follows the settings (`PlannerExtras` in `engine-claude`): steps
   in full with `motor` and `conditions` on, graded hold-backs with `holdBack` on, a priority
   with `motor` or `goalGate` on, expectations with `sensory` and `conditions` on, notes with `notes` on, the line on its own experience with `worth` on, `under` with `stack` on, a hold-back on an ability with `veto` on. With all off it
@@ -2262,7 +2271,7 @@ in `data/<name>/`.
 | Add a reader of control | Give the reader a strength in `CingulateReaders` (`packages/region-cingulate/src/settings.ts`), read `reads("<name>") * control(ws)` where the region is built in `apps/run-bot/src/brain.ts` and keep its old rule for strength 0, and add it to `readBy` there so the trace says what it took |
 | Change what is at stake, or when thought is likely to help | `stake` and `chance` in `playerCingulate` (`apps/run-bot/src/cingulate.ts`) |
 | Add a condition | Write a kind in `packages/minecraft/src/brain/conditions.ts` (how it is written, and a check read from the state) and add it to the list in `playerConditions`; give an example in `conditionsNote` |
-| Change how often the planner is woken | With the cingulate read (`cingulate.readers.planner`): `WAKE_ABOVE` in `packages/region-cingulate/src/cingulate-region.ts` (control above which it is woken) and `LEAVE_IT.trouble` (trouble told with the next plan in turn). The usual time: `everyMs` of the prefrontal area (`USUAL_MS.planner` in `apps/run-bot/src/brain.ts`). By a stuck step or a strong surprise: `URGENT_GAP_MS` in `packages/region-prefrontal/src/prefrontal-region.ts` (the least time between such plans) and `MOST_FAILS`, `TIMES_USUAL`, `UNLEARNED_MS` in `packages/region-motor/src/step-run.ts` (when a step counts as stuck) |
+| Change how often the planner is woken | With the cingulate read (`cingulate.readers.planner`): `WAKE_ABOVE` in `packages/region-cingulate/src/cingulate-region.ts` (control above which it is woken) and `LEAVE_IT.trouble` (trouble told with the next plan in turn). The usual time: `everyMs` of the prefrontal area (`USUAL_MS.planner` in `apps/run-bot/src/brain.ts`). By a stuck step or a strong surprise: `URGENT_GAP_MS` in `packages/region-prefrontal/src/prefrontal-region.ts` (the least time between such plans) and `MOST_FAILS`, `MOST_ENDS`, `TIMES_USUAL`, `UNLEARNED_MS` in `packages/region-motor/src/step-run.ts` (when a step counts as stuck; `RETRY_MS` is the wait before a skill that ended at once is offered again) |
 | Change what a step is worth against Jev | The plan's `priority`; `cortex.motor` in `bots.json` (one bot); `MOST_URGENCY` in `packages/region-motor/src/motor-area.ts` (the ceiling) |
 | Protect a goal | Offer it with `protected: true` and a `doneWhen` the vocabulary can read (`ws.setGoal`); the rules are in `packages/basal-ganglia/src/goal-channel.ts` |
 | Give a decider a bigger view | `bots.json`: `thalamus.limits.instinct` or `.prefrontal` (characters of JSON) |

@@ -183,6 +183,42 @@ entries named in brackets hold the evidence.*
 
 **Status.** Open. A summary: when an entry below closes one of these, update it here too.
 
+## After the prefrontal extension: needs said the right way round, and a step that spins (2026-11-29)
+
+**What changed.** Three things the five stages turned up, done together.
+
+- **Player's settings.** `cortex.check` and `cortex.stack` are 1 (`worth` already was). `veto`
+  stays 0: a planner that holds back `eat` in full takes the bot to food 0 before it eats, and
+  the Claude planner has not been watched using it.
+- **The planner is told which way a need runs.** One sentence in the condition vocabulary: a
+  need is how hard it presses, 0 met and 1 desperate. Every plan the check sent back in stage
+  three was for a "give up when" written backwards.
+- **A skill that ends at once is not offered again at once.** A step whose skill ended (done or
+  failed) within a second of starting, with the step not finished, waits before its skill is
+  proposed again: half a second, doubling to eight at the most. Five such ends in a row and the
+  step is stuck ("go_to has ended at once 5 times and the step is still not finished"). A run
+  that took over a second is work and is not counted, so a step of many real runs is not slowed.
+
+**Live.**
+
+| Check | Runs | Passed | What the trace showed |
+|---|---|---|---|
+| `cortex-check plan stuck staystill retreat skill stack` | 2 each | all | As before the change |
+| `cortex-check check` | 2 | 2 | 2 plans sent back in 2 runs, both fixed on the second answer (stage three: 15 in 5 runs) |
+| `neuro-check soak`, Player's settings | 2 | 2 | 91 and 108 skill starts in about 680 ticks (it had failed with 236 and 306) |
+
+**Limits.**
+
+- Two runs of each, so "the planner writes fewer backwards conditions" is a first sign, not a
+  measure: 1 plan a run sent back against 3.
+- The sentence changes what the planner is told whatever the settings, so plans made before
+  and after it are not like for like.
+- "At once" is one second, and five in a row: guesses. A skill that fails after two seconds
+  each time is not slowed by this; the three-fails rule still reports it.
+- The wait is the motor area's own. Jev choosing the same failing skill again is held by the
+  older given-up wait, as before.
+- The `soak` failure was unsteady before (1 run in 2), so 2 passes of 2 do not prove it gone.
+
 ## The prefrontal cortex, stage five: a veto on one named choice (2026-11-29)
 
 *How it works is in [brain.md](brain.md), "The veto", and the `held-back` row of the basal
