@@ -56,6 +56,12 @@ describe("what the planner is shown and asked, with the cortex on", () => {
     );
   });
 
+  it("lists the goals set aside under the current one, and says why a plan was sent back", () => {
+    expect(planPrompt({ situation: "s", currentGoal: null, setAside: ["store the iron (step 2 of 4)", "explore"] })).toBe("Current goal: none yet.\nSet aside: store the iron (step 2 of 4)\nSet aside: explore\n\nSituation:\ns\n\nSet the goal.");
+    expect(planPrompt({ situation: "s", currentGoal: null, sentBack: "One step looks poor." })).toBe("Current goal: none yet.\n\nSituation:\ns\n\nOne step looks poor.\n\nSet the goal.");
+    expect(planPrompt({ situation: "s", currentGoal: null })).toBe("Current goal: none yet.\n\nSituation:\ns\n\nSet the goal.");
+  });
+
   it("shows the planner its notes, and says so when it has none yet", () => {
     expect(planPrompt({ situation: "s", currentGoal: null, notes: [{ key: "ledge", text: "cannot be reached" }, { key: "chest", text: "empty" }] })).toBe(
       "Current goal: none yet.\n\nYour notes (2 of 5):\n- ledge: cannot be reached\n- chest: empty\n\nSituation:\ns\n\nSet the goal.",

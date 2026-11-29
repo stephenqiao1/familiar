@@ -226,6 +226,9 @@ export function createBrainLoop(options: BrainLoopOptions): BrainLoop {
       ...(beside ? { alongside: beside } : {}),
       ...(selection ? { selection } : {}),
       goal: workspace.goal(),
+      // The goals set aside under it, and what happened to them this tick (left out with none).
+      ...((under) => (under.length ? { setAside: under } : {}))(workspace.goals().slice(1)),
+      ...((events) => (events.length ? { goalEvents: events } : {}))(workspace.takeGoalEvents()),
       signals: workspace.signals(),
       attended: workspace.attended(),
     });

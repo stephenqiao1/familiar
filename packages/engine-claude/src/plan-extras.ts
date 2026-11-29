@@ -17,6 +17,8 @@ export interface PlannerExtras {
   notes?: boolean;
   /** The situation says what the agent has learned. */
   worth?: boolean;
+  /** A goal can be set aside under another (a detour) and come back. */
+  stack?: boolean;
 }
 
 export const fullSteps = z
@@ -57,6 +59,10 @@ export const NOTES = z
   .array(z.object({ key: z.string().describe("A word or two to name the note by. Use the same key to keep or change a note you were shown."), text: z.string().describe("One short line.") }))
   .describe("The notes you want to have next time, at most 5: repeat each note you were shown that you still need (same key; same text to keep it, new text to change it), and add any new one. A note you leave out three plans running is dropped. Empty if you need none.");
 
+export const UNDER = z
+  .boolean()
+  .describe("True only when this goal is a detour that must come first (for example: get food before carrying on): the current goal is then set aside as it is, with its steps and how far it got, and comes back by itself when this goal's steps are finished. Keep saying true while you work on the detour. False or left out: this goal replaces the current one, and any goal set aside is given up.");
+
 export const DROP_NOTES = z.array(z.string()).describe("Keys of notes you no longer need, to drop at once. Empty if none.");
 
 /** A hold-back as the model wrote it (a name, or a name with a strength and an end), in the plan's own form. */
@@ -79,5 +85,9 @@ export const CORTEX_ROLE = {
   worth:
     "The situation may say what the agent itself has learned (\"What you have learned\"): how its abilities have turned out, what it has come to fear or like, and steps that have gone badly. " +
     "That is its own experience in this world: where it differs from what you know of the game in general, go by the experience.",
+  stack:
+    "A goal can be set aside and come back. When something must be dealt with first, give that as the goal with under true: the current goal waits, with its steps and how far it got, and returns when the detour's steps are finished. " +
+    "Goals set aside are listed (\"Set aside\"). To drop a detour and go back at once, give the set-aside goal's text again as the goal, word for word, without under. " +
+    "Any other goal given without under is a new main goal, and what was set aside is given up. A goal waits at most ten minutes.",
   expect: "You can say what you expect to find (expect). You are told at once when an expectation does not hold, or when a place the agent knows well is not as it usually is.",
 };

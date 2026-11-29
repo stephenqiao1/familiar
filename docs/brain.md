@@ -1755,6 +1755,10 @@ wins. The rules, in order:
 3. A region may always revise its own goal.
 4. Otherwise the offered goal's `priority` must be at least the standing one's (less
    `1 − cortex.goalGate`).
+5. **Set aside** (`cortex.stack`; the goal stack, below under "The prefrontal cortex"): a goal
+   that wins and asks to go above the standing one (`under`), or a protected goal from another
+   region, sets the standing goal aside instead of replacing it. It comes back when the goal
+   above is finished or given up. At `cortex.stack: 0` every goal that wins replaces the last.
 
 A goal has a `priority` (0 to 1, 0.5 unless the plan says) and may be `protected`, with a
 `doneWhen`. The forced retreat (`RETREAT_GOAL` in `conditions.ts`) is priority 1, protected,
@@ -1974,11 +1978,44 @@ planner** (`cortex.worth`). The check can **send a poor plan back once** (`corte
   `poor` naming the first poor step), and `sentBack` when a plan was sent back: `why`, `first`
   (the goal and steps of the first answer), `stillPoor`, or `failed` / `skipped` when there was
   no second answer. `plan` is always the plan that was set.
+- **The goal stack** (`cortex.stack`, 0 to 1; rule 5 of the goal channel, `createGoalStack` in
+  `packages/basal-ganglia/src/goal-channel.ts`; the workspace keeps the goals). The workspace
+  holds the standing goal and, under it, goals set aside. `ws.goal` is still the standing one;
+  `ws.goals` is all of them, the standing one first.
+
+  ```
+   a goal wins the channel (rules 1 to 4)
+        │
+        ├─ it says `under`, or it is protected and from another region (the forced retreat)
+        │      └─► the standing goal is SET ASIDE as it is: steps, steps done, hold-backs
+        ├─ it is the set-aside goal's text again, without `under`
+        │      └─► the standing goal is given up; the one set aside COMES BACK as it was
+        └─ anything else ─► it replaces the standing goal, and what was set aside is DROPPED
+
+   every tick: the standing goal is over (its "done when" is true, its steps are all
+   finished, or it is protected and has stood ten minutes) ─► the one under it comes back
+                a goal set aside over ten minutes ─► dropped
+  ```
+
+  - **Why.** A forced retreat used to wipe the planner's goal: when the bot was safe again the
+    planner started from nothing. Now the goal waits and comes back at the step it left.
+  - **The planner** may ask for a detour: a plan with `under: true`. It is shown each goal set
+    aside in a line ("Set aside: store the iron (step 2 of 4)"). A region revising its own
+    detour keeps what is under it; the standing goal said again is never set under itself.
+  - **A goal set aside is not in force.** Its hold-backs, loaded responses, watch list and
+    expectations are read from `ws.goal` like everything else, so they do not apply until it
+    comes back.
+  - **Limits by the strength.** At 1: three goals at the most (a retreat over a detour over the
+    main goal) and ten minutes set aside. At 0.5: two goals, five minutes. At 0: no goal is set
+    aside, and everything is as before. With no room, a goal that would go above replaces the
+    standing one and leaves the rest.
+  - **Log.** A tick with goals set aside has `setAside` (the goals); a tick on which one was set
+    aside, resumed or dropped has `goalEvents` (`what`, `goal`, `stepsDone`, `steps`, `why`).
 - **Report.** `pnpm brain-report <log>` has a PREFRONTAL section
   (`scripts/prefrontal-report.ts`): how many plans had something to say, and each judged step
   set against what became of it (failed, stuck, finished, not reached) while the plan's steps
   stood, for steps the check thought poor and for those it did not; and the plans sent back,
-  with how the second answers' steps then went.
+  with how the second answers' steps then went; and the goals set aside, resumed and dropped.
 
 ### Settings, trace and checks
 
@@ -1988,10 +2025,10 @@ planner** (`cortex.worth`). The check can **send a poor plan back once** (`corte
   shown to the planner), `holdBack` (how far a hold-back's own strength and end count),
   `goalGate` (the goal channel), `sensory` (how much of each surprise is shared; 0: no sensory
   area), `notes` (above 0: the planner keeps notes), `chunks` (above 0: chains are noted and saved as
-  skills), `worth` (how much of what the bot has learned the planner is shown), `check` (how readily a poor plan is sent back; 0 for now). With all at 0 the cortex is two areas that only pass the goal down.
+  skills), `worth` (how much of what the bot has learned the planner is shown), `check` (how readily a poor plan is sent back; 0 for now), `stack` (how deep the goal stack is and how long a goal waits; 0 for now). With all at 0 the cortex is two areas that only pass the goal down.
 - **What the planner may say** follows the settings (`PlannerExtras` in `engine-claude`): steps
   in full with `motor` and `conditions` on, graded hold-backs with `holdBack` on, a priority
-  with `motor` or `goalGate` on, expectations with `sensory` and `conditions` on, notes with `notes` on, the line on its own experience with `worth` on. With all off it
+  with `motor` or `goalGate` on, expectations with `sensory` and `conditions` on, notes with `notes` on, the line on its own experience with `worth` on, `under` with `stack` on. With all off it
   is asked exactly what it was asked before.
 - **Trace.** Every area: `ports`. Motor: `step` (the one under way), `advanced` (which step, and
   why), `stuck`, `unread`, `skillProblem`, `cannotStart`. Prefrontal: `woken`, `goalKept`, `notes` (`kept`, `changed`, `added`, `dropped`, `lapsed`,
@@ -2006,7 +2043,7 @@ planner** (`cortex.worth`). The check can **send a poor plan back once** (`corte
   skills learned and how often each was run.
 - **Live.** `pnpm cortex-check [--runs 5] [scene ...]`: `plan`, `stuck`, `staystill`, `retreat`,
   `surprise`, `skill`; `skilljev` (the skill scene with Jev choosing, long); and, only when named because they call the Claude planner, `notes`, `nonotes`
-  (the same scene with notes off), `check` (the notes scene with notes off and poor plans sent back; compare `nonotes`), `worth`, `noworth` (a chest that has failed the bot four times and one that would pay, with what it has learned shown or not), `cost` (ordinary play before and after, `--minutes` each) and `claude` (one run with the Claude planner). The echo planner takes a list of plans
+  (the same scene with notes off), `stack`, `nostack` (a forced retreat mid-task, the goal set aside or wiped), `check` (the notes scene with notes off and poor plans sent back; compare `nonotes`), `worth`, `noworth` (a chest that has failed the bot four times and one that would pay, with what it has learned shown or not), `cost` (ordinary play before and after, `--minutes` each) and `claude` (one run with the Claude planner). The echo planner takes a list of plans
   (`--plan '[{...},{...}]'`) and moves to the next each time a stuck step wakes it.
 
 ## The basal ganglia: who goes ahead

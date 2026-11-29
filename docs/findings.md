@@ -177,6 +177,52 @@ entries named in brackets hold the evidence.*
 
 **Status.** Open. A summary: when an entry below closes one of these, update it here too.
 
+## The prefrontal cortex, stage four: a goal is set aside, not wiped (2026-11-29)
+
+*How it works is in [brain.md](brain.md), "The goal channel" (rule 5) and "The goal stack".*
+
+**What changed.** `cortex.stack` (0 to 1, ships at 0). The workspace keeps the standing goal
+and, under it, goals set aside (`ws.goals`; `ws.goal` is still the standing one). A forced
+retreat sets the planner's goal aside instead of wiping it, and it comes back, at the step it
+left, when the retreat is over. The planner can ask for a detour of its own with `under: true`.
+Three goals at the most; one set aside over ten minutes is dropped.
+
+**Live check** (`cortex-check stack nostack`, 5 runs each, the echo planner with a two-step
+task). The first step is finished; on the second the bot is shut in with a husk until the
+retreat is forced, then freed.
+
+| | Runs | As expected | The task came back | Reached the far end |
+|---|---|---|---|---|
+| Stack on (1) | 5 | 5 | at step 2, 1.1 s after it was freed (resumed: "the goal above is finished") | 6.3 s after it was freed |
+| Stack off (0) | 5 | 4 | at step 1, 17 s after (the next plan) | 22 s after, having walked back to the near end first |
+
+The fifth run with the stack off was a miss of the scene, not of the brain: the retreat came
+late (112 s in, against 64 s in every other run), after the task was already finished.
+
+`neuro-check` with `worth`, `check` and `stack` at 1 for every bot: 146 checks pass and 4 fail,
+the same four as without. No goal was set aside in its scenes: none forces a retreat with a
+planner's goal standing, and the Claude planner never asked for a detour.
+
+**Limits.**
+
+- **The planner's own detours were not checked live.** `under: true` is tested in code only;
+  the live scene uses the echo planner, which never asks for one. Whether the Claude planner
+  uses it well, or says it on every plan, is not known.
+- A region has one detour of its own at a time: a second `under` from the planner revises the
+  detour, it does not go one deeper. Three deep is a retreat over a detour over the main goal.
+- A detour of the planner's ends when its steps are all finished. One with no steps, or with
+  steps only the planner can judge, stands until the planner gives the set-aside goal's text
+  again (word for word), sets a different goal, or ten minutes pass and the goal under it is dropped.
+- "The same goal" is by its text. A planner that rewords the set-aside goal sets a different
+  main goal, and what was set aside is dropped.
+- The retreat is only protected while conditions are read (`cortex.conditions` and
+  `cortex.goalGate` above 0). With those off, the planner's next plan replaces the retreat and
+  the goal set aside is dropped.
+- A goal that comes back keeps its old times. A hold-back "for 30 seconds" goes on counting
+  while its goal is set aside, so it may have ended by the time the goal is back.
+- Nothing set aside is saved between runs of the bot (nor is the goal).
+- Guesses: three goals, ten minutes (the same as the longest a protected goal stands).
+
 ## The prefrontal cortex, stage three: a poor plan is sent back once (2026-11-29)
 
 *How it works is in [brain.md](brain.md), "The prefrontal cortex: what things are worth, and a

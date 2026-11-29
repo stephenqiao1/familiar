@@ -10,6 +10,8 @@ export interface PlanRequest {
   woken?: string;
   /** Asked a second time: the plan it just gave was checked and one step looked poor. Which step and why, in words. Left out the first time. */
   sentBack?: string;
+  /** Goals set aside under the current one, one line each, the one that comes back first first. Left out with none. */
+  setAside?: string[];
 }
 
 /** A planner's answer. */
@@ -38,6 +40,8 @@ export interface Plan {
   dropNotes?: string[];
   /** How many steps of the goal it was shown (`currentGoal`) are finished now. Default: 0. */
   stepsDone?: number;
+  /** True: this goal is a detour. The current goal is set aside as it is (its steps and how far it got) and comes back when this one is finished. Default: this goal replaces the current one. */
+  under?: boolean;
 }
 
 /** A routine the bot has found to work, to be given a name: its steps in order, and what it brings about. */

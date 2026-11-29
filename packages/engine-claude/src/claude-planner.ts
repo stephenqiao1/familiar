@@ -1,7 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import type { Goal, ItemWant, NameRequest, Plan, Planner, PlanRequest, Review, ReviewRequest } from "@familiar/contracts";
-import { asHoldBack, CORTEX_ROLE, DROP_NOTES, EXPECT, fullHoldBack, NOTES, fullSteps, PRIORITY, type PlannerExtras } from "./plan-extras.js";
+import { asHoldBack, CORTEX_ROLE, DROP_NOTES, EXPECT, fullHoldBack, NOTES, fullSteps, PRIORITY, UNDER, type PlannerExtras } from "./plan-extras.js";
 import { z } from "zod";
 
 export interface ClaudePlannerOptions {
@@ -97,8 +97,8 @@ export class ClaudePlanner implements Planner {
     this.model = options.model ?? "claude-sonnet-5-5";
     this.effort = options.effort ?? "medium";
     const extras = options.extras ?? {};
-    this.role = options.role ?? [DEFAULT_ROLE, ...(extras.steps ? [CORTEX_ROLE.steps] : []), ...(extras.holdBack ? [CORTEX_ROLE.holdBack] : []), ...(extras.priority ? [CORTEX_ROLE.priority] : []), ...(extras.expect ? [CORTEX_ROLE.expect] : []), ...(extras.notes ? [CORTEX_ROLE.notes] : []), ...(extras.worth ? [CORTEX_ROLE.worth] : [])].join(" ");
-    this.schema = PlanSchema.extend({ ...(extras.steps ? { steps: fullSteps } : {}), ...(extras.holdBack ? { holdBack: fullHoldBack } : {}), ...(extras.priority ? { priority: PRIORITY } : {}), ...(extras.expect ? { expect: EXPECT } : {}), ...(extras.notes ? { notes: NOTES, dropNotes: DROP_NOTES } : {}) }) as unknown as typeof PlanSchema;
+    this.role = options.role ?? [DEFAULT_ROLE, ...(extras.steps ? [CORTEX_ROLE.steps] : []), ...(extras.holdBack ? [CORTEX_ROLE.holdBack] : []), ...(extras.priority ? [CORTEX_ROLE.priority] : []), ...(extras.expect ? [CORTEX_ROLE.expect] : []), ...(extras.notes ? [CORTEX_ROLE.notes] : []), ...(extras.worth ? [CORTEX_ROLE.worth] : []), ...(extras.stack ? [CORTEX_ROLE.stack] : [])].join(" ");
+    this.schema = PlanSchema.extend({ ...(extras.steps ? { steps: fullSteps } : {}), ...(extras.holdBack ? { holdBack: fullHoldBack } : {}), ...(extras.priority ? { priority: PRIORITY } : {}), ...(extras.expect ? { expect: EXPECT } : {}), ...(extras.notes ? { notes: NOTES, dropNotes: DROP_NOTES } : {}), ...(extras.stack ? { under: UNDER } : {}) }) as unknown as typeof PlanSchema;
   }
 
   async plan(request: PlanRequest, signal?: AbortSignal): Promise<Plan> {
@@ -172,12 +172,13 @@ export function namePrompt({ steps, doneWhen, taken }: NameRequest): string {
 }
 
 /** The user message: the current goal (if any), then the situation, then why it is asked now if that is out of turn. */
-export function planPrompt({ situation, currentGoal, woken, notes, sentBack }: PlanRequest): string {
+export function planPrompt({ situation, currentGoal, woken, notes, sentBack, setAside }: PlanRequest): string {
   const noted = notes === undefined ? "" : `\n\nYour notes (${notes.length} of 5):${notes.length ? notes.map((n) => `\n- ${n.key}: ${n.text}`).join("") : " none yet."}`;
   const goal = currentGoal
     ? `Current goal: ${currentGoal.text}${formatStanding(currentGoal)}\nSteps (${currentGoal.stepsDone} of ${currentGoal.steps.length} done): ${formatSteps(currentGoal) || "none"}\nCarry: ${formatWants(currentGoal.wants)}${formatTuning(currentGoal)}`
     : "Current goal: none yet.";
-  return `${goal}${noted}\n\nSituation:\n${situation}${woken ? `\n\n${woken}` : ""}${sentBack ? `\n\n${sentBack}` : ""}\n\nSet the goal.`;
+  const under = setAside?.length ? setAside.map((line) => `\nSet aside: ${line}`).join("") : "";
+  return `${goal}${under}${noted}\n\nSituation:\n${situation}${woken ? `\n\n${woken}` : ""}${sentBack ? `\n\n${sentBack}` : ""}\n\nSet the goal.`;
 }
 
 /** A step as the model gave it, without the fields it left empty. */

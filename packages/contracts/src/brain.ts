@@ -96,6 +96,8 @@ export interface Goal {
   /** The region that set it. */
   setBy: string;
   setAt: number;
+  /** Only on a goal that is set aside (it waits under the standing one): when it was set aside. */
+  asideAt?: number;
 }
 
 /** What the area above tells an area of the cortex: what it is working toward and what to expect. */
@@ -107,7 +109,10 @@ export interface Feedback {
 }
 
 /** A goal as a region offers it: the fields left out take their defaults. */
-export type GoalOffer = Pick<Goal, "text" | "reason"> & { steps: (string | Step)[]; holdBack?: (string | HoldBack)[] } & Partial<Pick<Goal, "wants" | "watchFor" | "ifThen" | "detail" | "expect" | "stepsDone" | "stepDoneAt" | "priority" | "protected" | "doneWhen">>;
+export type GoalOffer = Pick<Goal, "text" | "reason"> & { steps: (string | Step)[]; holdBack?: (string | HoldBack)[] } & Partial<Pick<Goal, "wants" | "watchFor" | "ifThen" | "detail" | "expect" | "stepsDone" | "stepDoneAt" | "priority" | "protected" | "doneWhen">> & {
+  /** True to set the standing goal aside and work on this one first; the standing goal comes back when this one is finished or given up. Default: this goal replaces the standing one. */
+  under?: boolean;
+};
 
 /** What one area of the cortex last said on the ports that other regions read. */
 export interface AreaPorts {
@@ -298,6 +303,8 @@ export interface Workspace {
   readonly trouble: Trouble | null;
   /** What each area of the cortex last said to its neighbours, by area name: areas talk only through this. */
   readonly cortex: Readonly<Record<string, AreaPorts>>;
+  /** The standing goal first (the same as `goal`), then the goals set aside under it, the latest set aside first. Empty with no goal. */
+  readonly goals: readonly Goal[];
   /** Skill lifecycle events, oldest first, at most the last 20. */
   readonly recentEvents: readonly SkillEvent[];
   /**
@@ -316,7 +323,7 @@ export interface Workspace {
   setGoal(goal: GoalOffer): string | void;
   /** Marks the goal's current step finished (now), leaving the rest of the goal as it is. */
   finishStep(): void;
-  /** Drops the goal (e.g. when an alarm cancels the plan). */
+  /** Drops the goal (e.g. when an alarm cancels the plan). A goal set aside under it comes back. */
   clearGoal(): void;
   setSignal(name: string, value: number): void;
   /** Says what is being attended to (one thing at a time), or null for nothing. */

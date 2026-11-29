@@ -4,6 +4,7 @@
 // The planner is the echo planner with a fixed plan (or a list: it moves to the next when a stuck
 // step wakes it), so only Jev is a model here. `claude` runs the stuck scene once with the Claude planner.
 // `notes` and `nonotes` are the planner's notes, with the Claude planner (run only when named).
+// `stack` and `nostack` are the goal stack: a forced retreat mid-task, with the goal set aside or wiped.
 // `check` is the cow scene with notes off and poor plans sent back (compare with `nonotes`; the Claude planner; run only when named).
 // `worth` and `noworth` are the planner shown what the bot has learned, or not (the Claude planner; run only when named).
 // `skill` is chunks: a routine done three times becomes one skill (`skilljev`: the same with Jev choosing).
@@ -192,6 +193,14 @@ const scenes: Record<string, () => Promise<Row>> = {
   /** The same scene with the lines only logged, to compare. */
   async noworth() {
     return row("7 what it has learned, not shown (the same scene, cortex.worth 0)", await times(() => worthRun(0)));
+  },
+  /** The goal stack: a forced retreat in the middle of a task sets the goal aside, and it comes back at the step it left. */
+  async stack() {
+    return row("9 the goal stack (a forced retreat mid-task; cortex.stack 1)", await times(() => stackRun(1)));
+  },
+  /** The same with no stack: the retreat wipes the goal, and the task starts again from its first step. */
+  async nostack() {
+    return row("9 without the stack (the same scene, cortex.stack 0)", await times(() => stackRun(0)));
   },
   /** A plan the check thinks poor is sent back: the cow scene with notes off and the check on (compare with `nonotes`, the same with the check off). */
   async check() {
@@ -510,7 +519,7 @@ async function skillRun(jev: boolean): Promise<Run> {
 }
 
 const MINUTES = flag("minutes", 60);
-const OFF = { motor: 0, conditions: 0, holdBack: 0, goalGate: 0, sensory: 0, notes: 0, chunks: 0, worth: 0, check: 0 };
+const OFF = { motor: 0, conditions: 0, holdBack: 0, goalGate: 0, sensory: 0, notes: 0, chunks: 0, worth: 0, check: 0, stack: 0 };
 
 /** One arm of the cost scene: ordinary play at the base for a while, with Jev and the Claude planner, and the cortex as given. */
 async function costArm(name: string, cortex: object | undefined): Promise<{ ticks: Tick[]; line: string }> {
@@ -530,6 +539,48 @@ async function costArm(name: string, cortex: object | undefined): Promise<{ tick
   return {
     ticks,
     line: `${name}, ${minutes.toFixed(0)} min: planner ${plans.length} calls (${(plans.length / minutes).toFixed(1)} a minute; ${plans.filter((p) => p.woken).length} woken at once, ${errors} failed); Jev ${jev} calls (${(jev / minutes).toFixed(1)} a minute); plans with steps ${withSteps}; steps finished ${finished} by their condition and ${byPlanner} by the planner's word; stuck reports ${stuck}; skills learned ${named}; skills started: ${actions}; deaths ${deaths}`,
+  };
+}
+
+/**
+ * One run of the stack scene. The task is two walks: to the near end, then to the far end. The
+ * first is finished; on the way to the second the bot is shut in a cell with a husk that cannot
+ * act, so alarm stays high and the retreat is forced. Then the husk and the cell are taken away.
+ * With the stack the task comes back at its second step; without, the plan starts from the first.
+ */
+async function stackRun(stack: number): Promise<Run> {
+  const plan = { goal: "Walk to the near end of the plaza, then to the far end.", steps: [walkTo(50, "walk to the near end"), walkTo(72, "walk to the far end")] };
+  await freshPlaza();
+  let freed = 0;
+  const ticks = await play(
+    async () => {
+      rcon(`effect give ${BOT} resistance 600 255 true`);
+      await untilNear(50, 40);
+      await sleep(1500);
+      for (const command of [`tp ${BOT} 59.5 ${Y} 40.5 -90 0`, "fill 58 150 39 61 154 41 bedrock hollow", `summon husk 60.5 ${Y} 40.5 {NoAI:1b,Silent:1b,PersistenceRequired:1b,Health:1000f,attributes:[{id:"minecraft:max_health",base:1000}]}`]) rcon(command);
+      // Until the retreat is forced (alarm very high for over a minute; it has come as late as 110 s in), then a little longer.
+      await sleep(130_000);
+      for (const command of ["kill @e[type=husk,distance=..200]", "fill 58 151 39 61 154 41 air", "fill 58 150 39 61 150 41 stone"]) rcon(command);
+      freed = Date.now();
+      await sleep(40_000);
+    },
+    { plan, settings: { ...STILL, cortex: { stack } } },
+  );
+  type Stacked = Tick & { setAside?: { text: string; stepsDone: number }[]; goalEvents?: { what: string; goal: string; stepsDone: number; why: string }[] };
+  const events = (ticks as Stacked[]).flatMap((t) => (t.goalEvents ?? []).map((e) => ({ ...e, at: t.timestamp })));
+  const lock = ticks.find((t) => goalOf(t)?.setBy === "noradrenaline");
+  const before = lock && [...ticks].reverse().find((t) => t.timestamp < lock.timestamp && goalOf(t)?.setBy === "prefrontal");
+  const back = lock && ticks.find((t) => t.timestamp > lock.timestamp && goalOf(t)?.setBy === "prefrontal");
+  const afterBack = back ? ticks.filter((t) => t.timestamp >= back.timestamp) : [];
+  const west = afterBack.length ? Math.min(...afterBack.map((t) => t.state.data.self.position.x)) : NaN;
+  const reached = afterBack.find((t) => Math.abs(t.state.data.self.position.x - 72) <= 3.2);
+  const [set, resumed] = [events.find((e) => e.what === "set aside"), events.find((e) => e.what === "resumed")];
+  const waited = (ticks as Stacked[]).filter((t) => t.setAside?.length).length;
+  const ok = lock !== undefined && back !== undefined && goalOf(before!)?.stepsDone === 1 && (stack > 0 ? set !== undefined && resumed !== undefined && goalOf(back)?.stepsDone === 1 : events.length === 0 && goalOf(back)?.stepsDone === 0);
+  return {
+    ticks,
+    ok,
+    note: `the task was at step ${before ? goalOf(before)!.stepsDone + 1 : "?"} of 2 when the retreat was forced ${lock ? `${sec(lock.timestamp - ticks[0]!.timestamp)} s in` : "(never)"}; ${set ? `set aside ("${set.why}"), waiting ${waited} ticks` : "not set aside"}; ${resumed ? `resumed ${sec(resumed.at - freed)} s after it was freed (${resumed.why})` : "not resumed"}; the planner's goal was back ${back ? `${sec(back.timestamp - freed)} s after, at step ${goalOf(back)!.stepsDone + 1}` : "never"}; after that it went as far west as x ${Number.isFinite(west) ? west.toFixed(0) : "?"} and ${reached ? `reached the far end ${sec(reached.timestamp - freed)} s after it was freed` : "did not reach the far end"}`,
   };
 }
 

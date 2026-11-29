@@ -182,7 +182,9 @@ export function createPrefrontalRegion(options: PrefrontalOptions): Region {
       const situation = [describe(ws), ...(worthShown.length ? [worthBlock(worthShown)] : []), ...(instruction ? [instruction] : []), ...cap].join("\n");
       const shown = ws.goal;
       const noted = options.notes?.list().map(({ key, text }) => ({ key, text }));
-      const request = { situation, currentGoal: shown, ...(noted ? { notes: noted } : {}), ...(woken ? { woken: woken.note } : {}) };
+      // The goals set aside under the standing one, a line each (none: the request is as it was).
+      const setAside = ws.goals.slice(1).map((g) => `${g.text}${g.steps.length ? ` (step ${Math.min(g.stepsDone + 1, g.steps.length)} of ${g.steps.length})` : ""}`);
+      const request = { situation, currentGoal: shown, ...(noted ? { notes: noted } : {}), ...(woken ? { woken: woken.note } : {}), ...(setAside.length ? { setAside } : {}) };
       const stepsOf = (p: Plan) => p.steps.slice(0, maxSteps).map(asStep);
       let plan = await planner.plan(request, signal);
       let steps = stepsOf(plan);
@@ -232,6 +234,7 @@ export function createPrefrontalRegion(options: PrefrontalOptions): Region {
         expect: (plan.expect ?? []).slice(0, MAX_EXPECT),
         stepsDone: sameSteps ? stepsDone : 0,
         stepDoneAt: advanced ? Date.now() : (now?.stepDoneAt ?? null),
+        ...(plan.under ? { under: true } : {}),
       });
       // The goal channel gates the notes too: a plan a protected goal kept out changes nothing it holds.
       const held = Boolean(refused) && ws.goal?.protected === true;

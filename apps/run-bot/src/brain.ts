@@ -1,4 +1,4 @@
-import { bodyFirst, CONFLICT_SIGNAL, createBasalGanglia, createGoalChannel, DEFAULT_SELECTION, desperateEasesRestraint, HABIT_SIGNAL, share, type SelectionSettings, type Striatum, givenUp, holdForWant, learnedValue, restraint, restYields, standingChoice, stay, switching, urgeLoosensStay } from "@familiar/basal-ganglia";
+import { bodyFirst, CONFLICT_SIGNAL, createBasalGanglia, createGoalChannel, createGoalStack, DEFAULT_SELECTION, desperateEasesRestraint, HABIT_SIGNAL, share, type SelectionSettings, type Striatum, givenUp, holdForWant, learnedValue, restraint, restYields, standingChoice, stay, switching, urgeLoosensStay } from "@familiar/basal-ganglia";
 import { patienceOf, selectionInputs, type SelectionParts } from "./selection-inputs.js";
 import { bodyOf, partsOf } from "./body-channels.js";
 export { patienceOf } from "./selection-inputs.js";
@@ -814,6 +814,12 @@ export const conditionsIn = (cortex: CortexSettings, conditions: Conditions | un
 export function createGoalGate(cortex: CortexSettings, conditions?: Conditions) {
   const known = conditionsIn(cortex, conditions);
   return createGoalChannel({ strength: cortex.goalGate, done: (goal, ws) => known.parse(goal.doneWhen)?.holds(ws) ?? null });
+}
+
+/** THE GOAL STACK: the channel's rule for setting a goal aside instead of wiping it. Give it to the workspace beside the goal gate (left out at strength 0). */
+export function createGoalStacking(cortex: CortexSettings, conditions?: Conditions) {
+  const known = conditionsIn(cortex, conditions);
+  return cortex.stack > 0 ? { goalStack: createGoalStack({ strength: cortex.stack, done: (goal, ws) => known.parse(goal.doneWhen)?.holds(ws) ?? null }) } : {};
 }
 /** The skill that turns the head: its target is not a task. */
 const LOOK_SKILL = "look_at";

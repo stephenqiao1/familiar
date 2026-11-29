@@ -7,6 +7,8 @@ export interface PrefrontalTick {
   timestamp: number;
   regions: { region: string; trace?: Record<string, unknown> }[];
   skillEvents?: { skill: string; type: string; target?: string }[];
+  /** What happened to the goals set aside on this tick (the goal stack). */
+  goalEvents?: { what: "set aside" | "resumed" | "dropped"; goal: string; stepsDone: number; steps: number; why: string }[];
 }
 interface StepCheck {
   step: number;
@@ -87,6 +89,17 @@ function sentBackLines(plans: PlanTrace[], judged: Judged[]): string[] {
   ];
 }
 
+/** The goal stack: goals set aside, resumed and dropped. */
+function stackLines(ticks: PrefrontalTick[]): string[] {
+  const events = ticks.flatMap((t) => t.goalEvents ?? []);
+  if (!events.length) return ["  goals set aside: none"];
+  const count = (what: string) => events.filter((e) => e.what === what).length;
+  return [
+    `  goals set aside: ${count("set aside")}; resumed: ${count("resumed")}; dropped: ${count("dropped")}`,
+    ...events.slice(0, 8).map((e) => `    ${e.what}: "${e.goal.slice(0, 50)}" at step ${Math.min(e.stepsDone + 1, Math.max(e.steps, 1))} of ${e.steps} (${e.why.slice(0, 70)})`),
+  ];
+}
+
 export function prefrontalReport(ticks: PrefrontalTick[]): string[] {
   const plans = ticks.map((t) => trace<PlanTrace>(t, "prefrontal")).filter((p) => p.plan);
   if (!plans.length) return ["  no plans in this log"];
@@ -107,6 +120,7 @@ export function prefrontalReport(ticks: PrefrontalTick[]): string[] {
     row("steps the check thought poor", poor),
     row("steps it did not", fine),
     ...sentBackLines(plans, judged),
+    ...stackLines(ticks),
     ...poor.slice(0, 8).map((j) => `    poor: step ${j.step + 1} ${j.skill}${j.target ? ` at ${j.target}` : ""} (${j.poor}; chance ${j.chance === null ? "unknown" : j.chance.toFixed(2)}) of "${j.goal.slice(0, 50)}": ${j.outcome}`),
     ...wrong(fine).slice(0, 8).map((j) => `    missed: step ${j.step + 1} ${j.skill}${j.target ? ` at ${j.target}` : ""} (chance ${j.chance === null ? "unknown" : j.chance.toFixed(2)}) of "${j.goal.slice(0, 50)}": ${j.outcome}`),
   ];

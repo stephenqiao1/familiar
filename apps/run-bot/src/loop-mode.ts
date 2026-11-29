@@ -78,7 +78,7 @@ import { playerLearned } from "./prefrontal.js";
 import { NO_READERS } from "@familiar/region-amygdala";
 import { NO_READERS as NO_MODEL_READERS, READERS } from "@familiar/region-cerebellum";
 import { LEAVE_IT } from "@familiar/region-cingulate";
-import { createArbiter, createBrain, createGoalGate, patienceOf } from "./brain.js";
+import { createArbiter, createBrain, createGoalGate, createGoalStacking, patienceOf } from "./brain.js";
 import { createLearnedStore } from "./learned-skills.js";
 import { createPlayerStriatum } from "./habits.js";
 import { createHabits } from "@familiar/basal-ganglia";
@@ -166,7 +166,7 @@ export async function runLoop(server: ServerArgs, brainArgs: BrainArgs): Promise
   let chooser: ((state: State) => string[]) | undefined;
   const engine = createEngine(brainArgs.engine, brainArgs.choices ? (state) => chooser?.(state) ?? [] : undefined);
   // What more a plan may say goes by what the cortex can use: steps in full for the motor area, graded hold-backs, a priority.
-  const planner = createPlanner(brainArgs.planner, brainArgs.plan, { steps: cortex.motor > 0 && cortex.conditions > 0, holdBack: cortex.holdBack > 0, priority: cortex.motor > 0 || cortex.goalGate > 0, expect: cortex.sensory > 0 && cortex.conditions > 0, notes: cortex.notes > 0, worth: cortex.worth > 0 });
+  const planner = createPlanner(brainArgs.planner, brainArgs.plan, { steps: cortex.motor > 0 && cortex.conditions > 0, holdBack: cortex.holdBack > 0, priority: cortex.motor > 0 || cortex.goalGate > 0, expect: cortex.sensory > 0 && cortex.conditions > 0, notes: cortex.notes > 0, worth: cortex.worth > 0, stack: cortex.stack > 0 });
   const scorebook = await loadScorebook(scorebookFile(server.name));
   const novelty = await loadNovelty(noveltyFile(server.name));
   const targets = await loadTargets(targetsFile(server.name));
@@ -229,7 +229,7 @@ export async function runLoop(server: ServerArgs, brainArgs: BrainArgs): Promise
   });
   // What a step's "done when" can say, and the goal channel every offered goal goes through.
   const conditions = playerConditions(() => memory.knownPlaces(Date.now()));
-  const workspace = createWorkspace({ goalGate: createGoalGate(cortex, conditions) });
+  const workspace = createWorkspace({ goalGate: createGoalGate(cortex, conditions), ...createGoalStacking(cortex, conditions) });
   if (brainArgs.choices) {
     const rules = brainArgs.choices.map((rule) => ({ when: conditions.parse(rule.when), choose: rule.choose, text: rule.when }));
     for (const rule of rules) if (!rule.when) throw new Error(`--choices: "${rule.text}" is not a condition`);
@@ -458,7 +458,7 @@ export async function runLoop(server: ServerArgs, brainArgs: BrainArgs): Promise
   console.log(`Insula: feeling ${insula.feeling}, uneasy ${insula.uneasy}, mood ${insula.mood}; the deciding layers are told ${insula.feeling > 0 && insula.tell >= 1 ? "the feeling line alone" : insula.feeling > 0 && insula.tell > 0 ? "the feeling line and the numbers" : "the numbers alone"}.`);
   const cingulateReaders = Object.entries(cingulate.readers).filter(([, strength]) => strength > 0).map(([reader, strength]) => `${reader} ${strength}`);
   console.log(`Cingulate: gather ${cingulate.gather}, control ${cingulate.control}, leave ${cingulate.leave}, changeable ${cingulate.changeable}, inward ${cingulate.inward}, a budget of ${cingulate.callBudget} calls a minute; ${cingulateReaders.length ? `read by ${cingulateReaders.join(", ")}` : "in shadow (no reader goes by it)"}.`);
-  console.log(`Cortex: motor ${cortex.motor}, conditions ${cortex.conditions}, graded hold-backs ${cortex.holdBack}, goal channel ${cortex.goalGate}, sensory ${cortex.sensory}, notes ${cortex.notes > 0 ? `on (${notes.list().length} held)` : "off"}, chunks ${cortex.chunks > 0 ? `on (${chains.entries().length} chains noted)` : "off"}, what it has learned shown ${cortex.worth}, poor plans sent back ${cortex.check} (${Object.keys(stepRecord.entries()).length} kinds of step on record).`);
+  console.log(`Cortex: motor ${cortex.motor}, conditions ${cortex.conditions}, graded hold-backs ${cortex.holdBack}, goal channel ${cortex.goalGate}, sensory ${cortex.sensory}, notes ${cortex.notes > 0 ? `on (${notes.list().length} held)` : "off"}, chunks ${cortex.chunks > 0 ? `on (${chains.entries().length} chains noted)` : "off"}, what it has learned shown ${cortex.worth}, goal stack ${cortex.stack}, poor plans sent back ${cortex.check} (${Object.keys(stepRecord.entries()).length} kinds of step on record).`);
   console.log(`Arousal: resting ${arousal.resting}, bedtime ${arousal.bedtime}, wake threshold ${arousal.wakeThreshold}, gate ${arousal.gate}.`);
   if (learned.skills.length || learned.retired.length) console.log(`Learned skills: ${learned.skills.map((s) => s.name).join(", ") || "none in use"}${learned.retired.length ? `; retired: ${learned.retired.map((s) => s.name).join(", ")}` : ""}.`);
   console.log(`Logging to ${logPath}`);

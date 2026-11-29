@@ -11,6 +11,10 @@ export interface WorkspaceStore {
   /** The workspace as one region sees it; its writes are stamped with the region's name. */
   viewFor(region: string): Workspace;
   goal(): Goal | null;
+  /** The standing goal first, then those set aside under it. */
+  goals(): Goal[];
+  /** What has happened to the goals set aside since last asked (set aside, resumed, dropped), oldest first. */
+  takeGoalEvents(): GoalEvent[];
   signals(): Record<string, Signal>;
   attended(): Attended | null;
   needs(): Needs | null;
@@ -18,6 +22,16 @@ export interface WorkspaceStore {
   feeling(): Feeling | null;
   trouble(): Trouble | null;
   cortex(): Record<string, AreaPorts>;
+}
+
+/** One change to the goals set aside. */
+export interface GoalEvent {
+  what: "set aside" | "resumed" | "dropped";
+  goal: string;
+  /** How many of its steps were finished, of how many. */
+  stepsDone: number;
+  steps: number;
+  why: string;
 }
 
 const EMPTY_STATE: State = { schemaVersion: 0, tick: -1, timestamp: 0, data: {} };
@@ -30,6 +44,17 @@ export interface WorkspaceOptions {
    * keeps the standing goal; null lets the offered one replace it. Default: every offer replaces.
    */
   goalGate?(offered: Goal, standing: Goal, ws: Workspace): string | null;
+  /**
+   * The goal stack: where a goal that won the channel goes (see `Placing` in the basal ganglia's
+   * goal channel), when the standing goal is over so the one under it comes back, how many goals
+   * there may be, and how long one set aside is kept. Default: no goal is ever set aside.
+   */
+  goalStack?: {
+    depth: number;
+    asideMostMs: number;
+    place(offered: Goal & { under?: boolean }, standing: Goal, under: readonly Goal[]): "replace" | "aside" | "revise" | "resume";
+    finished(goal: Goal, ws: Workspace): boolean;
+  };
 }
 
 /** A goal in full from what a region offered: the fields left out take their defaults. */
@@ -45,6 +70,30 @@ export function createWorkspace(options: WorkspaceOptions = {}): WorkspaceStore 
   let state = EMPTY_STATE;
   let current: RunningSkill | null = null;
   let goal: Goal | null = null;
+  /** The goals set aside under the standing one, the latest first. */
+  let aside: Goal[] = [];
+  let goalEvents: GoalEvent[] = [];
+  /** The workspace as the tidying sees it (made once the store is). */
+  let tidier!: Workspace;
+  const noted = (what: GoalEvent["what"], g: Goal, why: string) => void goalEvents.push({ what, goal: g.text, stepsDone: g.stepsDone, steps: g.steps.length, why });
+  /** The goal set aside last comes back as it was. */
+  const resume = (why: string) => {
+    const [back, ...rest] = aside;
+    aside = rest;
+    if (!back) return (goal = null);
+    const { asideAt: _asideAt, ...asItWas } = back;
+    noted("resumed", back, why);
+    return (goal = asItWas);
+  };
+  /** Each tick: a goal set aside too long is dropped, and a standing goal that is over gives way to the one under it. */
+  const tidy = () => {
+    const stack = options.goalStack;
+    if (!stack || !aside.length) return;
+    const now = state.timestamp;
+    for (const old of aside.filter((g) => now - (g.asideAt ?? now) > stack.asideMostMs)) noted("dropped", old, `set aside for over ${Math.round(stack.asideMostMs / 60_000)} minutes`);
+    aside = aside.filter((g) => now - (g.asideAt ?? now) <= stack.asideMostMs);
+    if (goal && aside.length && stack.finished(goal, tidier)) resume("the goal above is finished");
+  };
   const signals: Record<string, Signal> = {};
   const events: SkillEvent[] = [];
   let attended: Attended | null = null;
@@ -55,10 +104,11 @@ export function createWorkspace(options: WorkspaceOptions = {}): WorkspaceStore 
   const views = new Map<string, State>();
   const cortex: Record<string, AreaPorts> = {};
 
-  return {
+  const store: WorkspaceStore = {
     update(nextState, nextCurrent) {
       state = nextState;
       current = nextCurrent;
+      tidy();
     },
     addEvent(event) {
       events.push(event);
@@ -74,6 +124,9 @@ export function createWorkspace(options: WorkspaceOptions = {}): WorkspaceStore 
         },
         get goal() {
           return goal;
+        },
+        get goals() {
+          return goal ? [goal, ...aside] : [];
         },
         get signals() {
           return { ...signals };
@@ -103,13 +156,22 @@ export function createWorkspace(options: WorkspaceOptions = {}): WorkspaceStore 
           const offered = goalFrom(offer, region, Date.now());
           const kept = goal && options.goalGate ? options.goalGate(offered, goal, ws) : null;
           if (kept !== null) return kept;
+          const placing = goal && options.goalStack ? options.goalStack.place({ ...offered, ...(offer.under ? { under: true } : {}) }, goal, aside) : "replace";
+          if (placing === "resume") return void resume("the plan went back to it");
+          if (placing === "aside") {
+            noted("set aside", goal!, `"${offered.text}" (${region}) comes first`);
+            aside = [{ ...goal!, asideAt: state.timestamp }, ...aside];
+          } else if (placing === "replace" && aside.length) {
+            for (const dropped of aside) noted("dropped", dropped, "a different main goal was set");
+            aside = [];
+          }
           goal = offered;
         },
         finishStep() {
           if (goal && goal.stepsDone < goal.steps.length) goal = { ...goal, stepsDone: goal.stepsDone + 1, stepDoneAt: Date.now() };
         },
         clearGoal() {
-          goal = null;
+          resume("the goal above was given up");
         },
         setSignal(name, value) {
           signals[name] = { value: clamp01(value), source: region, at: Date.now() };
@@ -141,6 +203,8 @@ export function createWorkspace(options: WorkspaceOptions = {}): WorkspaceStore 
       return ws;
     },
     goal: () => goal,
+    goals: () => (goal ? [goal, ...aside] : []),
+    takeGoalEvents: () => goalEvents.splice(0),
     signals: () => ({ ...signals }),
     attended: () => attended,
     needs: () => needs,
@@ -149,6 +213,8 @@ export function createWorkspace(options: WorkspaceOptions = {}): WorkspaceStore 
     trouble: () => trouble,
     cortex: () => ({ ...cortex }),
   };
+  tidier = store.viewFor("workspace");
+  return store;
 }
 
 export function clamp01(n: number): number {

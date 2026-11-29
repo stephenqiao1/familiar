@@ -265,6 +265,41 @@ describe("a plan the check thinks poor is sent back once", () => {
   });
 });
 
+describe("the goal stack, as the planner meets it", () => {
+  const signal = new AbortController().signal;
+  /** A stack that sets a goal aside when asked to (the rule itself is the basal ganglia's, tested there). */
+  const stacked = () => createWorkspace({ goalStack: { depth: 3, asideMostMs: 600_000, place: (offered) => (offered.under ? "aside" : "replace"), finished: () => false } });
+
+  it("a plan that says under sets the standing goal aside, and the planner is shown what is set aside, a line each", async () => {
+    const requests: PlanRequest[] = [];
+    const answers: Plan[] = [
+      { goal: "store the iron", steps: ["a", "b", "c", "d"], reason: "", stepsDone: 0 },
+      { goal: "get food first", steps: ["eat"], reason: "", under: true },
+      { goal: "get food first", steps: ["eat"], reason: "", under: true },
+    ];
+    const planner: Planner = { name: "fixed", plan: async (request) => (requests.push(request), answers.shift()!) };
+    const store = stacked();
+    const region = createPrefrontalRegion({ planner, describe: () => "s" });
+    await region.run(store.viewFor("prefrontal"), signal);
+    store.viewFor("motor").finishStep();
+    await region.run(store.viewFor("prefrontal"), signal);
+    expect(store.goals().map((g) => [g.text, g.stepsDone])).toEqual([["get food first", 0], ["store the iron", 1]]);
+    await region.run(store.viewFor("prefrontal"), signal);
+    // With nothing set aside the request is as it was; with a goal waiting, it is listed with the step it is at.
+    expect(requests[0]).toEqual({ situation: "s", currentGoal: null });
+    expect(requests[1]).not.toHaveProperty("setAside");
+    expect(requests[2]).toMatchObject({ currentGoal: { text: "get food first" }, setAside: ["store the iron (step 2 of 4)"] });
+  });
+
+  it("with no stack a plan that says under replaces the goal, as any plan does", async () => {
+    const planner: Planner = { name: "fixed", plan: async () => ({ goal: "get food first", steps: ["eat"], reason: "", under: true }) };
+    const store = createWorkspace();
+    store.viewFor("prefrontal").setGoal({ text: "store the iron", steps: ["a"], reason: "" });
+    await createPrefrontalRegion({ planner, describe: () => "s" }).run(store.viewFor("prefrontal"), signal);
+    expect(store.goals().map((g) => g.text)).toEqual(["get food first"]);
+  });
+});
+
 describe("createPrefrontalArea", () => {
   const signal = new AbortController().signal;
   const plans = [
