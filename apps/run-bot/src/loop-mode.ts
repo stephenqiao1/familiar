@@ -8,6 +8,8 @@ import {
   playerCerebellum,
   playerConditions,
   targetAsKind,
+  kindOfTarget,
+  positionOf,
   setLearnedExpectations,
   MEASURE_BOUNDS,
   moveOver,
@@ -109,6 +111,9 @@ import {
   loadThreats,
   loadHabits,
   loadChains,
+  loadSteps,
+  saveSteps,
+  stepsFile,
   saveChains,
   chainsFile,
   saveLearnedSkills,
@@ -134,6 +139,7 @@ import {
   saveScorebook,
   scorebookFile,
 } from "./memory-store.js";
+import { stepKey } from "@familiar/region-motor";
 import { formatChanges, formatSkillEvent } from "./format-skill-event.js";
 import { formatTick } from "./format-tick.js";
 import { joinWithBase } from "./join.js";
@@ -199,6 +205,8 @@ export async function runLoop(server: ServerArgs, brainArgs: BrainArgs): Promise
   // This list grows and shrinks as skills are learned and retired: everything that reads it reads it afresh.
   const skills = [...minecraftSkills, ...learned.skills.map((s) => createChainSkill(s, chainable, tidyBody, CHAIN_RUN))];
   const chains = await loadChains(chainsFile(server.name));
+  // How each kind of step has ended (finished, or stuck): the plan check goes by it.
+  const stepRecord = await loadSteps(stepsFile(server.name));
   /** Set once the executor exists: adds a learned skill to it, or takes one away. */
   let teach: { learn(skill: Skill<MinecraftCtx>): void; forget(name: string): void } | null = null;
   const learnedStore = createLearnedStore({
@@ -399,7 +407,21 @@ export async function runLoop(server: ServerArgs, brainArgs: BrainArgs): Promise
       cingulate,
       conditions,
       usualMs: cerebellum.usualMs,
-      learned: playerLearned({ scorebook, trusted: cerebellumSettings.trusted, amygdala: { store: associations, settings: fearSettings, area: () => view.place?.area ?? null }, usualMs: cerebellum.usualMs }),
+      learned: playerLearned({
+        scorebook,
+        trusted: cerebellumSettings.trusted,
+        amygdala: { store: associations, settings: fearSettings, area: () => view.place?.area ?? null },
+        usualMs: cerebellum.usualMs,
+        // The check's own sources, read only while the check is on: how such steps have ended, a "give up when" that is true already, and what the known way passes.
+        ...(cortex.check > 0
+          ? {
+              steps: (skill, target, state) => stepRecord.get(stepKey(skill, kindOfTarget(target, state, () => scorebook.things()))),
+              holds: (condition, ws) => conditions.parse(condition)?.holds(ws) ?? null,
+              ...(mapRoutes ? { way: (target: string) => ((to) => (to ? mapRoutes.wayTo(bot.entity.position, to) : null))(positionOf(bot, target)) } : {}),
+            }
+          : {}),
+      }),
+      stepEnded: (step, how, ms, ws) => stepRecord.ended(stepKey(step.skill!, kindOfTarget(step.target, ws.state, () => scorebook.things())), how, ms),
       ...(map ? { usual: map } : {}),
       notes,
       chunks: { chains, targetAsKind, learned: learnedStore },
@@ -436,7 +458,7 @@ export async function runLoop(server: ServerArgs, brainArgs: BrainArgs): Promise
   console.log(`Insula: feeling ${insula.feeling}, uneasy ${insula.uneasy}, mood ${insula.mood}; the deciding layers are told ${insula.feeling > 0 && insula.tell >= 1 ? "the feeling line alone" : insula.feeling > 0 && insula.tell > 0 ? "the feeling line and the numbers" : "the numbers alone"}.`);
   const cingulateReaders = Object.entries(cingulate.readers).filter(([, strength]) => strength > 0).map(([reader, strength]) => `${reader} ${strength}`);
   console.log(`Cingulate: gather ${cingulate.gather}, control ${cingulate.control}, leave ${cingulate.leave}, changeable ${cingulate.changeable}, inward ${cingulate.inward}, a budget of ${cingulate.callBudget} calls a minute; ${cingulateReaders.length ? `read by ${cingulateReaders.join(", ")}` : "in shadow (no reader goes by it)"}.`);
-  console.log(`Cortex: motor ${cortex.motor}, conditions ${cortex.conditions}, graded hold-backs ${cortex.holdBack}, goal channel ${cortex.goalGate}, sensory ${cortex.sensory}, notes ${cortex.notes > 0 ? `on (${notes.list().length} held)` : "off"}, chunks ${cortex.chunks > 0 ? `on (${chains.entries().length} chains noted)` : "off"}, what it has learned shown ${cortex.worth}.`);
+  console.log(`Cortex: motor ${cortex.motor}, conditions ${cortex.conditions}, graded hold-backs ${cortex.holdBack}, goal channel ${cortex.goalGate}, sensory ${cortex.sensory}, notes ${cortex.notes > 0 ? `on (${notes.list().length} held)` : "off"}, chunks ${cortex.chunks > 0 ? `on (${chains.entries().length} chains noted)` : "off"}, what it has learned shown ${cortex.worth}, poor plans sent back ${cortex.check} (${Object.keys(stepRecord.entries()).length} kinds of step on record).`);
   console.log(`Arousal: resting ${arousal.resting}, bedtime ${arousal.bedtime}, wake threshold ${arousal.wakeThreshold}, gate ${arousal.gate}.`);
   if (learned.skills.length || learned.retired.length) console.log(`Learned skills: ${learned.skills.map((s) => s.name).join(", ") || "none in use"}${learned.retired.length ? `; retired: ${learned.retired.map((s) => s.name).join(", ")}` : ""}.`);
   console.log(`Logging to ${logPath}`);
@@ -615,6 +637,7 @@ export async function runLoop(server: ServerArgs, brainArgs: BrainArgs): Promise
       saveHabits(habits.entries(), habitsFile(server.name)),
       saveNotes(notes, notesFile(server.name)),
       saveChains(chains, chainsFile(server.name)),
+      saveSteps(stepRecord, stepsFile(server.name)),
       saveLearnedSkills(learnedStore.entries(), learnedSkillsFile(server.name)),
       saveBody({ sleptAtAge: sleepClock.sleptAtAge() }, bodyFile(server.name)),
       saveMemories(memory, memoriesFile(server.name)),

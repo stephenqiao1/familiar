@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
-import type { Planner, PlanRequest } from "@familiar/contracts";
+import type { Plan, Planner, PlanRequest, Step } from "@familiar/contracts";
 import { createWorkspace } from "@familiar/core";
 import { areaRegions } from "@familiar/neocortex";
-import { createPrefrontalArea, createPrefrontalRegion } from "./prefrontal-region.js";
+import { POOR, type PlanCheck } from "./check.js";
+import { createPrefrontalArea, createPrefrontalRegion, sentBackNote, type PrefrontalOptions } from "./prefrontal-region.js";
 
 describe("createPrefrontalRegion", () => {
   it("runs in the background on the slowest layer by default", () => {
@@ -152,6 +153,115 @@ describe("what the bot has learned, beside a plan", () => {
     expect(out.trace).not.toHaveProperty("check");
     const bare = await createPrefrontalRegion({ planner, describe: () => "" }).run(createWorkspace().viewFor("prefrontal"), new AbortController().signal);
     expect(out.trace).toEqual(bare.trace);
+  });
+});
+
+describe("a plan the check thinks poor is sent back once", () => {
+  const signal = new AbortController().signal;
+  const poorPlan = { goal: "loot", steps: [{ text: "loot", skill: "take_items", target: "chest_3" }], reason: "" };
+  const otherPlan = { goal: "hunt", steps: [{ text: "hunt", skill: "attack", target: "cow" }], reason: "" };
+  /** Poor: any step aimed at chest_3, with a chance of 0.2 (so past the limits from a strength of 0.6 up). */
+  const check = (_ws: unknown, steps: Step[], limits = POOR): PlanCheck | null => {
+    const judged = steps.filter((s) => s.skill).map((s, step) => ({ step, skill: s.skill!, seconds: null, chance: s.target === "chest_3" ? 0.2 : null, harm: null, ...(s.target === "chest_3" && 0.2 < limits.chance ? { poor: "not finished the last 4 times" } : {}) }));
+    const bad = judged.find((j) => j.poor);
+    return judged.length ? { steps: judged, overall: "", ...(bad ? { poor: `step ${bad.step + 1}, take_items at chest_3: ${bad.poor}` } : {}) } : null;
+  };
+  const setUp = (answers: Plan[], learned: Partial<NonNullable<PrefrontalOptions["learned"]>> = {}, more: Partial<PrefrontalOptions> = {}) => {
+    const requests: PlanRequest[] = [];
+    const queue = [...answers];
+    const planner: Planner = { name: "fixed", plan: async (request) => (requests.push(request), queue.shift()!) };
+    const store = createWorkspace();
+    const region = createPrefrontalRegion({ planner, describe: () => "calm", learned: { worth: () => [], check, sendBack: 1, ...learned }, ...more });
+    return { requests, store, run: async () => (await region.run(store.viewFor("prefrontal"), signal)).trace as Record<string, any> };
+  };
+
+  it("asks again with one line naming the step and why, and sets the second answer", async () => {
+    const b = setUp([poorPlan, otherPlan]);
+    const trace = await b.run();
+    expect(b.requests).toHaveLength(2);
+    expect(b.requests[0]).not.toHaveProperty("sentBack");
+    expect(b.requests[1]).toEqual({ ...b.requests[0], sentBack: sentBackNote("step 1, take_items at chest_3: not finished the last 4 times") });
+    expect(b.store.goal()).toMatchObject({ text: "hunt" });
+    expect(trace).toMatchObject({ plan: otherPlan, sentBack: { why: "step 1, take_items at chest_3: not finished the last 4 times", first: { goal: "loot" } } });
+    expect(trace.sentBack).not.toHaveProperty("stillPoor");
+  });
+
+  it("sets the second answer whatever it is: at most one second try, and the trace says it is still poor", async () => {
+    const b = setUp([poorPlan, poorPlan, otherPlan]);
+    const trace = await b.run();
+    expect(b.requests).toHaveLength(2);
+    expect(b.store.goal()).toMatchObject({ text: "loot" });
+    expect(trace.sentBack).toMatchObject({ stillPoor: "step 1, take_items at chest_3: not finished the last 4 times" });
+    expect(trace.check).toMatchObject({ poor: "step 1, take_items at chest_3: not finished the last 4 times" });
+  });
+
+  it("does not make a complaint again that the planner heard and answered the same way, until a plan comes without it", async () => {
+    const b = setUp([poorPlan, poorPlan, poorPlan, otherPlan, poorPlan, otherPlan]);
+    // Sent back; the second answer is poor in the same way: heard.
+    expect((await b.run()).sentBack).toMatchObject({ stillPoor: expect.any(String) });
+    expect(b.requests).toHaveLength(2);
+    // The same complaint of the next plan: not sent back, and the trace says why.
+    expect((await b.run()).sentBack).toEqual({ why: expect.any(String), skipped: "the planner has heard this and planned the same way" });
+    expect(b.requests).toHaveLength(3);
+    // A plan without it; then the complaint is new again.
+    expect(await b.run()).not.toHaveProperty("sentBack");
+    expect((await b.run()).sentBack).toMatchObject({ first: { goal: "loot" } });
+    expect(b.requests).toHaveLength(6);
+    expect(b.store.goal()).toMatchObject({ text: "hunt" });
+  });
+
+  it("at 0 sends nothing back, and the trace is as it was", async () => {
+    for (const b of [setUp([poorPlan, otherPlan], { sendBack: 0 }), setUp([poorPlan, otherPlan], { sendBack: undefined as unknown as number })]) {
+      const trace = await b.run();
+      expect(b.requests).toHaveLength(1);
+      expect(b.store.goal()).toMatchObject({ text: "loot" });
+      expect(trace).not.toHaveProperty("sentBack");
+      expect(trace.check).toMatchObject({ poor: expect.any(String) });
+    }
+  });
+
+  it("the strength says how poor: a chance of 0.2 is sent back at 0.7 and not at 0.5", async () => {
+    const [low, high] = [setUp([poorPlan, otherPlan], { sendBack: 0.5 }), setUp([poorPlan, otherPlan], { sendBack: 0.7 })];
+    await low.run();
+    await high.run();
+    expect([low.requests.length, high.requests.length]).toEqual([1, 2]);
+  });
+
+  it("never delays a plan while a protected goal stands, one the planner was woken for danger for, or one with no step to judge", async () => {
+    const guarded = setUp([poorPlan, otherPlan]);
+    guarded.store.viewFor("noradrenaline").setGoal({ text: "get away", steps: [], reason: "", protected: true });
+    await guarded.run();
+    expect(guarded.requests).toHaveLength(1);
+    const seen: (string | null)[] = [];
+    const danger = setUp([poorPlan, otherPlan], { exempt: (_ws, woken) => (seen.push(woken), woken !== null) }, { urgent: () => ({ key: 1, note: "A creeper is close." }) });
+    const trace = await danger.run();
+    expect(seen).toEqual(["A creeper is close."]);
+    expect(danger.requests).toHaveLength(1);
+    expect(trace).not.toHaveProperty("sentBack");
+    expect(danger.store.goal()).toMatchObject({ text: "loot" });
+    // Told in its turn (not woken): not exempt by that.
+    const told = setUp([poorPlan, otherPlan], { exempt: (_ws, woken) => woken !== null }, { urgent: () => ({ key: 1, note: "A step is stuck.", wait: true }) });
+    await told.run();
+    expect(told.requests).toHaveLength(2);
+    const words = setUp([{ goal: "rest", steps: ["sit"], reason: "" }, otherPlan]);
+    await words.run();
+    expect(words.requests).toHaveLength(1);
+  });
+
+  it("a second try that fails, or has no time left, costs nothing: the first plan is set", async () => {
+    const requests: PlanRequest[] = [];
+    const planner: Planner = { name: "fixed", plan: async (request) => (requests.push(request), request.sentBack ? Promise.reject(new Error("timed out")) : poorPlan) };
+    const store = createWorkspace();
+    const out = await createPrefrontalRegion({ planner, describe: () => "", learned: { worth: () => [], check, sendBack: 1 } }).run(store.viewFor("prefrontal"), signal);
+    expect(requests).toHaveLength(2);
+    expect(store.goal()).toMatchObject({ text: "loot" });
+    expect(out.trace).toMatchObject({ sentBack: { why: expect.any(String), failed: "timed out" } });
+    // The first answer took over half the time allowed: no second try.
+    const late: Planner = { name: "fixed", plan: async () => (await new Promise((r) => setTimeout(r, 5)), poorPlan) };
+    const lateStore = createWorkspace();
+    const lateOut = await createPrefrontalRegion({ planner: late, describe: () => "", timeoutMs: 4, learned: { worth: () => [], check, sendBack: 1 } }).run(lateStore.viewFor("prefrontal"), signal);
+    expect(lateOut.trace).toMatchObject({ sentBack: { skipped: "no time left for a second try" } });
+    expect(lateStore.goal()).toMatchObject({ text: "loot" });
   });
 });
 

@@ -1,6 +1,6 @@
 import type { Goal, HoldBack, NameRequest, Plan, Planner, Region, Step, Workspace } from "@familiar/contracts";
 import type { Area } from "@familiar/neocortex";
-import type { PlanCheck } from "./check.js";
+import { complaintOf, limitsAt, POOR, type PlanCheck } from "./check.js";
 import type { Notes } from "./notes.js";
 import { shownWorth, worthBlock } from "./worth.js";
 
@@ -50,8 +50,24 @@ export interface PrefrontalOptions {
    * out with each plan and go to the trace, and nothing waits on them. `show` (0 to 1) is how much
    * of `worth` the planner is shown, added to the situation under "What you have learned:"
    * (default 0: none, and the situation is as it was).
+   *
+   * `sendBack` (0 to 1) is how readily a plan the check thinks poor is sent back: the plan is not
+   * set, and the planner is asked once more with one line naming the step and why. Whatever it
+   * answers the second time is set. The strength says how poor a step must be (`limitsAt`); at 0
+   * (the default) no plan is sent back. Never sent back: a plan while a protected goal stands
+   * (it would be kept out anyway), a plan `exempt` says not to delay (the planner was woken for
+   * danger), a plan with no step to judge, and one whose first answer took over half the time allowed.
+   * A complaint the planner has heard and answered with a plan poor in the same way is not made
+   * again until a plan comes without it: the same word twice running teaches nothing and costs a call each time.
    */
-  learned?: { worth(ws: Workspace): string[]; check(ws: Workspace, steps: Step[]): PlanCheck | null; show?: number };
+  learned?: {
+    worth(ws: Workspace): string[];
+    check(ws: Workspace, steps: Step[], limits?: typeof POOR): PlanCheck | null;
+    show?: number;
+    sendBack?: number;
+    /** `woken`: what the planner was woken out of turn for, or null when asked in its turn. */
+    exempt?(ws: Workspace, woken: string | null): boolean;
+  };
   /** How often to re-plan, in ms. Default: 15 000. */
   everyMs?: number;
   /** Give up on a plan after this long. Default: 60 000. */
@@ -72,6 +88,9 @@ const MAX_EXPECT = 3;
 export const URGENT_GAP_MS = 5000;
 /** One review comes no sooner than this after the one before. */
 export const REVIEW_EVERY_MS = 600_000;
+
+/** What the planner is told when its plan is sent back. */
+export const sentBackNote = (why: string) => `Your plan was checked against what the agent itself has learned before it was set, and one step looks poor: ${why}. Plan again: another way if there is one, or the same plan if there is none.`;
 
 /** A record of lists without the empty ones, for the trace. */
 const trimmed = <T extends object>(lists: T) => Object.fromEntries(Object.entries(lists).filter(([, list]) => (list as unknown[]).length > 0));
@@ -117,6 +136,8 @@ export function createPrefrontalRegion(options: PrefrontalOptions): Region {
   const { planner, describe, everyMs = 15_000, timeoutMs = 60_000, name = "prefrontal", layer = 2 } = options;
   let lastRun = -Infinity;
   let answered: string | number | null = null;
+  /** The complaint the planner last heard and did not answer (its second plan was poor in the same way). */
+  let heard: string | null = null;
   let reviewed: { key: string | number | null; at: number } = { key: null, at: -Infinity };
   /** The review to do in place of this plan, if one is due. */
   const reviewNow = (ws: Workspace) => {
@@ -161,8 +182,36 @@ export function createPrefrontalRegion(options: PrefrontalOptions): Region {
       const situation = [describe(ws), ...(worthShown.length ? [worthBlock(worthShown)] : []), ...(instruction ? [instruction] : []), ...cap].join("\n");
       const shown = ws.goal;
       const noted = options.notes?.list().map(({ key, text }) => ({ key, text }));
-      const plan = await planner.plan({ situation, currentGoal: shown, ...(noted ? { notes: noted } : {}), ...(woken ? { woken: woken.note } : {}) }, signal);
-      const steps = plan.steps.slice(0, maxSteps).map(asStep);
+      const request = { situation, currentGoal: shown, ...(noted ? { notes: noted } : {}), ...(woken ? { woken: woken.note } : {}) };
+      const stepsOf = (p: Plan) => p.steps.slice(0, maxSteps).map(asStep);
+      let plan = await planner.plan(request, signal);
+      let steps = stepsOf(plan);
+      // A plan the check thinks poor is sent back once: the planner is asked again, told which step and why, and its second answer stands.
+      let sentBack: Record<string, unknown> | undefined;
+      const strength = options.learned?.sendBack ?? 0;
+      if (strength > 0 && ws.goal?.protected !== true && !options.learned!.exempt?.(ws, woken && !woken.wait ? woken.note : null)) {
+        const judged = options.learned!.check(ws, steps, limitsAt(strength));
+        const [why, complaint] = [judged?.poor, complaintOf(judged)];
+        if (complaint !== heard) heard = null;
+        if (why && complaint === heard) sentBack = { why, skipped: "the planner has heard this and planned the same way" };
+        else if (why) {
+          const first = { goal: plan.goal, steps: plan.steps };
+          if (Date.now() - lastRun > timeoutMs / 2) sentBack = { why, skipped: "no time left for a second try" };
+          else {
+            try {
+              const second = await planner.plan({ ...request, sentBack: sentBackNote(why) }, signal);
+              plan = second;
+              steps = stepsOf(plan);
+              const again = options.learned!.check(ws, steps, limitsAt(strength));
+              if (complaintOf(again) === complaint) heard = complaint;
+              sentBack = { why, first, ...(again?.poor ? { stillPoor: again.poor } : {}) };
+            } catch (error) {
+              // A second try that fails costs nothing: the first plan is set.
+              sentBack = { why, failed: error instanceof Error ? error.message : String(error) };
+            }
+          }
+        }
+      }
       const check = options.learned?.check(ws, steps) ?? null;
       const reported = Math.min(shown?.steps.length ?? 0, Math.max(0, Math.round(plan.stepsDone ?? 0)));
       // The goal may have moved on while the planner thought (the motor area finishes steps itself): go by how it stands now.
@@ -194,7 +243,7 @@ export function createPrefrontalRegion(options: PrefrontalOptions): Region {
         const given = await (planner.nameRoutine?.(routine, signal) ?? Promise.resolve(null)).catch(() => null);
         named = { routine: routine.steps, doneWhen: routine.doneWhen, ...(given ? { given } : {}), as: options.naming!.named(routine, given) };
       }
-      return { proposals: [], trace: { planner: planner.name, situation, plan, ...(worth.length ? { worth } : {}), ...(worthShown.length ? { worthShown: worthShown.length } : {}), ...(check ? { check } : {}), ...(woken ? { [woken.wait ? "told" : "woken"]: woken.note } : {}), ...(refused ? { goalKept: refused } : advanced ? { stepFinished: true } : {}), ...(notes ? { notes } : {}), ...(named ? { named } : {}) } };
+      return { proposals: [], trace: { planner: planner.name, situation, plan, ...(worth.length ? { worth } : {}), ...(worthShown.length ? { worthShown: worthShown.length } : {}), ...(check ? { check } : {}), ...(sentBack ? { sentBack } : {}), ...(woken ? { [woken.wait ? "told" : "woken"]: woken.note } : {}), ...(refused ? { goalKept: refused } : advanced ? { stepFinished: true } : {}), ...(notes ? { notes } : {}), ...(named ? { named } : {}) } };
     },
   };
 }

@@ -1,4 +1,4 @@
-import { createChunks, type Chunks } from "@familiar/region-motor";
+import { createChunks, createStepRecord, type Chunks, type StepRecord } from "@familiar/region-motor";
 import { createNotes, type Notes } from "@familiar/region-prefrontal";
 import { parseHabits, type HabitEntries } from "@familiar/basal-ganglia";
 import { access, copyFile, mkdir, readFile, rename, writeFile } from "node:fs/promises";
@@ -108,6 +108,17 @@ export async function loadLearnedSkills(file: string, primitiveNames: string[], 
 /** Writes the learned skills back, retired ones too, in the format the loader reads. */
 export async function saveLearnedSkills(skills: LearnedSkill[], file: string): Promise<void> {
   await writeJson(file, skills);
+}
+
+/** How each kind of step has ended: finished, or stuck. */
+export const stepsFile = (bot: string) => `data/${bot}/steps.json`;
+
+export async function loadSteps(file: string): Promise<StepRecord> {
+  return createStepRecord(await readJson(file));
+}
+
+export async function saveSteps(steps: StepRecord, file: string): Promise<void> {
+  await writeJson(file, steps.entries());
 }
 
 export async function loadChains(file: string): Promise<Chunks> {

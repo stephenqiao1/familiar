@@ -2,7 +2,7 @@ import type { Step, Workspace } from "@familiar/contracts";
 import { aimOfTarget, namesAround, situationOf } from "@familiar/minecraft";
 import type { Scorebook } from "@familiar/neuromodulators";
 import { goodOf, harmOf, sureness, typeOf, type AmygdalaSettings, type AssociationStore } from "@familiar/region-amygdala";
-import { checkPlan, WORTH, worthLines, type PlanCheck, type WorthSources } from "@familiar/region-prefrontal";
+import { checkPlan, WORTH, worthLines, type PlanCheck, type POOR, type WorthSources } from "@familiar/region-prefrontal";
 
 // What the bot has learned, for the prefrontal cortex: the scorebook, the amygdala's associations
 // and the cerebellum's models, read as the plain sources that worth.ts and check.ts take.
@@ -20,12 +20,18 @@ export interface LearnedParts {
   amygdala?: { store: AssociationStore; settings: AmygdalaSettings; area(): string | null };
   /** How long a skill usually takes, in ms, as the cerebellum has learned (null: not known). Left out: no time is known. */
   usualMs?(skill: string, now: number): number | null;
+  /** How steps of this kind have ended (the record of steps), or null with none. Left out: no step record is read. */
+  steps?(skill: string, target: string | undefined, state: Workspace["state"]): { steps: number; finished: number; ms: number } | null;
+  /** Whether a condition is true right now (null: it cannot be read). Left out: none is read. */
+  holds?(condition: string, ws: Workspace): boolean | null;
+  /** What the known way to a target passes that led to harm, in words (null: nothing). Left out: no way is looked at. */
+  way?(target: string): string | null;
 }
 
 /** What the prefrontal cortex is handed: the lines as things stand, and the check of a plan's steps. */
 export interface PlayerLearned {
   worth(ws: Workspace, abilities: readonly string[]): string[];
-  check(ws: Workspace, steps: Step[]): PlanCheck | null;
+  check(ws: Workspace, steps: Step[], limits?: typeof POOR): PlanCheck | null;
 }
 
 export function playerLearned(parts: LearnedParts): PlayerLearned {
@@ -54,9 +60,11 @@ export function playerLearned(parts: LearnedParts): PlayerLearned {
         const sure = entry.runs >= trusted;
         const there = aim ? scorebook.particular(skill, aim) : null;
         const inARow = there?.unfinished ?? 0;
-        if (!sure && inARow < WORTH.inARow) return null;
-        // An untrusted record is not said: only the runs in a row at this thing are.
-        return { runs: sure ? entry.runs : 0, successes: sure ? entry.successes : 0, expected: sure ? entry.expected : 0, ...(inARow > 0 ? { inARow } : {}), ...(there && sure ? { there: there.expected } : {}) };
+        const tally = parts.steps?.(skill, target, ws.state) ?? null;
+        if (!sure && inARow < WORTH.inARow && !tally) return null;
+        const asStep = tally ? { asStep: { steps: tally.steps, finished: tally.finished, ...(tally.finished > 0 ? { seconds: tally.ms / 1000 } : {}) } } : {};
+        // An untrusted record is not said: only the runs in a row at this thing are, and how such steps have ended.
+        return { runs: sure ? entry.runs : 0, successes: sure ? entry.successes : 0, expected: sure ? entry.expected : 0, ...(inARow > 0 ? { inARow } : {}), ...(there && sure ? { there: there.expected } : {}), ...asStep };
       },
       time(skill) {
         const ms = parts.usualMs?.(skill, now) ?? null;
@@ -68,6 +76,8 @@ export function playerLearned(parts: LearnedParts): PlayerLearned {
         const harms = kind === undefined ? [] : felt((name) => name === kind, now).map((f) => f.harm);
         return harms.length ? Math.max(...harms) : null;
       },
+      ...(parts.holds ? { holds: (condition: string) => parts.holds!(condition, ws) } : {}),
+      ...(parts.way ? { way: parts.way } : {}),
     };
   };
   return {
@@ -76,6 +86,6 @@ export function playerLearned(parts: LearnedParts): PlayerLearned {
       const steps = goal ? goal.specs.map((s, index) => ({ index, ...(s.skill ? { skill: s.skill } : {}), ...(s.target ? { target: s.target } : {}) })).slice(goal.stepsDone) : [];
       return worthLines({ abilities, things: known().map((t) => t.id), steps }, sources(ws));
     },
-    check: (ws, steps) => checkPlan(steps, sources(ws)),
+    check: (ws, steps, limits) => checkPlan(steps, sources(ws), limits),
   };
 }

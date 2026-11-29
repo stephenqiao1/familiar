@@ -1881,9 +1881,9 @@ marked `retired` in the file, and its name stays taken. It is never deleted.
 
 ### The prefrontal cortex: what things are worth, and a check of the plan
 
-The prefrontal cortex is still one planner call. Around it, code works out two things from what
-the bot itself has learned. The lines can be **shown to the planner** (`cortex.worth`, stage
-two). The check is still **logged only**: no plan waits on it.
+The prefrontal cortex is one planner call, or two when a plan is sent back. Around it, code
+works out two things from what the bot itself has learned. The lines can be **shown to the
+planner** (`cortex.worth`). The check can **send a poor plan back once** (`cortex.check`).
 
 ```
  scorebook (dopamine) ─┐                                    ┌─► trace `worth`
@@ -1891,8 +1891,12 @@ two). The check is still **logged only**: no plan waits on it.
  models (cerebellum)  ─┘     (plain)                        └─► cortex.worth × the caps ─► the situation,
                                                                  under "What you have learned:"
                                        check.ts ─► verdicts ─► trace `check`
-                                          ▲
-                              the plan's steps (after the planner answers)
+                                          ▲            │
+                              the plan's steps         └─► poor at cortex.check's limits?
+                              (after the planner            ─► asked once more, told which step and why
+                               answers)                     ─► the second answer is set, whatever it is
+
+ motor area ─► how each step ended (finished, stuck) ─► the record of steps ─► one more source (check on)
 ```
 
 - **The sources** (`WorthSources` in `packages/region-prefrontal/src/worth.ts`) are plain
@@ -1917,6 +1921,40 @@ two). The check is still **logged only**: no plan waits on it.
   row at that thing, whichever is worse) and the learned harm of its target. A step is `poor`
   below a chance of one in three, or at a harm the amygdala counts as feared (`POOR`). A step
   that is only words is not judged; a plan with none has no check.
+- **The record of steps** (`packages/region-motor/src/step-record.ts`, saved as
+  `data/<bot>/steps.json`). A skill's record is not a step's: the motor area starts `go_to`
+  again and again for one step, and nearly every run ends "done". So the motor area tells how
+  each step with a skill ended, once (`stepEnded`): finished by its "done when", or reported
+  stuck by its skill (it failed three times, ran over three times its usual time, or never got
+  to run), with the time since the step began. A step given up by its own "give up when" is not
+  counted: that says nothing of the skill. Steps are filed by skill and kind of target
+  (`stepKey`, `kindOfTarget`: "go_to at a spot", "take_items at chest", "return_to_base"). The
+  record is always kept; it is read only while `cortex.check` is above 0.
+- **A plan sent back** (`cortex.check`, 0 to 1). After the planner answers, the plan is checked
+  at the setting's limits (`limitsAt`): at 1 a step is poor below a chance of one in three or at
+  a harm of the feared level; lower, a step must be worse (at 0.5: a chance below one in six, a
+  harm of 0.65). A poor plan is not set. The planner is asked once more, with the same request
+  and one line more (`sentBackNote`): which step, and why. Its second answer is set whatever it
+  is; the trace says if it is still poor. With the check on, it has three sources more:
+  - how such steps have ended (`asStep`: the chance is finished + 1 over ended + 2, and the
+    time is a finished step's);
+  - the first step's "give up when" being true already (poor at any strength above 0: the step
+    would be given up the tick it began);
+  - the known way to a step's target passing where harm came (`mapRoutes.wayTo`, which plays the
+    route forward with `previewRoute`): counted as a harm at the feared level, so it sends a plan
+    back only at full strength.
+- **Which record counts.** The most particular thing known: how such steps have ended, where
+  there is such a record; the skill's own record only where there is none. The runs in a row at
+  one thing that did not finish always count beside it.
+- **Said once.** A complaint the planner heard and answered with a plan poor in the same way
+  (the same skill and reason, whatever the target and the numbers: `complaintOf`) is not made
+  again until a plan comes without it. The trace says `skipped`.
+- **Never sent back:** a plan while a protected goal stands; a plan the planner was woken out
+  of turn for while alarm is at 0.5 or more (danger); a plan with no step in full; and a plan
+  whose first answer took over half the time a plan is allowed (60 s). A second try that fails
+  sets the first plan. So no plan waits more than one extra call, and none is lost.
+- **Cost.** The second call goes through the same counted planner, so the cingulate counts it
+  as a plan (`PLAN_COSTS`).
 - **Shown to the planner** (`cortex.worth`, 0 to 1; `shownWorth` and `worthBlock` in `worth.ts`).
   The first lines, up to the setting's share of the caps (at 0.5: 4 lines and 300 characters),
   go into the situation after everything else it describes and before any guidance for this
@@ -1933,11 +1971,14 @@ two). The check is still **logged only**: no plan waits on it.
   play), so the block's own cap is what bounds what it adds.
 - **Trace.** Prefrontal: `worth` (the lines, left out when there are none), `worthShown` (how
   many of them the planner was shown; left out when none) and `check` (`steps`, `overall`, and
-  `poor` naming the first poor step).
+  `poor` naming the first poor step), and `sentBack` when a plan was sent back: `why`, `first`
+  (the goal and steps of the first answer), `stillPoor`, or `failed` / `skipped` when there was
+  no second answer. `plan` is always the plan that was set.
 - **Report.** `pnpm brain-report <log>` has a PREFRONTAL section
   (`scripts/prefrontal-report.ts`): how many plans had something to say, and each judged step
   set against what became of it (failed, stuck, finished, not reached) while the plan's steps
-  stood, for steps the check thought poor and for those it did not.
+  stood, for steps the check thought poor and for those it did not; and the plans sent back,
+  with how the second answers' steps then went.
 
 ### Settings, trace and checks
 
@@ -1947,7 +1988,7 @@ two). The check is still **logged only**: no plan waits on it.
   shown to the planner), `holdBack` (how far a hold-back's own strength and end count),
   `goalGate` (the goal channel), `sensory` (how much of each surprise is shared; 0: no sensory
   area), `notes` (above 0: the planner keeps notes), `chunks` (above 0: chains are noted and saved as
-  skills), `worth` (how much of what the bot has learned the planner is shown; 0 for now). With all at 0 the cortex is two areas that only pass the goal down.
+  skills), `worth` (how much of what the bot has learned the planner is shown), `check` (how readily a poor plan is sent back; 0 for now). With all at 0 the cortex is two areas that only pass the goal down.
 - **What the planner may say** follows the settings (`PlannerExtras` in `engine-claude`): steps
   in full with `motor` and `conditions` on, graded hold-backs with `holdBack` on, a priority
   with `motor` or `goalGate` on, expectations with `sensory` and `conditions` on, notes with `notes` on, the line on its own experience with `worth` on. With all off it
@@ -1965,7 +2006,7 @@ two). The check is still **logged only**: no plan waits on it.
   skills learned and how often each was run.
 - **Live.** `pnpm cortex-check [--runs 5] [scene ...]`: `plan`, `stuck`, `staystill`, `retreat`,
   `surprise`, `skill`; `skilljev` (the skill scene with Jev choosing, long); and, only when named because they call the Claude planner, `notes`, `nonotes`
-  (the same scene with notes off), `worth`, `noworth` (a chest that has failed the bot four times and one that would pay, with what it has learned shown or not), `cost` (ordinary play before and after, `--minutes` each) and `claude` (one run with the Claude planner). The echo planner takes a list of plans
+  (the same scene with notes off), `check` (the notes scene with notes off and poor plans sent back; compare `nonotes`), `worth`, `noworth` (a chest that has failed the bot four times and one that would pay, with what it has learned shown or not), `cost` (ordinary play before and after, `--minutes` each) and `claude` (one run with the Claude planner). The echo planner takes a list of plans
   (`--plan '[{...},{...}]'`) and moves to the next each time a stuck step wakes it.
 
 ## The basal ganglia: who goes ahead

@@ -4,6 +4,7 @@
 // The planner is the echo planner with a fixed plan (or a list: it moves to the next when a stuck
 // step wakes it), so only Jev is a model here. `claude` runs the stuck scene once with the Claude planner.
 // `notes` and `nonotes` are the planner's notes, with the Claude planner (run only when named).
+// `check` is the cow scene with notes off and poor plans sent back (compare with `nonotes`; the Claude planner; run only when named).
 // `worth` and `noworth` are the planner shown what the bot has learned, or not (the Claude planner; run only when named).
 // `skill` is chunks: a routine done three times becomes one skill (`skilljev`: the same with Jev choosing).
 // `cost` is an hour of ordinary play before and after (`--minutes` to change the hour).
@@ -192,6 +193,10 @@ const scenes: Record<string, () => Promise<Row>> = {
   async noworth() {
     return row("7 what it has learned, not shown (the same scene, cortex.worth 0)", await times(() => worthRun(0)));
   },
+  /** A plan the check thinks poor is sent back: the cow scene with notes off and the check on (compare with `nonotes`, the same with the check off). */
+  async check() {
+    return row("8 poor plans sent back (the cow scene, notes off, cortex.check 1)", await times(() => notesRun(0, 1)));
+  },
   async nonotes() {
     return row("6 without notes (the same scene, cortex.notes 0)", await times(() => notesRun(0)));
   },
@@ -328,7 +333,7 @@ const plansOf = (ticks: Tick[]): Planned[] =>
  * target) that was reported stuck and told to the planner, whether a note was written in that
  * plan, and whether the bot set out on the very same thing again later.
  */
-async function notesRun(notes: number): Promise<Run> {
+async function notesRun(notes: number, check = 0): Promise<Run> {
   await freshPlaza();
   for (const command of ["fill 65 150 38 69 154 42 bedrock hollow", `summon cow 67.5 ${Y} 40.5 {NoAI:1b,Silent:1b,PersistenceRequired:1b}`]) rcon(command);
   const ticks = await play(
@@ -338,7 +343,7 @@ async function notesRun(notes: number): Promise<Run> {
       rcon(`effect clear ${BOT} hunger`);
       await sleep(210_000);
     },
-    { whole: true, settings: { ...STILL, cortex: { notes } }, flags: ["--planner", "claude"] },
+    { whole: true, settings: { ...STILL, cortex: { notes, check } }, flags: ["--planner", "claude"] },
   );
   const plans = plansOf(ticks);
   const doing = (t: Tick) => ((step) => (step?.skill ? `${step.skill} ${step.target ?? ""}`.trim() : null))(trace(t, "motor").step as { skill?: string; target?: string } | undefined);
@@ -363,10 +368,15 @@ async function notesRun(notes: number): Promise<Run> {
   const wokenCalls = plans.filter((p) => p.woken).length;
   const lastNotes = [...plans].reverse().find((p) => p.given.length)?.given ?? [];
   const again = things.reduce((n, [, f]) => n + f.again, 0);
+  // The check: plans it thought poor (set all the same with the check off), plans sent back, and what the second answer was.
+  const traces = ticks.flatMap((t) => t.regions.filter((r) => r.region === "prefrontal" && r.trace?.plan).map((r) => r.trace as Record<string, any>));
+  const sent = traces.filter((p) => p.sentBack);
+  const stuckReports = ticks.filter((t) => trace(t, "motor").stuck).length;
+  const checked = `; stuck reports ${stuckReports}; plans the check thought poor and set ${traces.filter((p) => p.check?.poor).length}${check > 0 ? `; sent back ${sent.length} (second answer no longer poor ${sent.filter((p) => p.sentBack.first && !p.sentBack.stillPoor).length}, still poor ${sent.filter((p) => p.sentBack.stillPoor).length}, not asked again ${sent.filter((p) => !p.sentBack.first).length}): ${sent.slice(0, 3).map((p) => `"${String(p.sentBack.why).slice(0, 80)}" -> "${String(p.plan.goal).slice(0, 60)}"`).join(" ")}` : ""}`;
   return {
     ticks,
     ok: things.length > 0 && errors === 0 && (notes > 0 ? things.some(([, f]) => f.noted) : true),
-    note: `${calls} plans (${wokenCalls} woken at once, ${errors} failed); failed and told: ${things.map(([thing, f]) => `${thing}${notes > 0 ? (f.noted ? " (noted)" : " (no note)") : ""}${f.again ? `, tried again ${f.again}×` : ""}`).join("; ") || "nothing"}; tried again in all: ${again}${notes > 0 ? `; notes at the end: ${lastNotes.map((n) => `"${n.key}: ${n.text.slice(0, 90)}"`).join(" ") || "none"}` : ""}`,
+    note: `${calls} plans (${wokenCalls} woken at once, ${errors} failed); failed and told: ${things.map(([thing, f]) => `${thing}${notes > 0 ? (f.noted ? " (noted)" : " (no note)") : ""}${f.again ? `, tried again ${f.again}×` : ""}`).join("; ") || "nothing"}; tried again in all: ${again}${notes > 0 ? `; notes at the end: ${lastNotes.map((n) => `"${n.key}: ${n.text.slice(0, 90)}"`).join(" ") || "none"}` : ""}${checked}`,
   };
 }
 
@@ -500,7 +510,7 @@ async function skillRun(jev: boolean): Promise<Run> {
 }
 
 const MINUTES = flag("minutes", 60);
-const OFF = { motor: 0, conditions: 0, holdBack: 0, goalGate: 0, sensory: 0, notes: 0, chunks: 0, worth: 0 };
+const OFF = { motor: 0, conditions: 0, holdBack: 0, goalGate: 0, sensory: 0, notes: 0, chunks: 0, worth: 0, check: 0 };
 
 /** One arm of the cost scene: ordinary play at the base for a while, with Jev and the Claude planner, and the cortex as given. */
 async function costArm(name: string, cortex: object | undefined): Promise<{ ticks: Tick[]; line: string }> {
@@ -549,7 +559,7 @@ async function stuckRun(): Promise<Run> {
 }
 
 /** The scenes that call the Claude planner are run only when named. */
-const PAID = ["claude", "notes", "nonotes", "cost", "worth", "noworth"];
+const PAID = ["claude", "notes", "nonotes", "cost", "worth", "noworth", "check"];
 /** A long scene that is run only when named. */
 const LONG = ["skilljev"];
 const names = wanted.length ? wanted : Object.keys(scenes).filter((name) => !PAID.includes(name) && !LONG.includes(name));

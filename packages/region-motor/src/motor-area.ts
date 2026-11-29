@@ -22,6 +22,13 @@ export interface MotorOptions {
   paused?(ws: Workspace): boolean;
   /** Chunks: the chain of abilities that got each step finished is noted, to be saved as a skill once it has worked often enough. Default: nothing is noted. */
   chains?: ChainOptions;
+  /**
+   * Told how each step with a skill ended, once: finished by its "done when", or reported stuck
+   * by its skill (it failed, ran too long, or never got to run), with the time since the step
+   * began. A step given up by its own "give up when" is not told of: that says nothing of the
+   * skill. Default: nothing is told.
+   */
+  stepEnded?(step: Step, how: "finished" | "stuck", ms: number, ws: Workspace): void;
   /** Default: "motor". */
   name?: string;
   /** Default: 1. */
@@ -68,6 +75,14 @@ export function createMotorArea(options: MotorOptions): Area {
   const { strength, parse, name = "motor", layer = 1 } = options;
   let run: StepRun | null = null;
   let stuck: Stuck | null = null;
+  /** The step under way, for the record of steps: when it began, and whether its end has been told. */
+  let began: { key: string; at: number; told: boolean } = { key: "", at: 0, told: false };
+  /** Tells how the step under way ended, once. */
+  const tell = (key: string, step: Step, how: "finished" | "stuck", ws: Workspace) => {
+    if (!step.skill || began.key !== key || began.told) return;
+    began.told = true;
+    options.stepEnded?.(step, how, ws.state.timestamp - began.at, ws);
+  };
   /** The chain so far for the step under way: the runs a decider started that finished, in order (null where one could not be written as a kind). */
   let links: { key: string; chain: (Link | null)[] } = { key: "", chain: [] };
   /** Skill events up to this time have been looked at for the chain. */
@@ -135,10 +150,12 @@ export function createMotorArea(options: MotorOptions): Area {
       run = begin(key, now);
       stuck = null;
     }
+    if (began.key !== key) began = { key, at: now, told: false };
     chainFor(key);
     if (mayFinish && index < goal.steps.length && ws.goal?.setAt === goal.setAt && done.holds(ws)) {
       ws.finishStep();
       trace.advanced = { step: index, why: `done when: ${done.text}` };
+      tell(key, step, "finished", ws);
       const chain = chainFinished(ws, done.text);
       if (chain !== undefined) trace.chain = chain;
       // On to the next step in the same tick (it may finish next tick at the soonest).
@@ -158,6 +175,7 @@ export function createMotorArea(options: MotorOptions): Area {
     if (why && (!stuck || now - stuck.at >= REPORT_AGAIN_MS)) {
       stuck = { step: index, text: step.text, why, at: now };
       trace.stuck = { step: index, why };
+      if (!giveUp?.holds(ws)) tell(key, step, "stuck", ws);
       run = { ...begin(key, now), seenTo: run.seenTo };
     }
     const focus: Feedback = { goal, step: skill ? null : { index, text: step.text } };

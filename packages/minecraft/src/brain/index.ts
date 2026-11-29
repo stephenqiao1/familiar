@@ -32,4 +32,4 @@ export { createShadow, type OldRules, type ShadowRow } from "./amygdala-shadow.j
 export { playerCerebellum, type PlayerCerebellum, type TimingSources } from "./cerebellum-readers.js";
 export { changeList, keysOf, MEASURE_BOUNDS, movementOf, playerMovements, TODAY_GIVE_UP_SECONDS, type MovementSources } from "./cerebellum.js";
 export { alikeKinds, createAlike, type KindFacts } from "./alike.js";
-export { aimOfTarget, namesAround } from "./learned.js";
+export { aimOfTarget, kindOfTarget, namesAround } from "./learned.js";

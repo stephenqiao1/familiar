@@ -184,6 +184,31 @@ describe("the motor area", () => {
     expect((again.ports.up as { stuck: { at: number } }).stuck.at).toBe(first.stuck.at + 30_000);
   });
 
+  it("tells how each step with a skill ended, once: finished, or stuck by its skill; not one its own give-up-when ended", async () => {
+    const ended: unknown[] = [];
+    const stepEnded: MotorOptions["stepEnded"] = (step, how, ms) => void ended.push([step.text, how, ms]);
+    // Finished by its done-when, 1 s after it began; the next step has no skill, and is not told of.
+    const m = setUp([{ text: "walk", skill: "go_to", doneWhen: "has chest" }, { text: "look", doneWhen: "has night" }], { stepEnded });
+    await m.tick();
+    await m.tick();
+    await m.tick({ chest: 1 });
+    await m.tick({ chest: 1, night: 1 });
+    expect(ended).toEqual([["walk", "finished", 1000]]);
+    // Stuck by its skill: told once, however long it goes on, and not again when it finishes after all.
+    const failing = setUp([{ text: "walk", skill: "go_to", doneWhen: "has chest" }], { stepEnded });
+    await failing.tick();
+    for (let i = 0; i < 3; i++) failing.event("go_to", "failed", "no path");
+    await failing.tick();
+    await failing.tick({}, 40_000);
+    await failing.tick({ chest: 1 });
+    expect(ended.slice(1)).toEqual([["walk", "stuck", 500]]);
+    // Given up by its own give-up-when: that says nothing of the skill.
+    const givenUp = setUp([{ text: "walk", skill: "go_to", doneWhen: "has chest", giveUpWhen: "has night" }], { stepEnded });
+    await givenUp.tick();
+    expect((await givenUp.tick({ night: 1 })).trace.stuck).toBeDefined();
+    expect(ended).toHaveLength(2);
+  });
+
   it("proposes nothing for a skill that cannot start, or while the goal counts for nothing", async () => {
     const step = { text: "walk", skill: "go_to", doneWhen: "has chest" };
     expect((await setUp([step], { canStart: () => false }).tick()).trace.cannotStart).toBe("go_to");

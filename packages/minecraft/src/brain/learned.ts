@@ -23,3 +23,14 @@ export function namesAround(state: State): string[] {
   const data = minecraftDataOf(state);
   return [...new Set([...thingsInView(state).map((t) => t.kind), ...Object.keys(data?.self.inventory ?? {})])];
 }
+
+/**
+ * The kind of thing a step's target is, for the record of steps: a thing in the state or one the
+ * bot remembers as its kind, "nearest:<kind>" as that kind, any other name-free target as itself
+ * (a named place). Null: a bare spot, or a thing nothing is known of. Undefined: no target.
+ */
+export function kindOfTarget(target: string | undefined, state: State, known: () => Required<Aim>[]): string | null | undefined {
+  if (target === undefined) return undefined;
+  const kind = aimOfTarget(target, state, known)?.kind;
+  return kind ?? (/^(pos|entity|player):/.test(target) ? null : target);
+}

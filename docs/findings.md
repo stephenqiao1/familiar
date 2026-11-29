@@ -177,6 +177,72 @@ entries named in brackets hold the evidence.*
 
 **Status.** Open. A summary: when an entry below closes one of these, update it here too.
 
+## The prefrontal cortex, stage three: a poor plan is sent back once (2026-11-29)
+
+*How it works is in [brain.md](brain.md), "The prefrontal cortex: what things are worth, and a
+check of the plan".*
+
+**What changed.** `cortex.check` (0 to 1, ships at 0). A plan with a step the check thinks poor
+is not set: the planner is asked once more, told which step and why, and its second answer is
+set whatever it is. Three things were added so the check has something true to say (stage one
+found a skill's record is not a step's):
+
+- **A record of steps.** The motor area tells how each step with a skill ended: finished, or
+  stuck by its skill. Filed by skill and kind of target. It is always kept, and read only with
+  the check on.
+- **A "give up when" that is true already.** The first step would be given up the tick it
+  began. Stage one found this was most stuck steps (28 of 47).
+- **The known way to a target** passing where harm came (the map's `previewRoute`, through the
+  existing `wayTo`; the memory package is untouched).
+
+**Live check** (`cortex-check check` against `nonotes`: the cow scene, the Claude planner, notes
+off, 5 runs each).
+
+| | Runs | As expected | Plans | Planner calls | Sent back | Stuck reports | Of them a "give up when" | Set out on a failed thing again |
+|---|---|---|---|---|---|---|---|---|
+| Check on (1) | 5 | 5 | 82 | 97 | 15 (in 4 runs) | 16 | 6 | 1 |
+| Check off (0) | 5 | 5 | 88 | 88 | 0 | 31 | 24 | 9 |
+
+Of the 15 plans sent back, the second answer was no longer poor in 12 and still poor in 3 (set
+all the same). Every one was sent back for a "give up when" that was true already. Stuck
+reports halved, for 10% more planner calls.
+
+`neuro-check` with `worth` and `check` at 1 for every bot: 146 checks pass and 4 fail (`night`,
+`dark`, two in `far`), the same four as without; plans were sent back in 3 of its scenes.
+
+**What this does and does not show.**
+
+- The gain is real but it is all from one cause: the planner writes a need's condition the
+  wrong way round ("give up when: need health below 0.3" to mean "when badly hurt"; a need is
+  how hard it presses, so that is true while healthy). The check catches it and the planner
+  mostly fixes it when told. 3 of 15 second answers made the same mistake with another need.
+  **Would fix at the source:** one sentence in the condition vocabulary saying which way a need
+  runs. That changes what the planner is told with the check off, so it is left for you to say.
+- The record of steps sent nothing back in these runs: four minutes is too short for it to
+  fill (a run ended with 3 to 5 steps on record). It is untested live as a reason.
+- In the first try, before two rules were added, 12 of 15 plans were sent back, all for "go_to
+  worked 0 of 12 times", and the second answer was another walk each time. The rules: the most
+  particular record counts (a step's over a skill's), and a complaint the planner heard and
+  answered the same way is not made again until a plan comes without it.
+
+**Limits.**
+
+- Only the first step's "give up when" is judged: a later step's may be true now and false
+  when the step is reached.
+- A way that passes where harm came has no size, so it counts as a harm at the feared level and
+  sends a plan back only at full strength. Not seen live.
+- The record of steps counts a step that finished or was stuck by its skill. A step dropped
+  because the plan changed first counts as neither, and most steps end that way (plans change
+  every 15 seconds). So it fills slowly.
+- A bare spot is one kind ("go_to at a spot"): a walk across the room and one across the map
+  share a record.
+- "Woken for danger" is: woken out of turn while alarm is 0.5 or more. A guess.
+- The second answer is judged by the same check but never sent back, by design: a planner that
+  keeps a poor step has its reasons, and the plan is set.
+- With the check at 0 the three new sources are not read, so the logged check is as it was in
+  stage one. The stage-one table (thought poor against what happened) can only be redone with
+  the check on.
+
 ## The prefrontal cortex, stage two: the planner is shown what the bot has learned (2026-11-28)
 
 *How it works is in [brain.md](brain.md), "The prefrontal cortex: what things are worth, and a

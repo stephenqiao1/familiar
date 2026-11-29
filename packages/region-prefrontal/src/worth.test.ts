@@ -44,6 +44,13 @@ describe("what the bot has learned, in lines", () => {
     ]);
   });
 
+  it("says how such a step has ended before, when that is poor", () => {
+    const value: WorthSources["value"] = (skill) => (skill === "go_to" ? record(216, 176, 0, { asStep: { steps: 6, finished: 1 } }) : null);
+    const lines = worthLines({ abilities: ["go_to"], steps: [{ index: 1, skill: "go_to", target: "pos:1,2,3" }] }, sources({ value }));
+    expect(lines[0]).toBe("Step 2 (go_to at pos:1,2,3) has gone badly before: such a step finished 1 of 6 times.");
+    expect(chanceOf({ runs: 216, successes: 176, asStep: { steps: 6, finished: 1 } })).toBe(2 / 8);
+  });
+
   it("says what a skill aimed at one thing has come to", () => {
     const value: WorthSources["value"] = (skill, target) => (skill === "take_items" && target === "chest_3" ? record(8, 6, 0, { inARow: 3, there: -0.1 }) : null);
     expect(worthLines({ abilities: ["take_items"], things: ["chest_3", "chest_4"] }, sources({ value }))).toEqual(["take_items at chest_3: not finished the last 3 times, turns out worse than elsewhere."]);

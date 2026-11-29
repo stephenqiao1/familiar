@@ -146,7 +146,7 @@ import { createCallCounter, playerCingulate, troubleNote } from "./cingulate.js"
 import { HABIT_YIELDS_AT } from "./habits.js";
 import { createInsulaRegion, DEFAULT_INSULA, told, type InsulaSettings } from "@familiar/region-insula";
 import { createInstinctArea } from "@familiar/region-instinct";
-import { createMotorArea, type Chunks, type Stuck } from "@familiar/region-motor";
+import { createMotorArea, type Chunks, type MotorOptions, type Stuck } from "@familiar/region-motor";
 import type { LearnedStore } from "./learned-skills.js";
 import type { PlayerLearned } from "./prefrontal.js";
 import { createPrefrontalArea, type Notes } from "@familiar/region-prefrontal";
@@ -259,6 +259,8 @@ export interface BrainParts<Ctx> {
   usual?: UsualSource;
   /** What the bot has learned, for the prefrontal cortex: in a few lines, and as a check of a plan's steps (to the trace only so far). Default: neither. */
   learned?: PlayerLearned;
+  /** Told how each step the motor area carried out ended (for the record of steps). Default: nothing is told. */
+  stepEnded?: MotorOptions["stepEnded"];
   /** How long a skill usually takes, in ms, as the cerebellum has learned (null: not known yet). Default: nothing is known. */
   usualMs?: (skill: string, now: number) => number | null;
   /** How feared a thing in the state is, 0 to 1, as the amygdala has learned (for the thalamus). Default: nothing is. */
@@ -457,7 +459,7 @@ export function createBrain<Ctx>(parts: BrainParts<Ctx>, only?: string[]): Regio
         return surprise && { key: `surprise ${surprise.at} ${surprise.kind}`, note: `Something is not as expected: ${surprise.why}. Plan with that in mind.` };
       },
       checkable,
-      ...(parts.learned ? { learned: { worth: (ws) => parts.learned!.worth(ws, menu().map((s) => s.name)), check: parts.learned.check, show: cortex.worth } } : {}),
+      ...(parts.learned ? { learned: { worth: (ws) => parts.learned!.worth(ws, menu().map((s) => s.name)), check: parts.learned.check, show: cortex.worth, sendBack: cortex.check, exempt: (ws, woken) => woken !== null && level(ws, ALARM_SIGNAL) >= NEUTRAL_ALARM } } : {}),
       // A routine that has worked three times is named by the planner, once, and saved as a skill.
       ...(chunks
         ? {
@@ -691,6 +693,7 @@ export function createBrain<Ctx>(parts: BrainParts<Ctx>, only?: string[]): Regio
         skillProblem: (name) => (menu().some((s) => s.name === name) ? null : "not one of the listed abilities"),
         canStart: (name, target) => skills.find((s) => s.name === name)?.canRun(ctx, target) ?? false,
         ...(parts.usualMs ? { usualMs: parts.usualMs } : {}),
+        ...(parts.stepEnded ? { stepEnded: parts.stepEnded } : {}),
         // Idling uses no part of the body: a step that waits has no usual length.
         rests: (name) => skills.find((s) => s.name === name)?.parts?.length === 0,
         // Alarm can take the planner out of charge: its goal's steps are then worth less, or nothing. The alarm's own goal counts in full.

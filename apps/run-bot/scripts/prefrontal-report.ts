@@ -24,6 +24,8 @@ interface PlanTrace {
   worthShown?: number;
   check?: { steps: StepCheck[]; overall: string; poor?: string };
   goalKept?: string;
+  /** The plan was sent back once: why, the first answer, and whether the second was still poor (or the second try failed or was skipped). */
+  sentBack?: { why: string; first?: { goal: string; steps: unknown[] }; stillPoor?: string; failed?: string; skipped?: string };
 }
 interface MotorTrace {
   step?: { index: number };
@@ -40,11 +42,13 @@ export interface Judged extends StepCheck {
   goal: string;
   /** "failed": its skill failed while it was the step under way; "stuck": the motor area reported it stuck; "finished"; "not reached": the steps changed first. */
   outcome: "failed" | "stuck" | "finished" | "not reached";
+  /** The plan was the second answer after the first was sent back. */
+  secondTry: boolean;
 }
 
 /** Every judged step, once for each stretch in which the plan's steps stayed the same, with its outcome. */
 export function judgedSteps(ticks: PrefrontalTick[]): Judged[] {
-  const plans = ticks.flatMap((t, index) => ((p) => (p.plan && !p.goalKept ? [{ index, at: t.timestamp, plan: p.plan, check: p.check }] : []))(trace<PlanTrace>(t, "prefrontal")));
+  const plans = ticks.flatMap((t, index) => ((p) => (p.plan && !p.goalKept ? [{ index, at: t.timestamp, plan: p.plan, check: p.check, secondTry: p.sentBack?.first !== undefined }] : []))(trace<PlanTrace>(t, "prefrontal")));
   const judged: Judged[] = [];
   plans.forEach((made, i) => {
     // The same steps planned again are the same plan still standing.
@@ -60,13 +64,28 @@ export function judgedSteps(ticks: PrefrontalTick[]): Judged[] {
           : stood.some((t) => trace<MotorTrace>(t, "motor").advanced?.step === check.step)
             ? "finished"
             : "not reached";
-      judged.push({ ...check, at: made.at, goal: made.plan.goal, outcome });
+      judged.push({ ...check, at: made.at, goal: made.plan.goal, outcome, secondTry: made.secondTry });
     }
   });
   return judged;
 }
 
 const share = (part: number, whole: number) => (whole ? `${part} of ${whole} (${Math.round((100 * part) / whole)}%)` : "none");
+
+/** Plans sent back, and how the second try did. */
+function sentBackLines(plans: PlanTrace[], judged: Judged[]): string[] {
+  const sent = plans.filter((p) => p.sentBack);
+  if (!sent.length) return ["  plans sent back: none"];
+  const second = sent.filter((p) => p.sentBack!.first);
+  const changed = second.filter((p) => !p.sentBack!.stillPoor);
+  const steps = judged.filter((j) => j.secondTry);
+  const count = (outcome: Judged["outcome"]) => steps.filter((j) => j.outcome === outcome).length;
+  return [
+    `  plans sent back: ${sent.length} of ${plans.length}; second answer no longer poor: ${changed.length}, still poor (set all the same): ${second.length - changed.length}; second try failed: ${sent.filter((p) => p.sentBack!.failed).length}, not asked again (heard already, or no time): ${sent.filter((p) => p.sentBack!.skipped).length}`,
+    `  the second answers' steps: ${steps.length} judged; finished ${count("finished")}, failed ${count("failed")}, stuck ${count("stuck")}, not reached ${count("not reached")}`,
+    ...sent.slice(0, 6).map((p) => `    sent back: ${p.sentBack!.why} -> ${p.sentBack!.first ? `"${p.plan!.goal.slice(0, 60)}"${p.sentBack!.stillPoor ? " (still poor)" : ""}` : (p.sentBack!.failed ?? p.sentBack!.skipped)}`),
+  ];
+}
 
 export function prefrontalReport(ticks: PrefrontalTick[]): string[] {
   const plans = ticks.map((t) => trace<PlanTrace>(t, "prefrontal")).filter((p) => p.plan);
@@ -87,6 +106,7 @@ export function prefrontalReport(ticks: PrefrontalTick[]): string[] {
     `  ${"".padEnd(28)}| steps | reached | failed or stuck  | finished`,
     row("steps the check thought poor", poor),
     row("steps it did not", fine),
+    ...sentBackLines(plans, judged),
     ...poor.slice(0, 8).map((j) => `    poor: step ${j.step + 1} ${j.skill}${j.target ? ` at ${j.target}` : ""} (${j.poor}; chance ${j.chance === null ? "unknown" : j.chance.toFixed(2)}) of "${j.goal.slice(0, 50)}": ${j.outcome}`),
     ...wrong(fine).slice(0, 8).map((j) => `    missed: step ${j.step + 1} ${j.skill}${j.target ? ` at ${j.target}` : ""} (chance ${j.chance === null ? "unknown" : j.chance.toFixed(2)}) of "${j.goal.slice(0, 50)}": ${j.outcome}`),
   ];

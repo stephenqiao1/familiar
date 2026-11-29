@@ -63,4 +63,20 @@ describe("what the bot has learned, read from its stores", () => {
     expect(learned.check(ws(), [{ text: "go", skill: "go_to", target: "nearest:zombie" }])).toMatchObject({ steps: [{ harm: 0.9, poor: "it is aimed at something you have learned to fear" }] });
     expect(learned.check(ws(), [{ text: "go", skill: "go_to", target: "nearest:spider" }])!.steps[0]).toMatchObject({ harm: null });
   });
+
+  it("reads the check's own sources when it is given them: how such steps have ended, a give-up-when true already, and the way", () => {
+    const steps = [{ text: "walk", skill: "go_to", target: "pos:9,64,9", giveUpWhen: "need safety below 0.5" }];
+    const bare = playerLearned({ scorebook: createScorebook(), trusted: 5 });
+    expect(bare.check(ws(), steps)).toMatchObject({ steps: [{ chance: null, harm: null }] });
+    expect(bare.check(ws(), steps)).not.toHaveProperty("poor");
+    const asked: unknown[] = [];
+    const tally = playerLearned({ scorebook: createScorebook(), trusted: 5, steps: (skill, target) => (asked.push([skill, target]), { steps: 6, finished: 1, ms: 40_000 }) });
+    expect(tally.check(ws(), steps)).toMatchObject({ poor: "step 1, go_to at pos:9,64,9: such a step finished 1 of 6 times", steps: [{ chance: 2 / 8, seconds: 40 }] });
+    expect(asked).toContainEqual(["go_to", "pos:9,64,9"]);
+    expect(tally.worth(ws({ specs: steps }), ["go_to"])).toEqual(["Step 1 (go_to at pos:9,64,9) has gone badly before: such a step finished 1 of 6 times."]);
+    const givesUp = playerLearned({ scorebook: createScorebook(), trusted: 5, holds: (condition) => condition === "need safety below 0.5" });
+    expect(givesUp.check(ws(), steps)?.poor).toBe('step 1, go_to at pos:9,64,9: its "give up when" is true already (need safety below 0.5), so it would be given up the moment it began');
+    const way = playerLearned({ scorebook: createScorebook(), trusted: 5, way: (target) => (target === "pos:9,64,9" ? "the way passes a place that led to harm" : null) });
+    expect(way.check(ws(), steps)?.poor).toBe("step 1, go_to at pos:9,64,9: the way passes a place that led to harm");
+  });
 });

@@ -172,12 +172,12 @@ export function namePrompt({ steps, doneWhen, taken }: NameRequest): string {
 }
 
 /** The user message: the current goal (if any), then the situation, then why it is asked now if that is out of turn. */
-export function planPrompt({ situation, currentGoal, woken, notes }: PlanRequest): string {
+export function planPrompt({ situation, currentGoal, woken, notes, sentBack }: PlanRequest): string {
   const noted = notes === undefined ? "" : `\n\nYour notes (${notes.length} of 5):${notes.length ? notes.map((n) => `\n- ${n.key}: ${n.text}`).join("") : " none yet."}`;
   const goal = currentGoal
     ? `Current goal: ${currentGoal.text}${formatStanding(currentGoal)}\nSteps (${currentGoal.stepsDone} of ${currentGoal.steps.length} done): ${formatSteps(currentGoal) || "none"}\nCarry: ${formatWants(currentGoal.wants)}${formatTuning(currentGoal)}`
     : "Current goal: none yet.";
-  return `${goal}${noted}\n\nSituation:\n${situation}${woken ? `\n\n${woken}` : ""}\n\nSet the goal.`;
+  return `${goal}${noted}\n\nSituation:\n${situation}${woken ? `\n\n${woken}` : ""}${sentBack ? `\n\n${sentBack}` : ""}\n\nSet the goal.`;
 }
 
 /** A step as the model gave it, without the fields it left empty. */

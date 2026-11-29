@@ -254,7 +254,8 @@
       "timing": 1
     },
     "cortex": {
-      "worth": 0
+      "worth": 1,
+      "check": 0
     }
   },
   "Brave": {

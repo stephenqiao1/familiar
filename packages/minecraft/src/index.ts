@@ -21,6 +21,7 @@ export { DEFAULT_LIMIT } from "./encode/scan-mobs.js";
 export { createFirstSeenTracker } from "./encode/first-seen.js";
 export { isSignificantChange } from "./encode/is-significant-change.js";
 export { posId } from "./encode/scan-blocks.js";
+export { positionOf } from "./encode/perceive.js";
 export type { MinecraftStateData } from "./encode/state-data.js";
 export { setupBase } from "./setup-base.js";
 export type { MinecraftCtx } from "./skill-context.js";

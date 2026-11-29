@@ -8,6 +8,8 @@ export interface PlanRequest {
   notes?: { key: string; text: string }[];
   /** Why it is asked now and not at its usual time (a step is stuck), in words. Left out when asked on the clock. */
   woken?: string;
+  /** Asked a second time: the plan it just gave was checked and one step looked poor. Which step and why, in words. Left out the first time. */
+  sentBack?: string;
 }
 
 /** A planner's answer. */

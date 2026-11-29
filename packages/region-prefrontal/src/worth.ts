@@ -14,6 +14,8 @@ export interface Learned {
   inARow?: number;
   /** Aimed at this thing: what the thing itself adds to how it turns out (below 0: worse than elsewhere). Left out with no target. */
   there?: number;
+  /** As a step of a plan, aimed at this kind of thing: how many such steps ended, how many of them finished, and how long a finished one takes. Left out: none has ended. */
+  asStep?: { steps: number; finished: number; seconds?: number };
 }
 
 /** Where the lines come from. Each answers only with what it trusts. */
@@ -26,6 +28,10 @@ export interface WorthSources {
   feared(): { name: string; harm: number; good: number }[];
   /** The learned harm of what a target is, 0 to 1. Null: nothing trusted is known. Default: nothing is. */
   harm?(target: string): number | null;
+  /** Whether a condition (a step's "give up when") is true right now. Null: it cannot be read. Default: none can. */
+  holds?(condition: string): boolean | null;
+  /** What the way to a target passes that the bot has learned led to harm, in words. Null: nothing, or no way is known. Default: nothing. */
+  way?(target: string): string | null;
 }
 
 /** Every number here is a first guess. */
@@ -43,13 +49,17 @@ export const WORTH = {
 };
 
 /**
- * The chance a skill works: from its record (successes over runs, starting from an even 0.5),
- * and, aimed at a thing, from the runs in a row there that did not finish (1 in n + 1, so three
- * in a row is one in four). The worse of the two counts.
+ * The chance a skill works. The most particular thing known counts: as a step, how such steps
+ * have ended (finished over ended, starting from an even 0.5); with no such record, the skill's
+ * own (successes over runs, from the same even start: one step can be many runs, so this is the
+ * rougher guide). Aimed at a thing, the runs in a row there that did not finish count too (1 in
+ * n + 1, so three in a row is one in four), and the worse of the two is the chance.
  */
-export function chanceOf(learned: Pick<Learned, "runs" | "successes" | "inARow">): number {
-  return Math.min((learned.successes + 1) / (learned.runs + 2), 1 / ((learned.inARow ?? 0) + 1));
+export function chanceOf(learned: Pick<Learned, "runs" | "successes" | "inARow" | "asStep">): number {
+  return Math.min(learned.asStep ? stepChance(learned.asStep) : (learned.successes + 1) / (learned.runs + 2), 1 / ((learned.inARow ?? 0) + 1));
 }
+/** The chance from the record of steps alone (1 with none). */
+export const stepChance = (asStep: Learned["asStep"]): number => (asStep ? (asStep.finished + 1) / (asStep.steps + 2) : 1);
 
 export interface WorthAsk {
   /** The abilities on the menu, by name. */
@@ -89,6 +99,8 @@ export function worthLines(ask: WorthAsk, sources: WorthSources, caps: { lines: 
     if ((learned.inARow ?? 0) >= WORTH.inARow) {
       lines.push(`Step ${step.index + 1} (${at(step.skill, step.target)}) has gone badly before: not finished the last ${learned.inARow} times.`);
       stepped.add(at(step.skill, step.target));
+    } else if (stepChance(learned.asStep) < 1 / 3) {
+      lines.push(`Step ${step.index + 1} (${at(step.skill, step.target)}) has gone badly before: such a step finished ${learned.asStep!.finished} of ${learned.asStep!.steps} times.`);
     } else if (learned.runs > 0 && chanceOf({ runs: learned.runs, successes: learned.successes }) < 1 / 3) {
       bySkill.set(step.skill, { steps: [...(bySkill.get(step.skill)?.steps ?? []), step.index + 1], learned });
     }
