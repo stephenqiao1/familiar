@@ -27,13 +27,13 @@ const PlanSchema = z.object({
   watchFor: z
     .array(z.string())
     .describe(
-      "Kinds of things to watch for while pursuing this goal, by game name (a mob type like villager, a block like chest, or player). " +
+      "Kinds of things to watch for while pursuing this goal, by the names the situation uses (a creature kind, an object kind, or another agent). " +
         "When one comes into view the agent heads to it at once. Empty if there is nothing to look for.",
     ),
   ifThen: z
     .array(
       z.object({
-        when: z.string().describe("A kind of thing by game name, as in watchFor (e.g. creeper, villager, chest)."),
+        when: z.string().describe("A kind of thing by name, as in watchFor."),
         skill: z.string().describe("The name of one of the listed abilities to do the moment it appears."),
         onStartle: z
           .boolean()
@@ -48,7 +48,7 @@ const PlanSchema = z.object({
   detail: z
     .array(z.string())
     .describe(
-      "What you want to be told about in full from now on: up to 5 kinds of things by game name (e.g. chest, villager, zombie) or ids from the situation. " +
+      "What you want to be told about in full from now on: up to 5 kinds of things by name or ids from the situation. " +
         "The situation you are shown is a selection: only what matters most is given in detail, and the rest is counted (\"Not shown\"). " +
         "Name here anything counted or brief that your plan needs. Empty if what you are shown is enough.",
     ),
@@ -61,7 +61,7 @@ const PlanSchema = z.object({
   wants: z
     .array(
       z.object({
-        item: z.string().describe("The item's game name, e.g. bread."),
+        item: z.string().describe("The item's name as shown in the situation."),
         count: z.number().describe("How many the agent should carry, a whole number above 0."),
       }),
     )
@@ -223,11 +223,12 @@ function formatTuning(goal: Pick<Goal, "ifThen" | "holdBack"> & Partial<Pick<Goa
   return loaded + held + expected;
 }
 
-/** A hold-back in full with no end is its name alone; any other says its strength and end. */
+/** A hold-back in full with no end is its name (and target kind, if any) alone; any other says its strength and end. */
 function formatHeld(held: Goal["holdBack"][number] | string): string {
   if (typeof held === "string") return held;
+  const of = held.of ? ` of ${held.of}` : "";
   const end = held.until === "step" ? ", until its step is done" : typeof held.until === "number" ? `, for ${held.until} s` : "";
-  return held.strength === 1 && !end ? held.name : `${held.name} (strength ${held.strength}${end})`;
+  return held.strength === 1 && !end ? `${held.name}${of}` : `${held.name}${of} (strength ${held.strength}${end})`;
 }
 
 function formatWants(wants: ItemWant[]): string {

@@ -17,7 +17,8 @@
 import { readFileSync } from "node:fs";
 import type { State } from "@familiar/contracts";
 import { createWorkspace } from "@familiar/core";
-import { createFieldOfView, describeSituation, playerThalamus, SCHEMA_VERSION, thingsInView } from "@familiar/minecraft";
+import { SCHEMA_VERSION } from "@familiar/minecraft";
+import { createFieldOfView, describeSituation, playerThalamus, thingsInView } from "@familiar/minecraft-brain";
 import { buildTargetQuestion } from "@familiar/region-instinct";
 import { createThalamusRegion, THALAMUS_OFF } from "@familiar/region-thalamus";
 

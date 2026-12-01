@@ -2,6 +2,7 @@ import type { Skill } from "@familiar/contracts";
 import { doClose } from "../primitives/close.js";
 import { doMoveItem } from "../primitives/move-item.js";
 import { doOpen } from "../primitives/open.js";
+import { watched } from "../primitives/watch.js";
 import { withJourney } from "../locomotion/index.js";
 import type { MinecraftCtx } from "../skill-context.js";
 import { countByName } from "../encode/encode-self.js";
@@ -19,6 +20,7 @@ type Deposit = { type: number; name: string; count: number };
 export const depositItems: Skill<MinecraftCtx> = {
   name: "deposit_items",
   description: "Store in a chest everything the current goal doesn't want carried. Target: the chest (default: base chest).",
+  demanding: true,
 
   canRun(ctx, target) {
     return chosenContainer(ctx, target) !== null && toDeposit(ctx).length > 0;
@@ -35,22 +37,22 @@ export const depositItems: Skill<MinecraftCtx> = {
       if (walk.status !== "done") return walk;
 
       const block = bot.blockAt(chest.position);
-      if (!block || block.name !== chest.name) return { status: "failed", reason: `no chest at ${chest.position}` };
-      const window = await doOpen(bot, block, signal);
-      if (!window) return { status: "interrupted" };
+      if (!block || block.name !== chest.name) return withJourney({ status: "failed", reason: `no chest at ${chest.position}` }, walk);
+      const window = await watched(bot, "open", { block: block.position }, () => doOpen(bot, block, signal), signal);
+      if (!window) return withJourney({ status: "interrupted" }, walk);
       try {
-        if (!("deposit" in window)) return { status: "failed", reason: "container cannot be stored in" };
+        if (!("deposit" in window)) return withJourney({ status: "failed", reason: "container cannot be stored in" }, walk);
         for (const item of toDeposit(ctx)) {
-          if (signal.aborted) return { status: "interrupted" };
+          if (signal.aborted) return withJourney({ status: "interrupted" }, walk);
           try {
-            await doMoveItem(window, item.type, item.count, "in");
+            await watched(bot, "move_item", {}, () => doMoveItem(window, item.type, item.count, "in"), signal);
           } catch (error) {
-            return { status: "failed", reason: `could not store ${item.name}: ${error instanceof Error ? error.message : error}` };
+            return withJourney({ status: "failed", reason: `could not store ${item.name}: ${error instanceof Error ? error.message : error}` }, walk);
           }
         }
         ctx.chests.remember(posId(chest.position), countByName(window.containerItems()), Date.now());
       } finally {
-        await doClose(bot);
+        await watched(bot, "close", {}, () => doClose(bot));
       }
       ctx.log("deposit_items: chest closed");
       return withJourney({ status: "done" }, walk);

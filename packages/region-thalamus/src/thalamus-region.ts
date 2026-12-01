@@ -35,6 +35,8 @@ export interface ThalamusOptions {
   enlarge?(reader: string, ws: Workspace): number;
   /** How much this kind of thing is wanted right now, 0 to 1. Default: 0. */
   wantOf?(kind: string, ws: Workspace): number;
+  /** Whether a kind of thing is currently being watched for (by the active goal, or prospectively). Default: `ws.goal?.watchFor`. */
+  watched?(kind: string, ws: Workspace): boolean;
   /** How far this thing has been got used to, 0 to 1. Default: 0. */
   usedTo?(item: Item, ws: Workspace): number;
   /** How much harm this thing has been learned to predict, 0 to 1 (the amygdala's word): a feared thing is passed on in full. Default: 0. */
@@ -82,6 +84,7 @@ const TRACED_ITEMS = 12;
 export function createThalamusRegion(options: ThalamusOptions): Region {
   const { readers, settings, name = "thalamus", layer = 0 } = options;
   const sizeOf = options.sizeOf ?? ((state: State) => JSON.stringify(state).length);
+  const wantOf = options.wantOf ?? ((kind: string, ws: Workspace) => ws.wants?.[kind] ?? 0);
   const bursts = new Map<string, Bursts>(readers.map((reader) => [reader, createBursts()]));
   const asks = createAsks();
   let worstMs = 0;
@@ -93,9 +96,12 @@ export function createThalamusRegion(options: ThalamusOptions): Region {
     let view = full;
     if (options.trim && nearby !== undefined) view = options.trim(view, nearby);
     if (settings.fieldOfView > 0 && options.inView) view = options.inView(view);
-    for (const reader of readers) ws.setView(reader, options.dress ? options.dress(view, ws, reader) : view);
+    for (const reader of readers) {
+      if (options.paused?.(reader, ws)) ws.setView(reader, null);
+      else ws.setView(reader, options.dress ? options.dress(view, ws, reader) : view);
+    }
     const size = sizeOf(view);
-    Object.assign(trace, { ...(nearby === undefined ? {} : { nearby }), fullSize: view === full ? size : sizeOf(full), views: Object.fromEntries(readers.map((reader) => [reader, { size }])) });
+    Object.assign(trace, { ...(nearby === undefined ? {} : { nearby }), fullSize: view === full ? size : sizeOf(full), views: Object.fromEntries(readers.map((reader) => [reader, options.paused?.(reader, ws) ? { paused: true } : { size }])) });
   }
 
   /** The gated view: by priority, up to each reader's limit. */
@@ -103,7 +109,7 @@ export function createThalamusRegion(options: ThalamusOptions): Region {
     const now = ws.state.timestamp;
     const strengths = { spotlight: settings.spotlight, threats: settings.threats, wants: settings.wants, detail: settings.detail };
     const target = ws.current && ws.current.skill !== options.lookSkill ? (ws.current.target ?? null) : null;
-    const watched = ws.goal?.watchFor ?? [];
+    const isWatched = options.watched ?? ((kind: string, w: Workspace) => w.goal?.watchFor.includes(kind) ?? false);
     const items = split.channels.flatMap((channel) => channel.items.map((item) => ({ item, channel })));
     const answers = (ask: string, item: Item) => ask === item.kind || ask === item.id;
     // What its readers ask for (each area's `ask`); with no area on record, the goal's `detail`.
@@ -119,8 +125,8 @@ export function createThalamusRegion(options: ThalamusOptions): Region {
         target: target === item.id,
         threat: item.threat ?? 0,
         asked: inForce.some((ask) => answers(ask, item)),
-        wanted: options.wantOf?.(item.kind, ws) ?? 0,
-        watched: watched.includes(item.kind),
+        wanted: wantOf(item.kind, ws),
+        watched: isWatched(item.kind, ws),
         ...(item.fresh || options.unexpected?.(item, ws) ? { fresh: true } : {}),
         ...(item.dist === undefined ? {} : { dist: item.dist }),
         usedTo: options.usedTo?.(item, ws) ?? 0,
@@ -140,6 +146,7 @@ export function createThalamusRegion(options: ThalamusOptions): Region {
     let strong = false;
     for (const reader of readers) {
       if (options.paused?.(reader, ws)) {
+        ws.setView(reader, null);
         views[reader] = { paused: true };
         continue;
       }

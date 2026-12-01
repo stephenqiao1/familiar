@@ -106,15 +106,19 @@ export function createAmygdalaRegion(options: AmygdalaOptions): Region {
       }
 
       const learned: Record<string, unknown>[] = [];
+      let biggestSurprise: number | null = null;
       for (const outcome of options.outcomes(ws)) {
         // What the cues it points at were rated before it taught anything.
         const rated = outcome.sign === "harm" && outcome.points?.length ? { rated: round(Math.max(...outcome.points.map(expressed))) } : {};
         const result = learnOutcome(store, around, outcome, m);
-        options.onSurprise?.(Math.min(1, Math.abs(result.surprise)));
+        const surprise = Math.min(1, Math.abs(result.surprise));
+        biggestSurprise = biggestSurprise === null ? surprise : Math.max(biggestSurprise, surprise);
+        options.onSurprise?.(surprise);
         if (outcome.sign === "harm") presence.harmed(now);
         const blamed = new Set(result.changes.filter((c) => c.what === outcome.sign && Math.abs(c.to - c.from) >= NOT_BLAMED).map((c) => c.cue));
         learned.push({ after: outcome.what, sign: outcome.sign, size: round(outcome.size), predicted: round(result.predicted), ...rated, changes: result.changes.map(shown), spared: around.filter((c) => !blamed.has(c.key)).length });
       }
+      if (biggestSurprise !== null) ws.setSurprise?.("harm", biggestSurprise);
       for (const meeting of presence.harmless(now)) {
         const changes = learnHarmless(store, meeting, around, m);
         if (changes.length) learned.push({ after: `${meeting.key} around ${Math.round(meeting.ms / 1000)} s, no harm`, changes: changes.map(shown) });

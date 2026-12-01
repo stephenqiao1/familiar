@@ -12,8 +12,8 @@ export const TAU_SECONDS = { up: 0.35, down: 7, groggy: 3.3 };
 const ADDS = { novel: 0.15, demanding: 0.15 };
 /** How far each drive moves the target from the resting level. */
 const PULL = { wake: 0.5, sleep: 0.45 };
-/** Night raises sleepiness by this much; day lowers it by this much. */
-const SLEEPY = { night: 0.35, day: 0.2 };
+/** Night raises sleepiness to this level; by day sleepiness is 0 (vanilla Minecraft has day/night, no tiredness bar). */
+const SLEEPY_NIGHT = 0.68;
 /** Sleep is this deep for the first third of the night, easing to this by morning. */
 export const DEPTH = { deep: 0.9, light: 0.4, deepUntil: 1 / 3 };
 /** An event wakes a sleeper when its strength is above depth × this (at the usual wake threshold of 0.5). */
@@ -32,7 +32,7 @@ export interface WakeInputs {
   alarm: number;
   threat: number;
   startle: number;
-  pain: number;
+  hurt: number;
   urge: number;
   /** Something has just drawn the attention. */
   novel?: boolean;
@@ -42,21 +42,19 @@ export interface WakeInputs {
 
 /** The wake drive: the largest of the pressing things, plus a little for novelty and for demanding work. Says what set it. */
 export function wakeDrive(inputs: WakeInputs): { value: number; by: string } {
-  const pressing = (["alarm", "threat", "startle", "pain", "urge"] as const).map((name) => ({ name, value: inputs[name] })).sort((a, b) => b.value - a.value)[0]!;
+  const pressing = (["alarm", "threat", "startle", "hurt", "urge"] as const).map((name) => ({ name, value: inputs[name] })).sort((a, b) => b.value - a.value)[0]!;
   const extra = (inputs.novel ? ADDS.novel : 0) + (inputs.demanding ? ADDS.demanding : 0);
   const by = pressing.value > 0 ? pressing.name : inputs.novel ? "novelty" : inputs.demanding ? "a demanding skill" : "nothing";
   return { value: clamp(pressing.value + extra), by };
 }
 
 /**
- * Sleep pressure: tiredness, raised at night and lowered by day; none while danger is coming.
- * `night` may be how far night has come (0 day to 1 night, from the body clock), so that
- * sleepiness comes on over dusk and lifts over dawn rather than at a stroke.
+ * Sleep pressure from nightfall alone (0 by day, rising over dusk to 0.68 at night, 0 when threatened).
  */
-export function sleepyOf(tired: number, night: boolean | number, threatened: boolean, strength = 1): number {
+export function sleepyOf(night: boolean | number, threatened: boolean, strength = 1): number {
   if (threatened) return 0;
   const nightness = clamp(Number(night));
-  return clamp(strength * (tired + nightness * SLEEPY.night - (1 - nightness) * SLEEPY.day));
+  return clamp(strength * nightness * SLEEPY_NIGHT);
 }
 
 /** How restful the moment is, 0 to 1: each of night, safe, nothing to do and recovering counts a quarter. */

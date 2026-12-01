@@ -56,9 +56,11 @@ export function counted(run: StepRun, step: Step, events: readonly SkillEvent[])
   let { ends, endedAt, startedAt } = run;
   for (const e of fresh) {
     if (e.type === "started") startedAt = e.timestamp;
+    else if (e.type === "interrupted") startedAt = undefined;
     else if (e.type === "done" || e.type === "failed") {
-      const quick = startedAt !== undefined && e.timestamp - startedAt < QUICK_END_MS;
+      const quick = startedAt === undefined ? e.type === "failed" : e.timestamp - startedAt < QUICK_END_MS;
       [ends, endedAt] = quick ? [(ends ?? 0) + 1, e.timestamp] : [0, undefined];
+      startedAt = undefined;
     }
   }
   const { ends: _e, endedAt: _a, startedAt: _s, ...rest } = run;

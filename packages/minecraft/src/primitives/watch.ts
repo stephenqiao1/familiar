@@ -3,7 +3,9 @@ import type { Bot } from "mineflayer";
 import { effectsOf } from "../body.js";
 import { supportOf } from "../encode/balance.js";
 import type { Entity } from "../mc-types.js";
-import { keepsMovements, noteMovement, type MovementFacts } from "../movements.js";
+import { keepsMovements, learnedCheck, noteMovement, type MovementFacts } from "../movements.js";
+import { sawComeDown } from "../posture/learn.js";
+import { asExpected } from "./expect.js";
 import { changesBetween, takeSnapshot, type Focus } from "./snapshot.js";
 import { SPECS } from "./specs.js";
 
@@ -34,14 +36,14 @@ export function factsNow(bot: Bot, focus: Focus): MovementFacts {
 }
 
 /** Notes a primitive run for the cerebellum, beside what the bot goes by today (the written expectations). */
-export function notePrimitive(bot: Bot, name: string, status: "done" | "failed" | "interrupted", startedAt: number, facts: MovementFacts, changes: Changes, used?: { expects: readonly string[]; why: string }): void {
+export function notePrimitive(bot: Bot, name: string, status: "done" | "failed" | "interrupted", startedAt: number, facts: MovementFacts, changes: Changes, used?: { expects: readonly string[]; why: string }, durationSeconds?: number): void {
   const spec = SPECS.get(name);
   const { asExpected, ...caused } = changes;
   noteMovement(bot, {
     kind: "primitive",
     name,
     status,
-    seconds: (Date.now() - startedAt) / 1000,
+    seconds: durationSeconds ?? (Date.now() - startedAt) / 1000,
     at: Date.now(),
     facts,
     ...(spec ? { parts: spec.parts } : {}),
@@ -73,7 +75,13 @@ export async function watched<T>(bot: Bot, name: string, focus: Focus, run: () =
     setTimeout(() => {
       bot.off("entityHurt", onHurt);
       if (!bot.entity) return;
-      notePrimitive(bot, name, status, startedAt + (Date.now() - endedAt), facts, changesBetween(before, takeSnapshot(bot, focus, hurts)));
+      const spec = SPECS.get(name);
+      const changes: Changes = changesBetween(before, takeSnapshot(bot, focus, hurts));
+      if (focus.block && (changes.targetBlock !== undefined || changes.opened !== undefined)) changes.targetAt = `${focus.block.x},${focus.block.y},${focus.block.z}`;
+      if (typeof changes.cameDown === "string" && focus.block) sawComeDown(bot, changes.cameDown, focus.block);
+      const learned = spec && learnedCheck(bot, name, facts, spec.parts, spec.expects);
+      changes.asExpected = status === "done" && (learned ? learned.met(changes) : asExpected(spec?.expects ?? [], changes));
+      notePrimitive(bot, name, status, startedAt, facts, changes, learned ? { expects: learned.expects, why: learned.why } : undefined, (endedAt - startedAt) / 1000);
     }, wait);
   };
   try {

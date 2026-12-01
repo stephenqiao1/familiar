@@ -3,7 +3,7 @@ import { asleepLevel, bandOf, BANDS, depthOf, GROGGY, rateOf, restful, sleepDriv
 import type { ArousalSettings } from "./arousal-settings.js";
 import { createBedtime, type Bed } from "./bedtime.js";
 import { FULL } from "./startle.js";
-import { AROUSAL_SIGNAL, DEPTH_SIGNAL, ORIENTING_SIGNAL, FRAZZLED_SIGNAL, PAIN_SIGNAL, QUIET_SIGNAL, RECOVERING_SIGNAL, SLEEPY_SIGNAL, STARTLE_SIGNAL, THREAT_SIGNAL, TIRED_SIGNAL, UPPER_PAUSED_SIGNAL, UPPER_RATE_SIGNAL, URGE_SIGNAL } from "./signals.js";
+import { AROUSAL_SIGNAL, DEPTH_SIGNAL, ORIENTING_SIGNAL, FRAZZLED_SIGNAL, QUIET_SIGNAL, RECOVERING_SIGNAL, SLEEPY_SIGNAL, STARTLE_SIGNAL, THREAT_SIGNAL, UPPER_PAUSED_SIGNAL, UPPER_RATE_SIGNAL, URGE_SIGNAL } from "./signals.js";
 
 /** What the reticular formation needs to know of the moment. */
 export interface Moment {
@@ -97,7 +97,8 @@ export function createReticularRegion(options: ReticularOptions): Region {
       at = now;
       const level = (signal: string) => ws.signals[signal]?.value ?? 0;
       const proposals: Proposal[] = [];
-      const hurt = health !== null && moment.health < health;
+      const dropped = health !== null ? Math.max(0, health - moment.health) : 0;
+      const hurt = dropped > 0;
       health = moment.health;
       const hardReflex = options.hardReflex?.(ws) ?? false;
 
@@ -107,11 +108,12 @@ export function createReticularRegion(options: ReticularOptions): Region {
       // Novelty: something just drew the eye (the colliculus's `orienting`), remembered for a moment.
       if (settings.orienting * level(ORIENTING_SIGNAL) > 0) novelAt = now;
       const novel = now - novelAt <= NOVEL_MS;
-      const wake = wakeDrive({ alarm: options.alarmOf(ws), threat, startle, pain: level(PAIN_SIGNAL), urge: level(URGE_SIGNAL), novel, demanding: moment.demanding });
-      const strength = wakeDrive({ alarm: options.alarmOf(ws), threat, startle, pain: level(PAIN_SIGNAL), urge: level(URGE_SIGNAL) });
+      const acuteHurt = Math.min(1, dropped * 3);
+      const wake = wakeDrive({ alarm: options.alarmOf(ws), threat, startle, hurt: acuteHurt, urge: level(URGE_SIGNAL), novel, demanding: moment.demanding });
+      const strength = wakeDrive({ alarm: options.alarmOf(ws), threat, startle, hurt: acuteHurt, urge: level(URGE_SIGNAL) });
       // Stress acts on the sleep side only: alarm, which it shares its causes with, is already in the wake drive.
       const stress = Math.min(1, Math.max(0, options.stressOf?.(ws) ?? 0));
-      const sleepy = sleepyOf(level(TIRED_SIGNAL), moment.nightness ?? moment.night, threat >= THREAT.coming, settings.sleepPressure) * (1 - settings.stress * stress);
+      const sleepy = sleepyOf(moment.nightness ?? moment.night, threat >= THREAT.coming, settings.sleepPressure) * (1 - settings.stress * stress);
       const safe = moment.safe && threat < THREAT.seen;
       const rest = restful({ night: moment.night, safe, idle: moment.idle, recovering: level(RECOVERING_SIGNAL) > 0 });
       const sleep = sleepDrive(sleepy, rest);

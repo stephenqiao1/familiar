@@ -71,6 +71,8 @@ export interface BrainstemOptions {
   acceptsTarget(skill: string, target: string): boolean;
   /** d: the names a goal may hold back (soft reflexes and the skills they propose). */
   holdable: string[];
+  /** d: whether a name is a choice veto honoured by the basal ganglia (an ability on the planner's menu when vetoes are on). Default: none. */
+  vetoable?(name: string): boolean;
   /** b: how awake the body is, 0 to 1 (the reticular formation's arousal, as last shared): a drowsy body startles a little less, an over-aroused one a little more. Default: 0.5. */
   arousalOf?(ws: Workspace): number;
   /** f: the body's levels, or null before the first state. */
@@ -229,11 +231,12 @@ export function createBrainstemRegion(options: BrainstemOptions): Region {
       }
       if (ws.goal && ws.goal.setAt !== checkedGoal) {
         checkedGoal = ws.goal.setAt;
-        const ignored = ws.goal.holdBack.filter((h) => !options.holdable.includes(h.name)).map((h) => h.name);
+        const canHold = (name: string) => options.holdable.includes(name) || (options.vetoable?.(name) ?? false);
+        const ignored = ws.goal.holdBack.filter((h) => !canHold(h.name)).map((h) => h.name);
         if (ignored.length) trace.ignoredHoldBack = ignored;
-        const held = settings.holdBack > 0 ? ws.goal.holdBack.filter((h) => options.holdable.includes(h.name)) : [];
-        // A hold-back in full with no end is logged by its name, as before; one with a strength or an end in full.
-        if (held.length) trace.holdingBack = held.map((h) => (h.strength === 1 && h.until === undefined ? h.name : { name: h.name, strength: h.strength, ...(h.until === undefined ? {} : { until: h.until }) }));
+        const held = settings.holdBack > 0 ? ws.goal.holdBack.filter((h) => canHold(h.name)) : [];
+        // A hold-back in full with no end or target scope is logged by its name, as before; otherwise in full.
+        if (held.length) trace.holdingBack = held.map((h) => (h.strength === 1 && h.until === undefined && h.of === undefined ? h.name : { name: h.name, ...(h.of === undefined ? {} : { of: h.of }), strength: h.strength, ...(h.until === undefined ? {} : { until: h.until }) }));
       }
 
       before = after;

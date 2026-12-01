@@ -54,7 +54,11 @@ export interface EncodableBlock {
 export interface EncodableEntity {
   id: number;
   name?: string | undefined;
+  username?: string | undefined;
   type: string;
   position: Vec3;
   height?: number;
+  yaw?: number;
+  pitch?: number;
+  heldItem?: { name: string } | null;
 }

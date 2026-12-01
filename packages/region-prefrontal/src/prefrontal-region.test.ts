@@ -101,6 +101,30 @@ describe("createPrefrontalRegion", () => {
     await createPrefrontalRegion({ planner, describe: () => "" }).run(store.viewFor("prefrontal"), new AbortController().signal);
     expect(store.goal()?.wants).toEqual([]);
   });
+
+  it("carries over a timed hold-back's start only when both its name and `of` target scope match", async () => {
+    const store = createWorkspace();
+    store.update({ schemaVersion: 1, tick: 1, timestamp: 1000, data: {} }, null);
+    store.viewFor("prefrontal").setGoal({ text: "g", steps: [], reason: "", holdBack: [{ name: "attack", of: "villager", strength: 1, until: 20 }] });
+    store.update({ schemaVersion: 1, tick: 2, timestamp: 5000, data: {} }, null);
+    const planner: Planner = {
+      name: "fixed",
+      plan: async () => ({
+        goal: "g",
+        steps: [],
+        reason: "",
+        holdBack: [
+          { name: "attack", of: "villager", strength: 1, until: 20 },
+          { name: "attack", of: "wolf", strength: 1, until: 20 },
+        ],
+      }),
+    };
+    await createPrefrontalRegion({ planner, describe: () => "" }).run(store.viewFor("prefrontal"), new AbortController().signal);
+    expect(store.goal()?.holdBack).toMatchObject([
+      { name: "attack", of: "villager", since: 1000 },
+      { name: "attack", of: "wolf", since: 5000 },
+    ]);
+  });
 });
 
 describe("what the bot has learned, beside a plan", () => {

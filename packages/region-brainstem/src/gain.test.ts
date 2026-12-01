@@ -88,6 +88,19 @@ describe("a hold-back with a strength and an end", () => {
     expect(gainOf({ name: "defence_flee" }, ws(1), flee)).toBeCloseTo(HELD_BACK);
     expect(gainOf({ name: "defence_flee" }, ws(0.5), flee)).toBeCloseTo((1 + HELD_BACK) / 2);
   });
+
+  it("a hold-back scoped with `of` damps only when the proposal's target is of that kind", () => {
+    const gainOf = createReflexGain({
+      settings: { bravery: 0.5, gains: 0, holdBack: 1 },
+      alarmOf: () => 0.5,
+      leaningOf: () => null,
+      kindOf: (target) => (target === "entity:1" ? "villager" : target === "entity:2" ? "zombie" : undefined),
+    });
+    const ws = { goal: { holdBack: [{ name: "attack", of: "villager", strength: 1 }], stepsDone: 0 } } as never;
+    expect(gainOf({ name: "defence_fight" }, ws, { action: { skill: "attack", target: "entity:1" }, urgency: 1, reason: "" })).toBeCloseTo(HELD_BACK);
+    expect(gainOf({ name: "defence_fight" }, ws, { action: { skill: "attack", target: "entity:2" }, urgency: 1, reason: "" })).toBeCloseTo(1);
+    expect(gainOf({ name: "defence_fight" }, ws, { action: { skill: "attack" }, urgency: 1, reason: "" })).toBeCloseTo(1);
+  });
 });
 
 describe("createReflexGain", () => {

@@ -28,7 +28,7 @@ export const fullSteps = z
     z.object({
       text: z.string().describe("The step in a few words."),
       skill: z.string().optional().describe("The name of one of the listed abilities that does this step. Leave out if no single ability does it: the agent's faster part then chooses how."),
-      target: z.string().optional().describe("What the ability is aimed at: an id from the situation (for example a chest's pos:x,y,z). Leave out if it needs none."),
+      target: z.string().optional().describe("What the ability is aimed at: an id from the situation. Leave out if it needs none."),
       doneWhen: z.string().optional().describe("When the step is finished, written in the condition vocabulary the situation gives. It is checked many times a second, and the step ends the moment it is true."),
       giveUpWhen: z.string().optional().describe("When to stop trying this step and plan again, in the same vocabulary. Leave out if there is no such moment."),
     }),
@@ -51,8 +51,8 @@ export const PRIORITY = z.number().describe("How much this goal matters, from 0 
 export const EXPECT = z
   .array(
     z.object({
-      what: z.string().describe("What should be so, as a condition in the vocabulary the situation gives (for example: sees chest)."),
-      when: z.string().optional().describe("When it should be so, as a condition in the same vocabulary (for example: within 6 of base chest). Leave out if it should always be so."),
+      what: z.string().describe("What should be so, as a condition in the vocabulary the situation gives (for example: sees container)."),
+      when: z.string().optional().describe("When it should be so, as a condition in the same vocabulary (for example: within 6 of home). Leave out if it should always be so."),
     }),
   )
   .describe("Up to 3 things you expect to find while pursuing this goal. If one turns out not to be so, you are told at once. Empty if there is nothing in particular.");
@@ -72,7 +72,7 @@ export const vetoHoldBack = z
   .array(
     z.object({
       name: z.string().describe("A reflex from the list the situation gives, or one of the listed abilities: naming an ability holds back the agent's own choice of it (its faster part, its habits, and your steps)."),
-      of: z.string().optional().describe("For an ability only: the kind of thing it must not be aimed at (for example zombie). Leave out to hold the ability back whatever it is aimed at."),
+      of: z.string().optional().describe("For an ability only: the kind of thing it must not be aimed at, by name from the situation. Leave out to hold the ability back whatever it is aimed at."),
       strength: z.number().describe("How far to hold it back, from 0 (not at all) to 1 (as far as it can be)."),
       untilStepDone: z.boolean().optional().describe("True to hold it back only until the step now under way is finished."),
       forSeconds: z.number().optional().describe("Hold it back for this many seconds only. Leave out (and untilStepDone too) to hold it back for as long as the goal."),

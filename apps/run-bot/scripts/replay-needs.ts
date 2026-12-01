@@ -9,7 +9,7 @@
 import { readFileSync } from "node:fs";
 import type { Region, RegionOutput, SkillEvent, State } from "@familiar/contracts";
 import { createWorkspace } from "@familiar/core";
-import { asleep, needsNow, playerNeeds } from "@familiar/minecraft";
+import { asleep, needsNow, playerNeeds } from "@familiar/minecraft-brain";
 import { createNoradrenalineRegion, createNoveltyMemory, createPatienceRegion, createScorebook, DEFAULT_NORADRENALINE, DEFAULT_PATIENCE, DEFAULT_PERSONALITY } from "@familiar/neuromodulators";
 import { createHypothalamusRegion } from "@familiar/region-hypothalamus";
 import { createPlayerDopamine } from "../dist/brain.js";

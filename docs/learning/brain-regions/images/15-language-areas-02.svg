@@ -1,0 +1,91 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 370" width="820" height="370">
+  <rect width="820" height="370" fill="#ffffff"/>
+  <text x="20" y="34" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="18" font-weight="700" fill="#111111">Language region in Familiar: @familiar/region-language &amp; workspace readers</text>
+
+  <defs>
+    <marker id="arr-grey" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#9e998e"/>
+    </marker>
+    <marker id="arr-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#2575e6"/>
+    </marker>
+    <marker id="arr-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#c97a1e"/>
+    </marker>
+    <marker id="arr-green" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#25855a"/>
+    </marker>
+  </defs>
+
+  <!-- Col 1: Senses & Internal State -->
+  <rect x="20" y="58" width="166" height="114" rx="11" fill="#ffffff" stroke="#c7c3b8" stroke-width="2"/>
+  <text x="103" y="83" text-anchor="middle" font-family="Inter, -apple-system, sans-serif" font-size="13.5" font-weight="700" fill="#111111">Senses (&lt;= 24m)</text>
+  <text x="103" y="104" text-anchor="middle" font-family="Inter, -apple-system, sans-serif" font-size="11.5" fill="#555555">nearby.spoken + pointingAt</text>
+  <text x="103" y="123" text-anchor="middle" font-family="Inter, -apple-system, sans-serif" font-size="11.5" fill="#555555">perceived blocks &amp; mobs</text>
+  <text x="103" y="142" text-anchor="middle" font-family="Inter, -apple-system, sans-serif" font-size="11.5" fill="#555555">peers in earshot + trust</text>
+  <text x="103" y="160" text-anchor="middle" font-family="Inter, -apple-system, sans-serif" font-size="11.5" fill="#555555">data/&lt;bot&gt;/lexicon.json</text>
+
+  <rect x="20" y="190" width="166" height="114" rx="11" fill="#ffffff" stroke="#c7c3b8" stroke-width="2"/>
+  <text x="103" y="215" text-anchor="middle" font-family="Inter, -apple-system, sans-serif" font-size="13.5" font-weight="700" fill="#111111">Internal Context</text>
+  <text x="103" y="236" text-anchor="middle" font-family="Inter, -apple-system, sans-serif" font-size="11.5" fill="#555555">ws.goal · active step</text>
+  <text x="103" y="255" text-anchor="middle" font-family="Inter, -apple-system, sans-serif" font-size="11.5" fill="#555555">ws.needs · ws.trouble</text>
+  <text x="103" y="274" text-anchor="middle" font-family="Inter, -apple-system, sans-serif" font-size="11.5" fill="#555555">active threats &amp; foods</text>
+  <text x="103" y="292" text-anchor="middle" font-family="Inter, -apple-system, sans-serif" font-size="11.5" fill="#555555">ws.frontopolar.watchFor</text>
+
+  <!-- Col 2: @familiar/region-language -->
+  <rect x="218" y="58" width="234" height="246" rx="11" fill="#e8f1fd" stroke="#2575e6" stroke-width="2.3"/>
+  <text x="335" y="83" text-anchor="middle" font-family="Inter, -apple-system, sans-serif" font-size="14" font-weight="700" fill="#111111">language (layer 1, every tick)</text>
+  <text x="335" y="101" text-anchor="middle" font-family="Inter, -apple-system, sans-serif" font-size="11.5" fill="#1f5bb5">@familiar/region-language</text>
+
+  <rect x="232" y="114" width="206" height="54" rx="8" fill="#ffffff" stroke="#8eb7f2" stroke-width="1.5"/>
+  <text x="335" y="134" text-anchor="middle" font-family="Inter, -apple-system, sans-serif" font-size="12.5" font-weight="700" fill="#111111">wernicke.ts + lexicon.ts</text>
+  <text x="335" y="153" text-anchor="middle" font-family="Inter, -apple-system, sans-serif" font-size="11" fill="#444444">MeaningFrame · word↔kind grounding</text>
+
+  <rect x="232" y="178" width="206" height="54" rx="8" fill="#ffffff" stroke="#8eb7f2" stroke-width="1.5"/>
+  <text x="335" y="198" text-anchor="middle" font-family="Inter, -apple-system, sans-serif" font-size="12.5" font-weight="700" fill="#111111">inner-speech.ts</text>
+  <text x="335" y="217" text-anchor="middle" font-family="Inter, -apple-system, sans-serif" font-size="11" fill="#444444">1–4 word silent step/cue rehearsal</text>
+
+  <rect x="232" y="242" width="206" height="50" rx="8" fill="#fdf6ec" stroke="#e2a856" stroke-width="1.5"/>
+  <text x="335" y="261" text-anchor="middle" font-family="Inter, -apple-system, sans-serif" font-size="12.5" font-weight="700" fill="#111111">broca.ts</text>
+  <text x="335" y="279" text-anchor="middle" font-family="Inter, -apple-system, sans-serif" font-size="11" fill="#444444">turn gap (250ms+) · 2–4 word cap</text>
+
+  <!-- Col 3: Workspace Outputs -->
+  <rect x="484" y="58" width="144" height="114" rx="11" fill="#ffffff" stroke="#c7c3b8" stroke-width="2"/>
+  <text x="556" y="83" text-anchor="middle" font-family="Inter, -apple-system, sans-serif" font-size="13.5" font-weight="700" fill="#111111">ws.language</text>
+  <text x="556" y="104" text-anchor="middle" font-family="Inter, -apple-system, sans-serif" font-size="11.5" fill="#555555">comprehended[]</text>
+  <text x="556" y="123" text-anchor="middle" font-family="Inter, -apple-system, sans-serif" font-size="11.5" fill="#555555">innerSpeech · note</text>
+  <text x="556" y="142" text-anchor="middle" font-family="Inter, -apple-system, sans-serif" font-size="11.5" fill="#1f5bb5">comprehension sig</text>
+  <text x="556" y="160" text-anchor="middle" font-family="Inter, -apple-system, sans-serif" font-size="11.5" fill="#1f5bb5">inner_speech sig</text>
+
+  <rect x="484" y="196" width="144" height="108" rx="11" fill="#fdf6ec" stroke="#c97a1e" stroke-width="2"/>
+  <text x="556" y="222" text-anchor="middle" font-family="Inter, -apple-system, sans-serif" font-size="13.5" font-weight="700" fill="#111111">Arbiter [head]</text>
+  <text x="556" y="244" text-anchor="middle" font-family="Inter, -apple-system, sans-serif" font-size="11.5" fill="#444444">Broca proposal:</text>
+  <text x="556" y="264" text-anchor="middle" font-family="Inter, -apple-system, sans-serif" font-size="12" font-weight="700" fill="#9c5b0e">speak("danger…")</text>
+  <text x="556" y="284" text-anchor="middle" font-family="Inter, -apple-system, sans-serif" font-size="11" fill="#555555">only if peer &lt;= 24m</text>
+
+  <!-- Col 4: Downstream Readers -->
+  <rect x="660" y="58" width="140" height="156" rx="11" fill="#eef9f2" stroke="#25855a" stroke-width="2"/>
+  <text x="730" y="82" text-anchor="middle" font-family="Inter, -apple-system, sans-serif" font-size="13.5" font-weight="700" fill="#111111">5 Brain Readers</text>
+  <text x="672" y="105" font-family="Inter, -apple-system, sans-serif" font-size="11.5" fill="#333333">• tpj: jointGoal topic</text>
+  <text x="672" y="126" font-family="Inter, -apple-system, sans-serif" font-size="11.5" fill="#333333">• colliculus: watch</text>
+  <text x="672" y="147" font-family="Inter, -apple-system, sans-serif" font-size="11.5" fill="#333333">• focus: ACh boost</text>
+  <text x="672" y="168" font-family="Inter, -apple-system, sans-serif" font-size="11.5" fill="#333333">• thalamus: dress</text>
+  <text x="672" y="189" font-family="Inter, -apple-system, sans-serif" font-size="11.5" fill="#333333">• prefrontal: wake</text>
+
+  <rect x="660" y="228" width="140" height="76" rx="11" fill="#ffffff" stroke="#c7c3b8" stroke-width="2"/>
+  <text x="730" y="254" text-anchor="middle" font-family="Inter, -apple-system, sans-serif" font-size="13" font-weight="700" fill="#111111">Minecraft Chat</text>
+  <text x="730" y="275" text-anchor="middle" font-family="Inter, -apple-system, sans-serif" font-size="11.5" fill="#555555">doSpeak (1–4 words)</text>
+  <text x="730" y="292" text-anchor="middle" font-family="Inter, -apple-system, sans-serif" font-size="11" fill="#555555">heard within 24m</text>
+
+  <!-- Arrows -->
+  <path d="M 186 115 L 210 115" fill="none" stroke="#9e998e" stroke-width="2" marker-end="url(#arr-grey)"/>
+  <path d="M 186 247 L 210 247" fill="none" stroke="#9e998e" stroke-width="2" marker-end="url(#arr-grey)"/>
+  <path d="M 452 125 L 476 125" fill="none" stroke="#2575e6" stroke-width="2.1" marker-end="url(#arr-blue)"/>
+  <path d="M 452 260 L 476 260" fill="none" stroke="#c97a1e" stroke-width="2.1" marker-end="url(#arr-amber)"/>
+  <path d="M 628 115 L 652 115" fill="none" stroke="#25855a" stroke-width="2.1" marker-end="url(#arr-green)"/>
+  <path d="M 628 260 L 652 260" fill="none" stroke="#c97a1e" stroke-width="2.1" marker-end="url(#arr-amber)"/>
+
+  <!-- Feedback loop -->
+  <path d="M 730 304 L 730 338 L 103 338 L 103 310" fill="none" stroke="#9e998e" stroke-width="1.8" stroke-dasharray="5,4" marker-end="url(#arr-grey)"/>
+  <text x="416" y="355" text-anchor="middle" font-family="Inter, -apple-system, sans-serif" font-size="11.5" fill="#555555">embodied dialogue loop: grounded utterances travel within 24-block earshot and reinforce shared lexicon entries</text>
+</svg>

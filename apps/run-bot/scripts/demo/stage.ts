@@ -5,7 +5,7 @@ import { rcon, sleep } from "../primitive-check/world.ts";
 
 const CONTAINER = process.env.MC_CONTAINER ?? "familiar-m6";
 /** Players that are part of the tests, never the person watching. */
-const CAST = new Set(["Tester", "Observer", "Leader", "Player", "Brave", "Timid", "Slow", "Resting", "Alarmed"]);
+const CAST = new Set(["Tester", "Ada", "Observer", "Leader", "Player", "Brave", "Timid", "Slow", "Resting", "Alarmed"]);
 const GAME_MODES = ["survival", "creative", "adventure", "spectator"];
 
 /** A server command that does not hold up this process (the bots here keep moving while it runs). */

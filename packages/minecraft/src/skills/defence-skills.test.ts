@@ -1,4 +1,4 @@
-import type { Choice } from "@familiar/region-brainstem";
+import type { DefenceChoice } from "../encode/state-data.js";
 import { Vec3 } from "vec3";
 import { describe, expect, it } from "vitest";
 import type { MinecraftCtx } from "../skill-context.js";
@@ -9,9 +9,9 @@ import { freeze } from "./freeze.js";
 import { recuperate } from "./recuperate.js";
 
 const zombie = (x: number) => ({ id: 7, name: "zombie", type: "hostile", position: new Vec3(x + 0.5, 63, 0.5), height: 1.8, isValid: true });
-const choice = (over: Partial<Choice>): Choice => ({ mode: "freeze", base: 0.5, why: "", target: "entity:7", threat: 0.5, flightDistance: 8, cornered: false, coming: 0, ...over });
+const choice = (over: Partial<DefenceChoice>): DefenceChoice => ({ mode: "freeze", base: 0.5, why: "", target: "entity:7", threat: 0.5, flightDistance: 8, cornered: false, coming: 0, ...over });
 /** A threat sense that says what the test tells it to. */
-const threats = (now: () => Partial<Choice>, safe = 16): NonNullable<MinecraftCtx["threats"]> => ({ latest: () => ({ threats: [], possible: null, choice: choice(now()) }), safeDistance: () => safe });
+const threats = (now: () => Partial<DefenceChoice>, safe = 16): NonNullable<MinecraftCtx["threats"]> => ({ latest: () => ({ threats: [], possible: null, choice: choice(now()) }), safeDistance: () => safe });
 
 describe("freeze", () => {
   it("is reflex-only and needs a threat to freeze for", () => {
@@ -22,7 +22,7 @@ describe("freeze", () => {
 
   it("stops, holds sneak and watches the threat, and ends when the defence stops choosing to freeze", async () => {
     const bot = fakeBot({ entities: [zombie(8)] });
-    let mode: Choice["mode"] = "freeze";
+    let mode: DefenceChoice["mode"] = "freeze";
     const sneaking: boolean[] = [];
     const run = freeze.run({ ...bot.ctx, threats: threats(() => ({ mode })) }, "entity:7", new AbortController().signal);
     await new Promise((r) => setTimeout(r, 100));

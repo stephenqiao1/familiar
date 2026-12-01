@@ -24,7 +24,7 @@ export interface Skill<Ctx> {
   description: string;
   /** Can do harm or put the agent in danger (attacking, entering danger). Patience holds these back. */
   risky?: boolean;
-  /** Needs care while it runs (fighting, handling storage). Focus rises for these. */
+  /** Needs care while it runs (fighting, handling storage): the gaze is held firmer and wakefulness rises. */
   demanding?: boolean;
   /** One of the body's built-in actions: tiny, quick, and what learned skills are built from. Off the decision menu by default. */
   primitive?: boolean;

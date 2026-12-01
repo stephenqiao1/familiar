@@ -24,12 +24,14 @@ export interface CortexSettings {
   stack: number;
   /** The veto: how far a hold-back that names an ability holds back the deciders' choice of it (0: not at all; a hold-back then only damps reflexes, as before). */
   veto: number;
+  /** Above 0: the planner's situation report includes target ids, nearby blocks, players and sounds, and everything the thalamus's view passes without the 5-item cap (0: the plain report as before). */
+  situation: number;
 }
 
 /** (The parts of the prefrontal extension start at 0 until their live checks pass.) */
-export const DEFAULT_CORTEX: CortexSettings = { motor: 1, conditions: 1, holdBack: 1, goalGate: 1, sensory: 1, notes: 1, chunks: 1, worth: 0, check: 0, stack: 0, veto: 0 };
+export const DEFAULT_CORTEX: CortexSettings = { motor: 1, conditions: 1, holdBack: 1, goalGate: 1, sensory: 1, notes: 1, chunks: 1, worth: 0, check: 0, stack: 0, veto: 0, situation: 0 };
 /** Every part off: the cortex as it was with two areas. */
-export const NO_CORTEX: CortexSettings = { motor: 0, conditions: 0, holdBack: 0, goalGate: 0, sensory: 0, notes: 0, chunks: 0, worth: 0, check: 0, stack: 0, veto: 0 };
+export const NO_CORTEX: CortexSettings = { motor: 0, conditions: 0, holdBack: 0, goalGate: 0, sensory: 0, notes: 0, chunks: 0, worth: 0, check: 0, stack: 0, veto: 0, situation: 0 };
 
 /** What is wrong with the settings, or null. */
 export function cortexProblem(settings: CortexSettings): string | null {

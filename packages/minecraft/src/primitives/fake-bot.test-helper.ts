@@ -39,7 +39,8 @@ export interface FakeOptions {
 }
 
 const EMPTY = new Set(["air", "cave_air", "water", "lava", "fire", "oak_door"]);
-const TYPES = ["air", "dirt", "stone", "bread", "oak_log", "oak_planks", "stick", "wooden_pickaxe", "stone_sword", "bow", "chest", "crafting_table", "milk_bucket", "spider_eye", "cooked_beef", "rotten_flesh"];
+const TYPES = ["air", "dirt", "stone", "bread", "oak_log", "oak_planks", "stick", "wooden_pickaxe", "stone_sword", "bow", "chest", "crafting_table", "milk_bucket", "spider_eye", "cooked_beef", "rotten_flesh", "campfire", "soul_campfire", "red_bed", "red_shulker_box", "barrel"];
+const BLOCK_NAMES = ["air", "dirt", "stone", "oak_log", "oak_planks", "chest", "crafting_table", "campfire", "soul_campfire", "red_bed", "red_shulker_box", "barrel", "water", "lava", "fire", "oak_door"];
 export const item = (name: string, count = 1): FakeItem => ({ name, type: TYPES.indexOf(name), count });
 export const entity = (id: number, name: string, x: number, z: number, type = "hostile"): FakeEntity => ({ id, name, type, position: new Vec3(x + 0.5, 63, z + 0.5), height: 1.8, isValid: true });
 
@@ -85,7 +86,15 @@ export function fakeBot(options: FakeOptions = {}) {
     players: {},
     registry: {
       itemsByName: Object.fromEntries(TYPES.map((name, id) => [name, { id, name }])),
-      blocksByName: Object.fromEntries(["dirt", "stone", "oak_log", "oak_planks", "chest", "crafting_table"].map((name) => [name, { name }])),
+      blocksByName: Object.fromEntries(BLOCK_NAMES.filter((n) => n !== "air").map((name) => [name, { name }])),
+      blocksArray: BLOCK_NAMES.map((name, id) => ({ name, minStateId: id, maxStateId: id, boundingBox: EMPTY.has(name) ? "empty" : "block" })),
+      foodsByName: { bread: { foodPoints: 5, saturation: 6 }, cooked_beef: { foodPoints: 8, saturation: 12.8 }, rotten_flesh: { foodPoints: 4, saturation: 0.8 } },
+    },
+    world: {
+      getBlockStateId: (pos: Vec3) => {
+        const idx = BLOCK_NAMES.indexOf(nameAt(pos));
+        return idx >= 0 ? idx : undefined;
+      },
     },
     inventory: { items: () => items },
     pathfinder: { setGoal: (goal: unknown) => log.push(goal === null ? "path cleared" : "path set"), isMoving: () => walking, isMining: () => false, isBuilding: () => false },

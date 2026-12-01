@@ -93,4 +93,97 @@ describe("createWorkspace", () => {
     expect(asked).toEqual(["weak against first", "strong against first"]);
     expect(store.goal()!.text).toBe("strong");
   });
+
+  it("uses state.timestamp when present for goals, stepDoneAt and surprises, and keeps pre-tick set-aside goals alive", () => {
+    const store = createWorkspace({
+      goalStack: { depth: 3, asideMostMs: 600_000, place: (offered) => (offered.under ? "aside" : "replace"), finished: () => false },
+    });
+    const ws = store.viewFor("prefrontal");
+    ws.setGoal({ text: "main", steps: ["a"], reason: "" });
+    ws.setGoal({ text: "detour", steps: ["b"], reason: "", under: true });
+    // First world state arrives with an epoch timestamp: the pre-tick set-aside goal is stamped then, not dropped.
+    store.update({ schemaVersion: 1, tick: 1, timestamp: 1_700_000_000_000, data: {} }, null);
+    expect(store.goals().map((g) => g.text)).toEqual(["detour", "main"]);
+    ws.finishStep();
+    expect(ws.goal!.stepDoneAt).toBe(1_700_000_000_000);
+    store.viewFor("dopamine").setSurprise("reward", 0);
+    expect(ws.surprises.reward).toMatchObject({ value: 0, source: "dopamine", at: 1_700_000_000_000, seq: 1 });
+  });
+
+  it("stores frontopolar readings and drops satisfied set-aside goals with goalEvents", () => {
+    const store = createWorkspace({
+      goalStack: { depth: 3, asideMostMs: 600_000, place: (offered) => (offered.under ? "aside" : "replace"), finished: () => false },
+    });
+    const ws = store.viewFor("prefrontal");
+    ws.setGoal({ text: "gather bread", steps: ["a", "b"], stepsDone: 1, reason: "" });
+    ws.setGoal({ text: "craft torch", steps: ["c"], reason: "", under: true });
+    store.takeGoalEvents();
+
+    const fp = store.viewFor("frontopolar");
+    fp.setFrontopolar({
+      overrun: 0.4,
+      satisfiedAside: ["gather bread"],
+      watchFor: ["wheat"],
+      cue: null,
+      explore: 0.2,
+      note: null,
+      deliberate: 0.6,
+      reliability: { plan: 0.7, habit: 0.3 },
+    });
+    expect(ws.frontopolar).toMatchObject({ overrun: 0.4, deliberate: 0.6, watchFor: ["wheat"] });
+
+    const dropped = fp.dropAside((g) => (g.text === "gather bread" ? "finished while set aside" : null));
+    expect(dropped).toEqual(["gather bread"]);
+    expect(store.goals().map((g) => g.text)).toEqual(["craft torch"]);
+    expect(store.takeGoalEvents()).toEqual([
+      { what: "dropped", goal: "gather bread", stepsDone: 1, steps: 2, why: "finished while set aside" },
+    ]);
+  });
+
+  it("stores and defensively clones language readings across ws.language and store.language()", () => {
+    const store = createWorkspace();
+    const lang = store.viewFor("language");
+    const reader = store.viewFor("tpj");
+
+    const frame = {
+      speaker: "Ada",
+      speechAct: "warn" as const,
+      words: ["danger", "zombie", "north"],
+      referent: "zombie",
+      targetId: "entity:12",
+      direction: "north" as const,
+      confidence: 0.92,
+      at: 5_000,
+    };
+    const utterance = { text: "careful zombie", speechAct: "warn" as const, targetPeer: "Ada" };
+    const reading = {
+      comprehended: [frame],
+      latest: frame,
+      innerSpeech: "watch zombie",
+      utterance,
+      vocabularySize: 6,
+      maxWords: 3,
+      note: "Ada warned of zombie (north)",
+      line: "heard Ada (warn zombie north); inner: \"watch zombie\"; say: \"careful zombie\"",
+    };
+
+    lang.setLanguage(reading);
+    frame.words.push("mutated");
+    reading.comprehended.push({ ...frame, speaker: "Ghost" });
+    utterance.text = "mutated";
+
+    expect(reader.language).toMatchObject({
+      comprehended: [{ speaker: "Ada", words: ["danger", "zombie", "north"] }],
+      latest: { speaker: "Ada", words: ["danger", "zombie", "north"] },
+      innerSpeech: "watch zombie",
+      utterance: { text: "careful zombie", speechAct: "warn", targetPeer: "Ada" },
+      vocabularySize: 6,
+      maxWords: 3,
+    });
+    expect(store.language()).toEqual(reader.language);
+
+    lang.setLanguage(null);
+    expect(reader.language).toBeNull();
+    expect(store.language()).toBeNull();
+  });
 });

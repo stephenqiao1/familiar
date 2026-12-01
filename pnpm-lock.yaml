@@ -205,6 +205,9 @@ importers:
       '@familiar/minecraft':
         specifier: workspace:*
         version: link:../../packages/minecraft
+      '@familiar/minecraft-brain':
+        specifier: workspace:*
+        version: link:../../packages/minecraft-brain
       '@familiar/neocortex':
         specifier: workspace:*
         version: link:../../packages/neocortex
@@ -223,6 +226,9 @@ importers:
       '@familiar/region-cingulate':
         specifier: workspace:*
         version: link:../../packages/region-cingulate
+      '@familiar/region-frontopolar':
+        specifier: workspace:*
+        version: link:../../packages/region-frontopolar
       '@familiar/region-hypothalamus':
         specifier: workspace:*
         version: link:../../packages/region-hypothalamus
@@ -232,6 +238,9 @@ importers:
       '@familiar/region-insula':
         specifier: workspace:*
         version: link:../../packages/region-insula
+      '@familiar/region-language':
+        specifier: workspace:*
+        version: link:../../packages/region-language
       '@familiar/region-motor':
         specifier: workspace:*
         version: link:../../packages/region-motor
@@ -247,6 +256,9 @@ importers:
       '@familiar/region-thalamus':
         specifier: workspace:*
         version: link:../../packages/region-thalamus
+      '@familiar/region-tpj':
+        specifier: workspace:*
+        version: link:../../packages/region-tpj
 
   packages/arbiter:
     dependencies:
@@ -318,9 +330,30 @@ importers:
       '@familiar/contracts':
         specifier: workspace:*
         version: link:../contracts
+      mineflayer:
+        specifier: ^4.39.0
+        version: 4.39.0
+      mineflayer-pathfinder:
+        specifier: ^2.4.5
+        version: 2.4.5
+      vec3:
+        specifier: ^0.1.10
+        version: 0.1.10
+
+  packages/minecraft-brain:
+    dependencies:
+      '@familiar/basal-ganglia':
+        specifier: workspace:*
+        version: link:../basal-ganglia
+      '@familiar/contracts':
+        specifier: workspace:*
+        version: link:../contracts
       '@familiar/memory':
         specifier: workspace:*
         version: link:../memory
+      '@familiar/minecraft':
+        specifier: workspace:*
+        version: link:../minecraft
       '@familiar/neocortex':
         specifier: workspace:*
         version: link:../neocortex
@@ -336,6 +369,12 @@ importers:
       '@familiar/region-cerebellum':
         specifier: workspace:*
         version: link:../region-cerebellum
+      '@familiar/region-cingulate':
+        specifier: workspace:*
+        version: link:../region-cingulate
+      '@familiar/region-frontopolar':
+        specifier: workspace:*
+        version: link:../region-frontopolar
       '@familiar/region-hypothalamus':
         specifier: workspace:*
         version: link:../region-hypothalamus
@@ -345,18 +384,27 @@ importers:
       '@familiar/region-insula':
         specifier: workspace:*
         version: link:../region-insula
+      '@familiar/region-language':
+        specifier: workspace:*
+        version: link:../region-language
+      '@familiar/region-prefrontal':
+        specifier: workspace:*
+        version: link:../region-prefrontal
       '@familiar/region-reflex':
         specifier: workspace:*
         version: link:../region-reflex
+      '@familiar/region-sensory':
+        specifier: workspace:*
+        version: link:../region-sensory
       '@familiar/region-thalamus':
         specifier: workspace:*
         version: link:../region-thalamus
+      '@familiar/region-tpj':
+        specifier: workspace:*
+        version: link:../region-tpj
       mineflayer:
         specifier: ^4.39.0
         version: 4.39.0
-      mineflayer-pathfinder:
-        specifier: ^2.4.5
-        version: 2.4.5
       vec3:
         specifier: ^0.1.10
         version: 0.1.10
@@ -400,10 +448,6 @@ importers:
       '@familiar/contracts':
         specifier: workspace:*
         version: link:../contracts
-      '@familiar/region-reflex':
-        specifier: workspace:*
-        version: link:../region-reflex
-    devDependencies:
       '@familiar/core':
         specifier: workspace:*
         version: link:../core
@@ -419,6 +463,16 @@ importers:
         version: link:../core
 
   packages/region-cingulate:
+    dependencies:
+      '@familiar/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+    devDependencies:
+      '@familiar/core':
+        specifier: workspace:*
+        version: link:../core
+
+  packages/region-frontopolar:
     dependencies:
       '@familiar/contracts':
         specifier: workspace:*
@@ -464,6 +518,16 @@ importers:
         specifier: workspace:*
         version: link:../core
 
+  packages/region-language:
+    dependencies:
+      '@familiar/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+    devDependencies:
+      '@familiar/core':
+        specifier: workspace:*
+        version: link:../core
+
   packages/region-motor:
     dependencies:
       '@familiar/contracts':
@@ -495,7 +559,6 @@ importers:
       '@familiar/contracts':
         specifier: workspace:*
         version: link:../contracts
-    devDependencies:
       '@familiar/core':
         specifier: workspace:*
         version: link:../core
@@ -514,6 +577,16 @@ importers:
         version: link:../core
 
   packages/region-thalamus:
+    dependencies:
+      '@familiar/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+    devDependencies:
+      '@familiar/core':
+        specifier: workspace:*
+        version: link:../core
+
+  packages/region-tpj:
     dependencies:
       '@familiar/contracts':
         specifier: workspace:*

@@ -46,7 +46,7 @@ export const eat: Skill<MinecraftCtx> = {
       if (!food) break;
 
       ctx.log(`eat: eating ${food.name} (food ${bot.food}/${FULL}, until ${until})`);
-      await doEquip(bot, food);
+      await watched(bot, "equip", {}, () => doEquip(bot, food), signal);
       // Noted as the bite begins as well as when it ends: the illness a bad food brings arrives with
       // the last mouthful, before this skill hears that the meal is over.
       ctx.gut.ate(food.name, Date.now());

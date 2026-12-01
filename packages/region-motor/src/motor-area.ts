@@ -197,7 +197,7 @@ export function createMotorArea(options: MotorOptions): Area {
     everyMs: 0,
     input: name,
     run({ ws, feedback }) {
-      const goal = feedback?.goal ?? null;
+      const goal = feedback ? feedback.goal : ws.goal;
       // Off, asleep, or nothing to work toward: it says nothing, so the goal passes straight through to the area below.
       if (strength > 0 && !options.paused?.(ws)) follow(ws);
       if (!(strength > 0) || !goal || options.paused?.(ws)) {

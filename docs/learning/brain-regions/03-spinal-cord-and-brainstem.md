@@ -2,177 +2,72 @@
 
 Nov 14, 2026 · @Stephen Qiao
 
-The oldest and fastest layer of the nervous system: what it does, how it works, and how to model it in a Familiar bot.
+The oldest, fastest layer of the nervous system: how it keeps the body alive and reacts before slower circuits finish noticing, and how Familiar implements it.
 
 ## At a glance
 
-The spinal cord and brainstem keep the body alive and react before the rest of the brain has finished noticing. They run breathing, balance, posture, walking rhythm, startle and the first response to danger. They are not a fixed, separate machine: the higher brain keeps adjusting how strongly each reflex fires.
+A deliberate visual reaction takes ~213 ms ([Woods et al. 2015](https://public-pages-files-2025.frontiersin.org/journals/human-neuroscience/articles/10.3389/fnhum.2015.00131/text)), too slow for hazards already touching the body. The spinal cord and brainstem run vital upkeep, balance, walking rhythm, startle, orienting and immediate defence on millisecond loops—not as a sealed machine, but with gains and triggers continuously tuned from above.
 
 ![Side view of the brain with the midbrain, pons, medulla and superior colliculus highlighted, and the cerebellum shown for reference](images/03-spinal-cord-and-brainstem-01.png)
 
-The spinal cord continues downward from the medulla, below the bottom of the diagram.
+The spinal cord continues downward from the medulla below the diagram.
 
-| Part | Where | Main jobs | Speed |
-| --- | --- | --- | --- |
-| Spinal cord | Inside the backbone, from the base of the skull to the lower back | Fastest reflexes; the walking rhythm; the cable between brain and body | About 20 to 50 ms |
-| Medulla | Bottom of the brainstem | Breathing, heartbeat, blood pressure, swallowing, coughing, vomiting | Continuous |
-| Pons | Middle of the brainstem | Relay to the cerebellum; sleep and dreaming; startle; face and eye movement | Tens of ms |
-| Midbrain | Top of the brainstem | Turning toward sights and sounds; freeze, flight or fight; pain control; makes dopamine | Tens of ms to 100 ms |
-| Reticular formation | A net of cells running through all three | Keeps you awake and alert; sets muscle tone and posture | Seconds to hours |
-| Cranial nerve nuclei | Dotted through the brainstem | Control of the eyes, face, jaw, tongue, throat; hearing and balance input | Fast |
+| Part | Main biological role | Timescale |
+| --- | --- | --- |
+| Spinal cord | Stretch and withdrawal reflexes; central pattern generators for walking | ~20–70 ms |
+| Medulla | Continuous vital upkeep (breathing, circulation, protective clearance) | Continuous |
+| Pons | Cortex–cerebellum relay; sleep/wake transitions; locus coeruleus alarm; startle | Tens of ms |
+| Midbrain | Superior/inferior colliculus orienting; PAG freeze/flight/fight and analgesia | Tens of ms |
+| Reticular formation | Continuous wakefulness, sleep gating, muscle tone and posture | Seconds to hours |
 
-## Spinal cord
+## Spinal cord and brainstem circuits
 
-**How it's wired**
+### Spinal reflexes and walking rhythm
 
-- A cable about as thick as a finger, with 31 pairs of nerves branching off to the body.
-- Sensation comes in at the back of the cord; movement commands go out at the front.
-- The centre (grey matter) holds local circuits that can act on their own. The outside (white matter) carries long cables to and from the brain.
+- **Coordinated local reflexes:** the monosynaptic **stretch reflex** resists sudden perturbations to keep posture upright; **pain withdrawal** pulls a limb back before pain is consciously felt; **crossed-extensor** support and **reciprocal inhibition** stiffen the opposite limb and relax antagonists so reflexes stabilise the body rather than fighting themselves.
+- **Staged timing:** in monkeys, a sudden arm push triggers a task-blind spinal response at ~20 ms, followed by a goal-aware transcortical wave through motor cortex at ~40–70 ms ([Pruszynski 2014](https://www.frontiersin.org/journals/integrative-neuroscience/articles/10.3389/fnint.2014.00072/full)).
+- **Central pattern generators (CPGs):** spinal circuits generate the alternating rhythm of locomotion locally. Higher areas send compact commands ("go", "faster", "turn", "stop") while foot sensation adjusts each step.
 
-**The main reflexes**
+### Brainstem systems
 
-- **Stretch reflex** (the knee-jerk): a muscle that is suddenly stretched pulls back. It keeps you upright without thinking. It is the fastest reflex because the sensing nerve connects straight to the muscle's nerve, with nothing in between.
-- **Withdrawal reflex**: touch something painful and the limb pulls away before you feel the pain.
-- **Crossed extensor reflex**: when one leg pulls away, the other stiffens to hold your weight. Reflexes are coordinated, not isolated twitches.
-- **Reciprocal inhibition**: when one muscle contracts, its opposing muscle is told to relax, so they don't fight each other.
+- **Medulla (vital upkeep):** continuously regulates breathing and internal homeostasis; voluntary goals can hold an urge briefly, after which automatic upkeep takes back control.
+- **Reticular formation and pons (arousal and posture):** maintain continuous wakefulness vs sleep, house neuromodulatory nuclei, and adjust background postural tone ahead of movement so reaching or stepping does not tip the body over ([Shadmehr, Smith & Krakauer 2010](https://groups.seas.harvard.edu/motorlab/Reprints/annualrev10_unformatted.pdf)).
+- **Startle and StartReact:** sudden intense stimuli trigger an immediate protective flinch or full-body brace, and can release a movement already prepared by cortex (**StartReact**) far faster than deliberate initiation.
+- **Colliculus and PAG (orienting and defence):** the **superior and inferior colliculi** map where sudden sights and sounds appear, turning eyes and head before object recognition. The **periaqueductal gray (PAG)** selects freeze, flight or fight according to threat proximity and escape routes while engaging emergency **analgesia** so pain does not block escape.
 
-**Timing**
+### Top-down tuning from higher brain areas
 
-- In monkeys, the first response to a sudden push on the arm arrives at about 20 ms and ignores what the animal is trying to do. A second, goal-aware wave follows at about 40 ms in the motor cortex and about 70 ms in the muscles ([Pruszynski 2014](https://www.frontiersin.org/journals/integrative-neuroscience/articles/10.3389/fnint.2014.00072/full)).
-- The usual human textbook figures (about 25 to 50 ms for the arm stretch reflex, longer for the legs) were not re-checked in this project's research.
-- For comparison, a deliberate reaction to something seen takes about 213 ms ([Woods et al. 2015](https://public-pages-files-2025.frontiersin.org/journals/human-neuroscience/articles/10.3389/fnhum.2015.00131/text)).
+Higher circuits do not micromanage muscles; they tune lower loops:
 
-**The built-in walking rhythm**
-
-- The cord contains *central pattern generators*: circuits that produce the left-right, bend-straighten rhythm of walking by themselves.
-- The brain doesn't send each step. It sends "go", "faster", "turn" or "stop", and the cord fills in the rhythm. Sensation from the feet adjusts each step.
-- This is well established in animals (cats with the cord cut off from the brain can still step on a treadmill). In humans the evidence is indirect but points the same way.
-
-**Why it matters**
-
-- It shows the basic design rule of the whole nervous system: the lower level handles the details, and the higher level sends short commands and adjusts the settings.
-
-## Brainstem, part by part
-
-The brainstem is about the size of a thumb. Damage here is far more dangerous than the same amount of damage in the cortex, because it runs the functions you can't live without.
-
-**Medulla (bottom): life support**
-
-- Sets the rhythm of breathing and adjusts it to the level of carbon dioxide in the blood.
-- Controls heart rate and blood pressure.
-- Runs protective reflexes: swallowing, coughing, gagging, vomiting, sneezing.
-- Most of the cables for voluntary movement cross sides here, which is why the left brain controls the right side of the body.
-
-**Pons (middle): relay and state**
-
-- A bridge carrying information between the cortex and the cerebellum.
-- Helps switch between waking, deep sleep and dreaming (REM). During dreaming it also blocks movement so you don't act out dreams.
-- Holds the locus coeruleus (noradrenaline, the alarm chemical) and part of the startle circuit.
-- Controls chewing, facial expression and some eye movements.
-
-**Midbrain (top): orient and defend**
-
-- **Superior colliculus**: a map of the space around you. It turns the eyes and head toward something that suddenly appears or moves, before you've recognised what it is. In fish and frogs this is the main visual brain.
-- **Inferior colliculus**: the same job for sound.
-- **Periaqueductal gray (PAG)**: triggers defensive behaviour (freezing, fleeing, fighting) and can switch off pain during an emergency.
-- **Substantia nigra and VTA**: where dopamine is made.
-- Also controls most eye movements and the pupil's response to light.
-
-## Systems that run through it
-
-These cut across the three parts. Each is a complete loop from sensing to acting that works without the cortex.
-
-**Arousal: awake or asleep**
-
-- The reticular formation sends a constant "stay awake" signal up to the rest of the brain. Damage to it causes coma, even with an intact cortex.
-- The neuromodulator clusters (noradrenaline, serotonin, dopamine, acetylcholine) sit in or beside it. See the Neuromodulators tab.
-
-**Posture and muscle tone**
-
-- Brainstem pathways keep a background level of tension in the muscles that hold you up against gravity, and adjust it before a movement so you don't fall over when you reach.
-
-**Balance**
-
-- The vestibular nuclei take input from the inner ear and correct posture within tens of milliseconds.
-- The vestibulo-ocular reflex keeps your eyes fixed on a target while your head moves. It is among the fastest reflexes in the body (around 10 ms is the usual textbook figure, not re-checked here).
-
-**Startle**
-
-- A sudden loud sound triggers a whole-body flinch through a short pathway in the lower brainstem: blink, hunch, tense.
-- A startle can also release a movement you had already prepared, much faster than you could start it deliberately. Researchers call this StartReact. So the brainstem can hold a ready-made response and fire it on a trigger.
-- Commonly cited timings (blink starting at about 30 to 50 ms) were not verified in this project's research.
-
-**Orienting**
-
-- Something appears at the edge of vision, and the eyes and head turn to it automatically. The colliculus does this from a rough, fast picture: where and how sudden, not what.
-
-**Defence**
-
-- The PAG and nearby circuits choose a defence by how close the threat is: freeze when it is far or hasn't noticed you, flee when it approaches, fight when it's on top of you. This "threat distance" idea is widely used but its sources were not checked in this project's research.
-
-**Body upkeep**
-
-- Breathing, heartbeat, swallowing and similar functions run as rhythms that sensors adjust continuously. You can override breathing briefly, but the medulla takes it back.
-
-## How the higher brain controls this layer
-
-Reflexes are tuned from above, not fixed. This is the most important point for modelling.
-
-- **Gain is adjustable.** The same push produces a stronger or weaker reflex depending on the task. If you've been told to resist, the second wave of the stretch reflex pushes back; if told to let go, it doesn't. That second wave runs through the motor cortex at about 40 to 70 ms.
-- **Reflexes can be reversed or switched off.** The same touch on the foot makes the leg lift during the swing of a step and push down during the stance. Context decides.
-- **Responses can be loaded in advance.** As with StartReact, the higher brain prepares an action and the brainstem fires it on a trigger.
-- **Short commands, not details.** The cortex sends "walk faster" or "turn left", and the lower circuits work out the muscles.
-- **The brakes are on by default.** A lot of the higher brain's influence is holding reflexes back. After damage higher up, reflexes become exaggerated, because the brake is gone.
-- **The old picture is half right.** The idea of a strict stack, where each higher level controls the one below (Hughlings Jackson, 19th century), gets the braking right. It is wrong that the layers are separate: the cortex is inside the fast loop within 40 to 70 ms, and the lower layers' settings change with the task.
-
-So the right picture is one loop running at several speeds, with every level adjusting the ones below it all the time.
+1. **Adjustable gain and context:** task goals scale or reverse reflex strength within 40–70 ms, and descending inhibition holds unwanted reflexes back until needed.
+2. **Pre-loaded triggers:** cortex can arm a ready-made `if–then` action for the brainstem to fire on sight or startle.
+3. **Short commands down:** deliberation picks targets and steps while spinal/brainstem controllers handle gait, balance and footwork.
 
 ## For Familiar
 
-This layer is the bot's body: the things it can do without learning, and the reactions that keep it alive. These mappings are design proposals.
+Familiar splits this layer between the physical Minecraft body in `@familiar/minecraft`, game-free layer-0 regions in `@familiar/region-reflex` and `@familiar/region-brainstem` (`everyMs: 0`, zero model calls), and translators in `@familiar/minecraft-brain` (see [How the Brain Works](../../brain.md)).
 
-| Brain part | Familiar module | What it does in the bot |
+| Biological system | Familiar module & `bots.json` | Live behaviour in code |
 | --- | --- | --- |
-| Spinal motor circuits | **Primitives** | The built-in actions: move, look, jump, break, place, use, attack, pick up. The only actions that are hard-coded |
-| Central pattern generators | **Movement controller** | Turns "go there" into steps, jumps and turns. The pathfinder plays this role: higher layers say where, it works out how |
-| Stretch and withdrawal reflexes | **Hard reflexes** | Step back from lava or a drop, surface when drowning, stop walking into fire. Never overruled |
-| Medulla (life support) | **Body upkeep** | Automatic survival basics: eat when starving and food is in hand, surface for air. Reports body state to the drives module |
-| Vestibular and posture systems | **Stability checks** | Don't dig the block you're standing on; don't walk off an edge while doing something else |
-| Superior and inferior colliculus | **Orienting** | Turn to face a sudden movement, sound or hit, and trigger an early decision tick. Works from "where and how sudden", before the bot knows what it is |
-| Startle circuit | **Startle** | On a sudden nearby event: stop the current action for a moment, raise `alarm`, and fire any response the planner loaded in advance |
-| PAG defence circuits | **Defence by distance** | Far or unnoticed: hold still or keep away. Approaching: retreat. On top of the bot: fight or break away |
-| Reticular formation | **Arousal gate** | Awake, drowsy or asleep. Sets how often the bot's brain ticks and whether higher layers run at all |
+| Spinal motor doorway | **Primitives** (`@familiar/minecraft/src/primitives/`) | 19 `primitive: true` actions across `head` (`look_at`, `turn`), `legs` (`step`, `step_toward`, `jump`, `sneak`, `brace`, `pick_up`) and `hands` (`equip`, `drop_item`, `use_item`, `use_on`, `hit`, `break_block`, `place_block`, `open`, `move_item`, `close`, `craft`), plus `doSpeak` (`speak.ts`). Enforces one body doorway and records before/after `changes` snapshots for `@familiar/region-cerebellum`. |
+| Central pattern generators | **Locomotion** (`@familiar/minecraft/src/locomotion/`, `locomotion.ts`; `locomotion`) | Single travel controller (`goTo`, `follow`, `awayFrom`, `avoid`, `pause`, `stop`, `setDrive`) switching `walk`, `swim` and `dash`, setting gaits and caution from `alarm`, `dopamine`, `hunger`, `focus`, `wary`, `unsteady` and `arousal`, opening doors, and running 3-step stuck recovery. |
+| Stretch, withdrawal & survival reflexes | **`reflex` region** (`@familiar/region-reflex`, `reflexes.ts`, `protective-reflexes.ts`; `reflexes`, `data/<bot>/hurts.json`) | Publishes `reflex` (`1` on hard fire). Hard rules (`urgency = 1`): `in_lava_or_fire` (`escape_hazard`), `drowning` (`surface` at air ≤ 6), `last_stand` (`flee` at health ≤ 6 with hostile ≤ 4 blocks unless cornered), `cornered_fight` (`attack`), `pain_withdrawal` (`withdraw`), `buried` (`dig_out`), `about_to_touch` (`recoil`, 1 block or 2 while `sore`), and `falling_right` (`air_steer`). Soft rules: `defence_fight`, `defence_flee`, `defence_freeze`, `recuperate`, `hold_ground` (`steady`, `0.8` or `0.9` while `sore`), and `edge_guard` (`steady` before ≥ 3-block drops, `0.6`). |
+| Medulla (vital upkeep) | **`medulla` region** (`medulla-region.ts`, `medulla.ts`; `medulla`, `data/<bot>/bad-foods.json`) | Runs every tick including sleep. Shares **only** the four vanilla-accessible vital signals—`air`, `hunger`, `hurt` (`1 - health`, dulled by `1 - analgesia` on the shared signal) and `sick` (harmful status effects)—plus `urge`. Fires soft upkeep urges: `need_air` (`surface` at air 12..7, `0.3..0.9`), `eat_to_heal` (`eat` `level:18`, `0.5`), `cure` (`consume` `item:milk_bucket`, `0.7`), and `eat_when_starving` (`eat` at food ≤ 6, `0.9`, waking a starving sleeper). |
+| Vestibular & posture control | **Posture** (`@familiar/minecraft/src/posture/`, `posture.ts`; `posture`, `data/<bot>/surfaces.json`) | Tracks `self.support`, `self.balance`, `self.landing` and `self.displaced`; runs `postureCheck` before risky block/step edits; holds edge `sneak` stance; steers falls (`falling_right`); shares `unsteady` (`1 - balance`); and learns `loose`, `slippery` and `slow` surfaces. |
+| Startle, gains & StartReact | **`brainstem` region** (`brainstem-region.ts`, `startle.ts`, `gain.ts`; `brainstem`) | Computes `createReflexGain` (`0.3..1.5`). Judges sudden detectors (`hostile_up_close`, `hurt_unseen`, `unexpected_damage`, `loud_nearby`, `looming`) by `intensity × potentiation × (1 - warning) × (1 - habituated) × brainstem.startle` (with self-caused suppression and `arousalStartle`) to propose `flinch` (`0.25..0.6`, urgency `0.9`, ~150 ms pause) or `brace` (`> 0.6`, urgency `1`, 250–500 ms). Fires `onStartle` `ifThen` rules at `1` and sight `ifThen` rules at `0.95`, sharing `startle`, `startle_from_<cause>`, `loaded_response`, `stuck`, `sore` and `unsteady`. |
+| PAG defence circuits | **Defence** (`defence.ts`, `defence/`; `defence`, `data/<bot>/threats.json`) | Sizes threats (`possible`, `seen`, `coming`, `on_it` via time-sliced `canReach`/`escapable` routes, learned `danger`/`beatable`, and `bravery`/`desperate`-scaled `flightDistance`) to choose `wary`, `avoid`, `freeze` (`defence_freeze`), `flee` (`defence_flee` or overhead `take_cover`) or `fight` (`defence_fight` / `cornered_fight`), plus `analgesia` (up to `0.7`) and post-combat `recuperate` (`recovering`), sharing `threat`, `wary`, `analgesia` and `recovering`. |
+| Reticular formation | **`reticular` region** (`arousal.ts`, `reticular-region.ts`, `reticular.ts`, `bedtime.ts`; `arousal`, `data/<bot>/body.json`) | Tracks continuous `arousal` (`asleep`, `drowsy`, `awake`, `alert`, `over-aroused`) from `wakeDrive` (`alarm`, `threat`, `startle`, acute `hurt` health drops, `urge`, `orienting`, demanding work) against `sleepDrive` (`sleepy = 0.68 × nightness` over dusk/night, `0` by day or when `threat >= 0.8`, damped by `stress`). Manages flip-flop `sleep` proposals, sleep `depth` (`0.9` → `0.4`), `sleptAtAge` (`body.json`), and `createRateGate`, sharing `arousal`, `sleepy`, `depth`, `upper_rate`, `upper_paused`, `quiet` and `frazzled`. |
+| Superior & inferior colliculus | **`colliculus` region** (`colliculus-region.ts`, `colliculus.ts`; `colliculus`) | Scores seen, heard and felt percepts on a 2D angle/elevation map with habituation (`ws.damped`), sets `ws.attended` (with sky/ground `lean`), shares `orienting` and `looming`, and proposes `look_at` on the `head` channel (see [Superior colliculus](./05-superior-colliculus.md)). |
 
-**Rules to copy from the biology**
+### Control rules and downstream consumers
 
-1. **Every reflex has a gain that higher layers set.** A brave bot and a timid bot share the same reflexes with different strengths. `alarm` raises the gains; the planner can lower one for a task ("I'm fighting on purpose, don't flee").
-2. **Two classes.** Hard reflexes (lava, drowning, falling) can't be turned off. Soft reflexes (flinch, flee, turn to look) can be tuned, loaded in advance or suppressed.
-3. **Short commands down, details filled in below.** Jev and the planner pick "go to X" or "break Y"; this layer handles the keypresses.
-4. **Loaded responses.** Let the planner set "if a creeper appears, back away and raise the shield". The reflex layer fires it without waiting for the planner.
-5. **It keeps running when the layers above stop.** If Jev or the planner is slow or offline, the bot still stays alive.
+- **Tunable soft gains vs hard overrides:** hard rules (`kind: "hard"`) always emit `urgency = 1` (`settledEarly` in `@familiar/basal-ganglia`, ignoring `ws.goal.holdBack`). Soft reflexes scale by `(0.6 + 0.8 × max(alarm, threat)) × braveryFactor × holdBackFactor` (clamped `0.3..1.5`, capped at `SOFT_CAP = 0.95`); medulla urges take `holdBack` (`0.3×` at full hold-back) without `alarm` or `bravery`.
+- **Prepared `ifThen` responses and learned routines:** goals arm `ifThen` triggers (`3 s` cooldown), kept active across non-protected detours by `@familiar/region-frontopolar` (`prospective.ts`). Above hand-written primitives and reflexes, `@familiar/region-motor` (`chunks.ts`) chunks repeated non-reflex step chains into `data/<bot>/learned-skills.json` (`@familiar/core/src/chain.ts`).
+- **Downstream signal readers:** medulla `air`, `hunger`, `hurt`, `sick` and `urge` feed `@familiar/region-hypothalamus` (`illness`, `stress`), `@familiar/region-insula` (its six named feelings: `hungry`, `hurting`, `sick`, `short of breath`, `afraid`, `tense`), `@familiar/region-cingulate` (fresh `hurt` jumps as `"being hurt"` and `urge >= 0.5`), and `basal-ganglia` (`urgeLoosensStay`), while `reticular` `quiet` gates wakeful memory consolidation (`@familiar/memory`) and `frazzled` narrows instinct/planner complexity.
 
-**Link to self-learned skills**
+## Sources
 
-This is where the line sits between built-in and learned. The primitives and reflexes in this layer are the only things written by hand. Everything above them (gathering, building, crafting, trading) can in time be learned by the bot from combinations of primitives, the way a baby is born with reflexes and a stepping rhythm but learns everything else.
-
-**Human-like timing**
-
-- Hard reflexes: 50 to 150 ms.
-- Reacting to something expected: 200 to 250 ms.
-- Choosing among a few options: 300 to 500 ms, which is where Jev's response time sits.
-
-## How solid is this
-
-- **Checked against sources in this project's research:** the staged timing of the stretch response in monkeys (about 20, 40 and 70 ms), human simple reaction time (213 ms), and the point that reflexes are tuned by the task.
-- **Standard textbook anatomy, not re-checked here:** the jobs of the medulla, pons and midbrain; the reflex types; central pattern generators; the arousal system; the 31 pairs of spinal nerves.
-- **Commonly cited but not verified here:** human stretch reflex timing (25 to 50 ms), startle blink timing (30 to 50 ms), the 10 ms eye-stabilising reflex, StartReact timings, and the defence-by-distance model.
-- **Design proposals, not findings:** everything in the "For Familiar" section.
-
-A dedicated research pass would be needed to check the unverified figures above against sources.
-
-**Sources**
-
-- [Pruszynski 2014, fast and goal-dependent responses to a push on the arm](https://www.frontiersin.org/journals/integrative-neuroscience/articles/10.3389/fnint.2014.00072/full)
-- [Woods et al. 2015, simple reaction time in a large sample](https://public-pages-files-2025.frontiersin.org/journals/human-neuroscience/articles/10.3389/fnhum.2015.00131/text)
-- [Shadmehr, Smith & Krakauer 2010, error correction and prediction in movement](https://groups.seas.harvard.edu/motorlab/Reprints/annualrev10_unformatted.pdf)
-- Diagram drawn from the MNI152 brain scan template and the Harvard-Oxford atlas. The borders between midbrain, pons and medulla are approximate.
+- [Pruszynski 2014, Fast and goal-dependent responses to a push on the arm](https://www.frontiersin.org/journals/integrative-neuroscience/articles/10.3389/fnint.2014.00072/full)
+- [Woods et al. 2015, Factors influencing the latency of simple reaction time](https://public-pages-files-2025.frontiersin.org/journals/human-neuroscience/articles/10.3389/fnhum.2015.00131/text)
+- [Shadmehr, Smith & Krakauer 2010, Error correction, sensory prediction, and adaptation in motor control](https://groups.seas.harvard.edu/motorlab/Reprints/annualrev10_unformatted.pdf)
+- Diagram drawn from the MNI152 template and Harvard-Oxford atlas (midbrain, pons and medulla borders approximate).

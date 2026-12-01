@@ -1,6 +1,6 @@
 import { createValueWeightedArbiter } from "@familiar/arbiter";
 import type { Arbiter, Candidate, Workspace } from "@familiar/contracts";
-import { selectionInputs, type SelectionParts } from "./selection-inputs.js";
+import { selectionInputs, type SelectionParts } from "@familiar/minecraft-brain";
 
 /**
  * The arbiter as it was before the basal ganglia, kept for comparison (the tests and

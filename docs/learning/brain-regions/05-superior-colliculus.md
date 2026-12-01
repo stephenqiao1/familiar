@@ -1,165 +1,68 @@
 # Superior colliculus
 
-The superior colliculus finds the most striking thing around you and turns your eyes and head toward it. It does this before the rest of the brain has worked out what the thing is. Familiar already has a first version of it.
+The superior colliculus finds the most striking event around the body and turns the eyes and head toward it before the cortex has identified what it is. In Familiar this job runs in the `colliculus` region (`@familiar/region-brainstem`) and its Minecraft translators (`packages/minecraft-brain/src/colliculus.ts`, `colliculus-percepts.ts`, `glance.ts`).
 
 ## At a glance
 
 ![Side view of the brain showing the superior colliculus on the back of the brainstem, with the inferior colliculus just below](images/05-superior-colliculus-01.png)
 
-- **Size:** two small bumps, each a few millimetres across, one for each side of space.
-- **Place:** on the back of the midbrain, the top part of the brainstem. The two inferior colliculi, which handle hearing, sit just below.
-- **Age:** very old. In fish, frogs and birds it is called the optic tectum and is their main centre for seeing. In mammals the cortex took over detailed vision, and the colliculus kept the fast job.
-- **Job in one line:** see it, turn to it.
-- **Speed:** it can start an eye movement in about a tenth of a second, roughly twice as fast as a normal one.
+- **Place and age:** paired bumps on the dorsal midbrain just above the auditory inferior colliculi; homologous to the vertebrate optic tectum, retaining rapid spatial orienting after mammalian cortex took over fine recognition.
+- **Job in one line:** map where sudden sight, sound, or touch occurred, pick one winner, and turn gaze toward it in ~100 ms.
+- **Why it matters for Familiar:** it drives physical-salience gaze shifts (`look_at`), tags what is `attended` for thalamic spotlighting and joint attention, postures early sky/ground defence leans, and fires the fast `orienting` alert to dopamine, acetylcholine, and arousal.
 
-## The basic idea: a map that points
+## Spatial map and layered stack
 
 ![the basic job · 4 steps](images/05-superior-colliculus-02.png)
 
 *the basic job · 4 steps*
 
-- **It answers where, not what.** It knows something sudden appeared up and to the left. It does not know whether it is a bird or a ball.
-- **Turning is how you find out.** Sharp vision exists only at the centre of gaze, so pointing the eyes at a thing is the first step to recognising it.
-- **This is called the orienting response:** eyes, then head, then body turn toward something new.
-
-## The layers
-
-The colliculus is a stack of thin sheets. The top sees, the middle combines and chooses, and the bottom moves.
+The colliculus answers **where, not what**, initiating the **orienting response** (eyes, head, body) so sharp central vision and slower recognition land on the event.
 
 ![the three layers · 3 inputs, 2 outputs](images/05-superior-colliculus-03.png)
 
 *the three layers · 3 inputs, 2 outputs*
 
-- **Upper layers** get a direct line from the eyes, plus input from the visual cortex. Cells here respond to anything that appears or moves, with little interest in its colour or fine shape.
-- **Middle layers** add sound, touch and what the cortex is looking for. This is where the target is chosen.
-- **Deep layers** send the command to move.
-- **The sheets are lined up.** A cell that sees a spot sits right above the cells that turn the eyes to that spot. So going from seeing to moving is a short drop straight down.
-
-## The map
+- **Aligned sheets:** **upper layers** receive fast retinal and visual-cortex inputs sensitive to sudden appearance and motion; **middle layers** align hearing (via inferior colliculus), touch, and cortical search priorities; **deep layers** sit directly beneath matching sensory coordinates to command gaze and neck movement.
 
 ![the map · a spot in view matches a spot on the map](images/05-superior-colliculus-04.png)
 
 *the map · a spot in view matches a spot on the map*
 
-- **Each side maps the opposite half of space.** The left colliculus handles the right side of the world.
-- **The centre of gaze gets the most room.** A large share of the map covers the small area you are looking at.
-- **The map stores a jump, not a place.** Stimulating one spot always makes the eyes jump by the same direction and distance, wherever they started. A quick eye jump like this is called a saccade.
-- **Many cells vote.** A target lights up a hill of activity covering many cells. The movement is the average of what they each ask for, which makes it precise even though single cells are rough.
-- **One end holds the eyes still.** Cells at the centre-of-gaze end are active while you stare at something and go quiet just before the eyes jump.
+- **Vector jumps and fixation:** each side maps the opposite hemifield with central magnification, encoding the **saccade** vector needed to centre a target via population voting, while rostral fixation neurons hold gaze steady until released.
 
-## What goes in and what comes out
+## Inputs, outputs, and target selection
 
 ![inputs and outputs · 3 in, 3 out](images/05-superior-colliculus-05.png)
 
 *inputs and outputs · 3 in, 3 out*
 
-**What goes in**
-
-| From | What it brings |
-| --- | --- |
-| The eyes | A direct, fast, rough picture: what appeared or moved, and where |
-| Visual cortex | A slower, more detailed picture |
-| Hearing, by way of the inferior colliculus | Where a sound came from |
-| Touch and body sense | Where something touched you |
-| Frontal and parietal cortex | What you are looking for, and where you plan to look |
-| Basal ganglia | A constant brake that stops movement until it is lifted |
-| Arousal systems | How alert you are, which sets how easily it responds |
-
-**What comes out**
-
-| To | What it does |
-| --- | --- |
-| Gaze centres in the brainstem | Moves the eyes |
-| Neck and body circuits in the brainstem and spinal cord | Turns the head and body |
-| Defence circuits such as the PAG | Starts freezing or fleeing (see the Spinal cord and brainstem tab) |
-| Thalamus, then the cortex and amygdala | Reports that something is there, and where |
-| Dopamine cells | A fast signal that something unexpected just happened |
-
-## How it picks one target
-
-You can only look at one place at a time, so the colliculus has to choose.
+Retinal, auditory, somatosensory, cortical, basal-ganglia (SNr tonic brake), and brainstem arousal inputs converge here. Outputs drive brainstem/spinal gaze and head turns, bias PAG defence circuits, notify the thalamus and cortex, and send a ~100 ms short-latency alerting burst to midbrain **dopamine** neurons before object identity is known.
 
 ![choosing a target · priority, one winner, brake](images/05-superior-colliculus-06.png)
 
 *choosing a target · priority, one winner, brake*
 
-- **Salience** is how much a thing stands out on its own: sudden, moving, bright, loud, close.
-- **Priority** is salience plus what you want. If you are looking for your keys, key-like things get a boost.
-- **The contest:** nearby cells support each other and distant ones hold each other down, so one hill grows and the rest shrink. This is called winner-take-all.
-- **The brake:** the basal ganglia hold the colliculus back all the time. A movement happens only when the brake pauses at that spot. This is how the rest of the brain gets a say.
-- **It does not look straight back.** A place just looked at scores lower for a second or so. This keeps the eyes exploring.
-- **It gets used to things.** Something that keeps appearing and never matters gets a weaker response each time. A change brings the response back.
-- **It steers attention too.** Activity in the colliculus shifts what you attend to even when the eyes stay still. If part of it is switched off, things in that part of space get ignored.
-
-## Combining the senses
-
-The maps for sight, sound and touch are lined up, so the colliculus can tell when they agree.
-
-- **Same place:** a sight and a sound from the same spot strengthen each other. From different spots, they can weaken each other.
-- **Same time:** they must arrive close together to count as one event.
-- **Weak signals gain the most.** A faint flash and a faint click together can give a response far bigger than the two added up. Two strong signals add little. This is called inverse effectiveness.
-- **Why it matters:** a rustle plus a flicker in the same bush is much more likely to be real than either alone.
-
-## Toward it or away from it
-
-The colliculus does not only turn toward things. It also starts the first move away from danger.
-
-| What appears | Where | What the animal does |
-| --- | --- | --- |
-| A small thing moving on the ground | Lower part of view | Turns toward it and approaches (possible food) |
-| A dark shape growing quickly overhead (looming) | Upper part of view | Runs for cover |
-| A small shape sliding across the sky | Upper part of view | Freezes |
-
-- **In mice, the map is split by this.** The part covering the sky feeds defence circuits. The part covering the ground feeds approach and hunting.
-- **Looming is special.** Something growing fast in view is probably about to hit you, and almost every animal tested reacts to it, including human babies.
-- **Blindsight:** some people with damage to the visual cortex say they see nothing, yet can point to or step around objects better than chance. A route through the colliculus is one of the main explanations.
-
-## Speed
-
-| Step | Rough time after something appears |
-| --- | --- |
-| First response in the colliculus | 40 to 70 ms |
-| Fastest eye movements (express saccades) | About 100 ms |
-| Dopamine cells respond | About 100 ms |
-| Ordinary eye movement | About 200 ms |
-| Recognising what it is | 150 ms or more, and after the eyes land for fine detail |
-
-The dopamine line matters for Familiar. Dopamine cells respond to a sudden event before the brain knows what it is. The colliculus is the likely source of that early signal, which says only that something unexpected happened here.
+- **Salience + priority -> winner-take-all:** physical **salience** (sudden, moving, looming, loud, close, touching) combines with top-down **priority** (watched or wanted targets); local excitation and distant inhibition pick a single winner once the basal-ganglia fixation brake lifts.
+- **Exploration & habituation:** **inhibition of return** briefly suppresses the spot just inspected, and **habituation** damps repeated harmless events until something changes.
+- **Upper vs lower visual field:** in rodents and other vertebrates, **looming** (rapidly expanding overhead shapes) drives immediate escape/cover, small overhead sweepers trigger freezing, and small lower-field ground motion invites approach.
 
 ## For Familiar
 
-The `colliculus` region is built (`packages/region-brainstem/src/colliculus-region.ts`). This is how it compares with the real one, as of the latest commit.
+The layer-0 `colliculus` region (`colliculus-region.ts`, `salience.ts`, `darkness.ts`, `field.ts`, `priority.ts`, `fixation.ts`, `lean.ts`, `orienting.ts`, `worth.ts`, `habituation.ts`, `colliculus-settings.ts` in `@familiar/region-brainstem`, `2 ms` budget) is wired through `packages/minecraft-brain/src/colliculus.ts`, `colliculus-percepts.ts`, and `glance.ts`, and configured under `colliculus` in `bots.json` (see [How the Brain Works](../../brain.md) and [Spinal cord and brainstem](./03-spinal-cord-and-brainstem.md)).
 
-| Real colliculus | In Familiar | Status |
-| --- | --- | --- |
-| One map of everything sensed | Everything seen, heard and felt goes on one map with a bearing | Built |
-| Salience from physical features only | Suddenness, motion, looming, nearness, loudness and touch. The kind of thing never enters. | Built |
-| Boost from what the cortex wants | A kind named in the goal's `watchFor` gets extra | Built |
-| Easier to trigger when alert | Alarm, arousal and wariness lower the threshold. A demanding skill raises it. | Built |
-| One winner, held briefly | One thing is written as `attended` and held 1 to 2 seconds | Built |
-| Not looking straight back | The thing just looked at cannot win for 3 seconds | Built |
-| Getting used to things | A thing that wins and brings nothing counts less for about a minute | Built |
-| Turning toward it | Proposes a look, more urgent the more striking it is | Built |
-| Looming starts defence | Shares `looming`, which the defence circuit treats as danger coming | Built |
-| Scanning when nothing stands out | Glances somewhere not looked at lately, every few seconds | Built |
-| The basal ganglia brake | The arbiter decides whether a look wins. There is no brake at a place on the map. | Partly |
-| A map of jumps | Bearing is only ahead, left, right or behind | Coarse |
-| Combining the senses | A sight and a sound of the same thing are scored separately and do not strengthen each other | Missing |
-| Sky means flee, ground means approach | Where a thing is in view does not change the response | Missing |
-| Fast signal to dopamine | Dopamine works out novelty on its own. The colliculus does not tell it. | Missing |
+| Mechanism | In Familiar |
+| --- | --- |
+| Unified 2D spatial map | `perceptsOf` (`colliculus-percepts.ts`) places seen entities/blocks, sudden changes/projectiles (`nearby.sudden`), heard sounds (`nearby.heard`, including unseen-hostile `presence`), and fresh hurt/push (`self.lastHurt <= 700 ms`, `self.pushed`) onto one map with `bearing`, horizontal `angle`, vertical `elevation`, and `jumpTo` gaze deltas (`field.ts`, `colliculus.elevation`). |
+| Physical-only salience | `partsOf` (`salience.ts`) and `featuresOf` weight six physical features (`suddenness` 0.5, `motion` 0.3 with `0.6×` central scaling within `±30°`, `looming` 1, `nearness` 0.25 within 16 blocks, `loudness` 0.6, `touch` 3), dimmed in low light for sight (`darkness.ts`). Entity `kind` and `hostile` never enter salience. |
+| Goal & want priority | `boostOf` (`priority.ts`, `colliculus.topDown`, `colliculus.wants`) adds up to `+0.4` (`WATCH_BOOST`) for kinds in `ws.goal.watchFor`, prospective `ws.frontopolar.watchFor` (`frontopolar.readers.colliculus`), or dopamine's `ws.wants`, never letting `wanted` outrank pressing `touch` or `looming >= 0.5`. |
+| Alertness & sleep gating | Base `colliculus.threshold` (`0.45`, floor `0.05`) shifts by `−0.25 × alarm − 0.2 × (arousal − 0.5) − 0.1 × wary` and `+0.3` during `demanding` skills; `reflex`/`demanding` skills admit only pressing `touch` or `looming >= 0.5`, and while `asleep` only `touch` or `loudness >= 0.5` can win. |
+| Fixation brake & `head` channel | `brakeOf` (`fixation.ts`, `colliculus.fixation`) adds up to `+0.3` (`+0.4` cap with `demanding`) while gazing at the active skill's target. `@familiar/basal-ganglia` (`body-channels.ts`, `selection.channels`) runs `head` separately—shared with `@familiar/region-tpj` gaze-following—so `look_at` (`urgency 0.35..0.7`) runs alongside head-free body skills (`go_to`, `return_to_base`, `gather_at_hearth`, `flee`, `eat`, `idle`) with walk keys remapped by gaze. |
+| Spotlight (`ws.attended`) | Holds one winner for 1–2 s (3 s for `approach`, max one new look per `1,000 ms`) via `ws.setAttended`. Read by `@familiar/region-thalamus` (`+0.5` spotlight) and by `@familiar/region-tpj` / `playerOxytocinMoment` (`bonds.json`, `lexicon.json`) for joint attention and campmate synchrony. |
+| Inhibition of return & habituation (`ws.damped`) | Blocks non-pressing re-wins for `3 s` (`NO_RETURN_MS`). `createHabituation` (`habituation.ts`) damps unrewarded winners (`0.8×` per repeat to `0.1`, `60 s` recovery, restored on `fresh` change) by `"thing <id>"` and 8-block `"<kind> at <place>"`, publishing `ws.damped` to `thalamus`. `whyWorth` (`worth.ts`, `2 s` window) prevents/restores damping when damage, reward, a targeted skill, a `>= 0.1` need shift, or a defence mode change follows. |
+| Sky/ground fields & leans | `fieldOf` (`field.ts`) splits `upper` (`> +20°`), `lower` (`< −20°`), and `level`; `leanOf` (`lean.ts`, `colliculus.fields`) sets `avoid` (overhead `looming >= 0.5` -> `defence_flee` `take_cover`, with `leanFromState` catching tick-1 dives), `freeze` (overhead crossing `>= 1` block/s, `closing <= 0.5` -> `hold_still`), or `approach` (non-upper `<= 1`-block ground motion `0.2..2` blocks/s within 6 blocks, safe). |
+| `looming`, `orienting`, & 2D scan | Shares `looming` (`0..1`) and `orienting` (`orienting.ts`, `500 ms` decay, suppressed for self-caused `own` actions), driving acetylcholine `focus`, dopamine `eventLearning`, `reticular` novelty, and thalamic `burst` (`orienting >= 0.6`). When quiet and not moving, `createScan` (`glance.ts`, every `4 s / scanning`) glances toward the stalest of 8 compass sectors, pitching every 4th glance to sky or ceiling/floor when `elevation > 0`. |
 
-The three missing rows are the natural next steps:
-
-- **Combine the senses.** When something is seen and heard at the same bearing within a moment, score it higher than either alone, most of all when both are faint.
-- **Tell dopamine.** Share a fast signal when a new winner appears, so dopamine and focus react to the event before anything has identified it.
-- **Use where it is.** Something looming from above could lean toward cover, and something small on the ground toward a closer look.
-
-## How solid is this
-
-- **Well established:** the layers, the lined-up maps, eye movements from stimulation, the basal ganglia brake, and the rules for combining senses. Much of this comes from monkeys and cats.
-- **Well supported, mostly from mice:** the looming and freezing responses and the split between sky and ground.
-- **Still argued about:** how much the colliculus does in human attention and decisions, how blindsight works, and whether a fast colliculus route to the amygdala detects threats in people.
-- **Not a research pass:** this tab is written from standard textbook knowledge and the general references below. The timings are approximate and vary between species.
+Familiar simplifies mammalian biology in two places: sight and sound share spatial habituation cells without nonlinear superadditive fusion, and `fixation.ts` + the `head` channel replace per-coordinate tonic SNr inhibition. Verified via `pnpm colliculus-check` and `pnpm brain-report`.
 
 ## Sources
 

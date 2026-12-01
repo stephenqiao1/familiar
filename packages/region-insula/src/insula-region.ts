@@ -36,6 +36,15 @@ export function createInsulaRegion(options: InsulaOptions): Region {
   const felt = createFelt();
   const mood = createMood();
   const unease = createUnease();
+  let seenRewardSeq = -1;
+  const surpriseOf =
+    options.surpriseOf ??
+    ((ws: Workspace) => {
+      const reward = ws.surprises?.reward;
+      if (!reward || reward.seq === seenRewardSeq) return null;
+      seenRewardSeq = reward.seq;
+      return reward.value;
+    });
   return {
     name,
     layer,
@@ -50,7 +59,7 @@ export function createInsulaRegion(options: InsulaOptions): Region {
       const comfort = comfortOf(feelings);
       const odd = settings.uneasy > 0 && options.body ? unease.tick(options.body(ws), (reading, change) => options.explains?.(reading, change, ws) ?? null, now) : { level: 0, about: [] };
       const uneasy = { level: settings.uneasy * odd.level, about: odd.about };
-      const level = settings.mood > 0 ? mood.feel(comfort, options.surpriseOf?.(ws) ?? null, now) : 0;
+      const level = settings.mood > 0 ? mood.feel(comfort, surpriseOf(ws), now) : 0;
       const feeling = { feelings, comfort, mood: level, uneasy };
       const line = feelingLine(feeling);
       ws.setFeeling({ ...feeling, line });

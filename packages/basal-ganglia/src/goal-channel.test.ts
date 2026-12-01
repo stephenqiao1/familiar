@@ -210,6 +210,17 @@ describe("rule 5, the goal stack: a goal set aside instead of wiped", () => {
       expect(b.store.goals().map((g) => g.text)).toEqual(["Retreat."]);
       expect(b.store.takeGoalEvents().at(-1)).toEqual({ what: "dropped", goal: "store the iron", stepsDone: 0, steps: 4, why: "set aside for over 10 minutes" });
     });
+
+    it("expires a protected goal against state.timestamp even on a synthetic clock", () => {
+      const b = setUp();
+      b.planner.setGoal(b.errand);
+      b.alarm.setGoal(b.RETREAT);
+      b.tick(PROTECTED_MOST_MS - 1000);
+      expect(b.planner.setGoal({ text: "mine", steps: [], reason: "" })).toMatch(/protected/);
+      // At exactly PROTECTED_MOST_MS, the protected retreat yields and the set-aside goal resumes.
+      b.tick(1000);
+      expect(b.store.goal()?.text).toBe("store the iron");
+    });
   });
 });
 

@@ -1,4 +1,4 @@
-import type { AreaPorts, Attended, Feeling, Goal, Trouble, GoalOffer, HoldBack, Needs, PlaceNow, RunningSkill, Signal, SkillEvent, State, Workspace } from "@familiar/contracts";
+import type { AreaPorts, Attended, Feeling, FeltSurprise, Frontopolar, Goal, LanguageReading, Trouble, GoalOffer, HoldBack, Needs, PlaceNow, RunningSkill, Signal, SkillEvent, Social, State, Workspace } from "@familiar/contracts";
 
 const MAX_EVENTS = 20;
 
@@ -16,11 +16,17 @@ export interface WorkspaceStore {
   /** What has happened to the goals set aside since last asked (set aside, resumed, dropped), oldest first. */
   takeGoalEvents(): GoalEvent[];
   signals(): Record<string, Signal>;
+  wants(): Record<string, number>;
+  damped(): Record<string, number>;
+  surprises(): Record<string, FeltSurprise>;
   attended(): Attended | null;
   needs(): Needs | null;
   place(): PlaceNow | null;
   feeling(): Feeling | null;
   trouble(): Trouble | null;
+  frontopolar(): Frontopolar | null;
+  social(): Social | null;
+  language(): LanguageReading | null;
   cortex(): Record<string, AreaPorts>;
 }
 
@@ -90,17 +96,26 @@ export function createWorkspace(options: WorkspaceOptions = {}): WorkspaceStore 
     const stack = options.goalStack;
     if (!stack || !aside.length) return;
     const now = state.timestamp;
+    if (now > 0) for (const g of aside) g.asideAt ??= now;
     for (const old of aside.filter((g) => now - (g.asideAt ?? now) > stack.asideMostMs)) noted("dropped", old, `set aside for over ${Math.round(stack.asideMostMs / 60_000)} minutes`);
     aside = aside.filter((g) => now - (g.asideAt ?? now) <= stack.asideMostMs);
     if (goal && aside.length && stack.finished(goal, tidier)) resume("the goal above is finished");
   };
+  const clock = () => (state.timestamp > 0 ? state.timestamp : Date.now());
   const signals: Record<string, Signal> = {};
+  let wants: Record<string, number> = {};
+  let damped: Record<string, number> = {};
+  const surprises: Record<string, FeltSurprise> = {};
+  let surpriseSeq = 0;
   const events: SkillEvent[] = [];
   let attended: Attended | null = null;
   let needs: Needs | null = null;
   let place: PlaceNow | null = null;
   let feeling: Feeling | null = null;
   let trouble: Trouble | null = null;
+  let frontopolar: Frontopolar | null = null;
+  let social: Social | null = null;
+  let language: LanguageReading | null = null;
   const views = new Map<string, State>();
   const cortex: Record<string, AreaPorts> = {};
 
@@ -131,6 +146,15 @@ export function createWorkspace(options: WorkspaceOptions = {}): WorkspaceStore 
         get signals() {
           return { ...signals };
         },
+        get wants() {
+          return { ...wants };
+        },
+        get damped() {
+          return { ...damped };
+        },
+        get surprises() {
+          return { ...surprises };
+        },
         get attended() {
           return attended;
         },
@@ -146,6 +170,15 @@ export function createWorkspace(options: WorkspaceOptions = {}): WorkspaceStore 
         get trouble() {
           return trouble;
         },
+        get frontopolar() {
+          return frontopolar;
+        },
+        get social() {
+          return social;
+        },
+        get language() {
+          return language;
+        },
         get cortex() {
           return { ...cortex };
         },
@@ -153,14 +186,14 @@ export function createWorkspace(options: WorkspaceOptions = {}): WorkspaceStore 
           return [...events];
         },
         setGoal(offer) {
-          const offered = goalFrom(offer, region, Date.now());
+          const offered = goalFrom(offer, region, clock());
           const kept = goal && options.goalGate ? options.goalGate(offered, goal, ws) : null;
           if (kept !== null) return kept;
           const placing = goal && options.goalStack ? options.goalStack.place({ ...offered, ...(offer.under ? { under: true } : {}) }, goal, aside) : "replace";
           if (placing === "resume") return void resume("the plan went back to it");
           if (placing === "aside") {
             noted("set aside", goal!, `"${offered.text}" (${region}) comes first`);
-            aside = [{ ...goal!, asideAt: state.timestamp }, ...aside];
+            aside = [{ ...goal!, ...(state.timestamp > 0 ? { asideAt: state.timestamp } : {}) }, ...aside];
           } else if (placing === "replace" && aside.length) {
             for (const dropped of aside) noted("dropped", dropped, "a different main goal was set");
             aside = [];
@@ -168,13 +201,23 @@ export function createWorkspace(options: WorkspaceOptions = {}): WorkspaceStore 
           goal = offered;
         },
         finishStep() {
-          if (goal && goal.stepsDone < goal.steps.length) goal = { ...goal, stepsDone: goal.stepsDone + 1, stepDoneAt: Date.now() };
+          if (goal && goal.stepsDone < goal.steps.length) goal = { ...goal, stepsDone: goal.stepsDone + 1, stepDoneAt: clock() };
         },
         clearGoal() {
           resume("the goal above was given up");
         },
         setSignal(name, value) {
           signals[name] = { value: clamp01(value), source: region, at: Date.now() };
+        },
+        setWants(next) {
+          wants = Object.fromEntries(Object.entries(next).map(([k, v]) => [k, clamp01(v)]));
+        },
+        setDamped(next) {
+          damped = Object.fromEntries(Object.entries(next).map(([k, v]) => [k, clamp01(v)]));
+        },
+        setSurprise(name, value) {
+          if (!Number.isFinite(value)) return;
+          surprises[name] = { value, source: region, at: clock(), seq: ++surpriseSeq };
         },
         setAttended(next) {
           attended = next && { ...next };
@@ -190,8 +233,48 @@ export function createWorkspace(options: WorkspaceOptions = {}): WorkspaceStore 
         setCortex(area, { up = null, feedback = null, ask = [] }) {
           cortex[area] = { up, feedback, ask: [...ask], at: Date.now() };
         },
+        dropAside(whyOf) {
+          const dropped: string[] = [];
+          const kept: Goal[] = [];
+          for (const g of aside) {
+            const why = whyOf(g);
+            if (why !== null) {
+              noted("dropped", g, why);
+              dropped.push(g.text);
+            } else {
+              kept.push(g);
+            }
+          }
+          aside = kept;
+          return dropped;
+        },
         setTrouble(next) {
           trouble = next && { ...next, events: next.events.map((e) => ({ ...e, kinds: [...e.kinds], about: [...e.about] })) };
+        },
+        setFrontopolar(next) {
+          frontopolar = next && {
+            ...next,
+            satisfiedAside: [...next.satisfiedAside],
+            watchFor: [...next.watchFor],
+            cue: next.cue && { ...next.cue },
+            reliability: { ...next.reliability },
+          };
+        },
+        setSocial(next) {
+          social = next && {
+            ...next,
+            peers: next.peers.map((p) => ({ ...p })),
+            heard: next.heard.map((u) => ({ ...u, words: [...u.words] })),
+            jointGoal: next.jointGoal && { ...next.jointGoal },
+          };
+        },
+        setLanguage(next) {
+          language = next && {
+            ...next,
+            comprehended: next.comprehended.map((f) => ({ ...f, words: [...f.words] })),
+            latest: next.latest && { ...next.latest, words: [...next.latest.words] },
+            utterance: next.utterance && { ...next.utterance },
+          };
         },
         setFeeling(next) {
           feeling = next && { ...next, feelings: next.feelings.map((f) => ({ ...f })), uneasy: { level: next.uneasy.level, about: [...next.uneasy.about] } };
@@ -206,11 +289,17 @@ export function createWorkspace(options: WorkspaceOptions = {}): WorkspaceStore 
     goals: () => (goal ? [goal, ...aside] : []),
     takeGoalEvents: () => goalEvents.splice(0),
     signals: () => ({ ...signals }),
+    wants: () => ({ ...wants }),
+    damped: () => ({ ...damped }),
+    surprises: () => ({ ...surprises }),
     attended: () => attended,
     needs: () => needs,
     place: () => place,
     feeling: () => feeling,
     trouble: () => trouble,
+    frontopolar: () => frontopolar,
+    social: () => social,
+    language: () => language,
     cortex: () => ({ ...cortex }),
   };
   tidier = store.viewFor("workspace");

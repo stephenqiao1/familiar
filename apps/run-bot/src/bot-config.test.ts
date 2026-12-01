@@ -3,19 +3,23 @@ import { DEFAULT_CEREBELLUM } from "@familiar/region-cerebellum";
 import { DEFAULT_CORTEX } from "@familiar/neocortex";
 import { DEFAULT_INSULA } from "@familiar/region-insula";
 import { DEFAULT_CINGULATE } from "@familiar/region-cingulate";
+import { DEFAULT_FRONTOPOLAR } from "@familiar/region-frontopolar";
+import { DEFAULT_TPJ } from "@familiar/region-tpj";
+import { DEFAULT_LANGUAGE } from "@familiar/region-language";
 import { DEFAULT_SELECTION } from "@familiar/basal-ganglia";
 import { DEFAULT_THALAMUS } from "@familiar/region-thalamus";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { DEFAULT_FOCUS, DEFAULT_NORADRENALINE, DEFAULT_PATIENCE, DEFAULT_PERSONALITY } from "@familiar/neuromodulators";
-import { DEFAULT_DEFENCE, DEFAULT_LOCOMOTION, DEFAULT_MEDULLA, DEFAULT_POSTURE, DEFAULT_REFLEXES } from "@familiar/minecraft";
+import { DEFAULT_FOCUS, DEFAULT_NORADRENALINE, DEFAULT_OXYTOCIN, DEFAULT_PATIENCE, DEFAULT_PERSONALITY } from "@familiar/neuromodulators";
+import { DEFAULT_POSTURE } from "@familiar/minecraft";
+import { DEFAULT_DEFENCE, DEFAULT_LOCOMOTION, DEFAULT_MEDULLA, DEFAULT_REFLEXES } from "@familiar/minecraft-brain";
 import { DEFAULT_DRIVES } from "@familiar/region-hypothalamus";
 import { DEFAULT_AROUSAL, DEFAULT_BRAINSTEM, DEFAULT_COLLICULUS } from "@familiar/region-brainstem";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { DEFAULT_MEMORY, loadBotConfig } from "./bot-config.js";
 
-const REST = { noradrenaline: DEFAULT_NORADRENALINE, focus: DEFAULT_FOCUS, brainstem: DEFAULT_BRAINSTEM, locomotion: DEFAULT_LOCOMOTION, reflexes: DEFAULT_REFLEXES, medulla: DEFAULT_MEDULLA, posture: DEFAULT_POSTURE, colliculus: DEFAULT_COLLICULUS, defence: DEFAULT_DEFENCE, arousal: DEFAULT_AROUSAL, drives: DEFAULT_DRIVES, thalamus: DEFAULT_THALAMUS, selection: DEFAULT_SELECTION, memory: DEFAULT_MEMORY, amygdala: DEFAULT_AMYGDALA, cerebellum: DEFAULT_CEREBELLUM, cortex: DEFAULT_CORTEX, insula: DEFAULT_INSULA, cingulate: DEFAULT_CINGULATE };
+const REST = { noradrenaline: DEFAULT_NORADRENALINE, focus: DEFAULT_FOCUS, brainstem: DEFAULT_BRAINSTEM, locomotion: DEFAULT_LOCOMOTION, reflexes: DEFAULT_REFLEXES, medulla: DEFAULT_MEDULLA, posture: DEFAULT_POSTURE, colliculus: DEFAULT_COLLICULUS, defence: DEFAULT_DEFENCE, arousal: DEFAULT_AROUSAL, drives: DEFAULT_DRIVES, thalamus: DEFAULT_THALAMUS, selection: DEFAULT_SELECTION, memory: DEFAULT_MEMORY, amygdala: DEFAULT_AMYGDALA, cerebellum: DEFAULT_CEREBELLUM, cortex: DEFAULT_CORTEX, insula: DEFAULT_INSULA, cingulate: DEFAULT_CINGULATE, frontopolar: DEFAULT_FRONTOPOLAR, oxytocin: DEFAULT_OXYTOCIN, tpj: DEFAULT_TPJ, language: DEFAULT_LANGUAGE };
 
 let dir: string;
 let file: string;
@@ -61,8 +65,8 @@ describe("loadBotConfig", () => {
   });
 
   it("reads the cortex block: a strength left out keeps its default, and a bad one stops the bot", async () => {
-    await writeFile(file, JSON.stringify({ Plain: { cortex: { motor: 0, goalGate: 0.5 } }, Odd: { cortex: { conditions: 2 } } }));
-    expect((await loadBotConfig("Plain", file)).cortex).toEqual({ ...DEFAULT_CORTEX, motor: 0, goalGate: 0.5 });
+    await writeFile(file, JSON.stringify({ Plain: { cortex: { motor: 0, goalGate: 0.5, situation: 1 } }, Odd: { cortex: { conditions: 2 } } }));
+    expect((await loadBotConfig("Plain", file)).cortex).toEqual({ ...DEFAULT_CORTEX, motor: 0, goalGate: 0.5, situation: 1 });
     await expect(loadBotConfig("Odd", file)).rejects.toThrow('bot "Odd": cortex.conditions must be a number from 0 to 1, got 2');
   });
 
@@ -133,7 +137,7 @@ describe("loadBotConfig", () => {
     expect((await loadBotConfig("Jumpy", file)).colliculus).toEqual({ ...DEFAULT_COLLICULUS, threshold: 0.2, weights: { ...DEFAULT_COLLICULUS.weights, looming: 2 } });
     // The field of view moved to the thalamus block; the old place still works (with a warning).
     expect((await loadBotConfig("Jumpy", file)).thalamus.fieldOfView).toBe(1);
-    expect((await loadBotConfig("Nobody", file)).thalamus.fieldOfView).toBe(0);
+    expect((await loadBotConfig("Nobody", file)).thalamus.fieldOfView).toBe(1);
     await expect(loadBotConfig("Bad", file)).rejects.toThrow(/colliculus.hearing must be 0 to 1/);
     await expect(loadBotConfig("Odd", file)).rejects.toThrow(/colliculus.weights.hostile is not a feature/);
     await writeFile(file, JSON.stringify({ Both: { colliculus: { fieldOfView: 1 }, thalamus: { fieldOfView: 0 } }, Own: { thalamus: { fieldOfView: 1 } }, Bad: { thalamus: { fieldOfView: 3 } } }));
@@ -204,5 +208,29 @@ describe("loadBotConfig", () => {
     await writeFile(file, JSON.stringify({ Calm: { drives: { stress: 0, weights: { danger: 3 }, weight: { food_bar: 1.5 } } }, Bad: { drives: { lookAhead: 2 } } }));
     expect((await loadBotConfig("Calm", file)).drives).toEqual({ ...DEFAULT_DRIVES, stress: 0, weights: { danger: 3, body: 1, provision: 0.25 }, weight: { food_bar: 1.5 } });
     await expect(loadBotConfig("Bad", file)).rejects.toThrow("drives.lookAhead must be 0 to 1");
+  });
+
+  it("reads frontopolar settings, merges partial readers, and rejects out-of-range values", async () => {
+    await writeFile(file, JSON.stringify({ Pole: { frontopolar: { branch: 0.5, readers: { habit: 0 } } }, Bad: { frontopolar: { alternative: 2 } } }));
+    expect((await loadBotConfig("Pole", file)).frontopolar).toEqual({ ...DEFAULT_FRONTOPOLAR, branch: 0.5, readers: { ...DEFAULT_FRONTOPOLAR.readers, habit: 0 } });
+    await expect(loadBotConfig("Bad", file)).rejects.toThrow(/frontopolar\.alternative must be a number from 0 to 1/);
+  });
+
+  it("reads language settings, merges partial readers, and rejects out-of-range values", async () => {
+    await writeFile(
+      file,
+      JSON.stringify({
+        Speaker: { language: { innerSpeech: 0.5, readers: { broca: 0, focus: 0.75 } } },
+        BadModule: { language: { wernicke: 1.5 } },
+        BadReader: { language: { readers: { planner: -0.2 } } },
+      }),
+    );
+    expect((await loadBotConfig("Speaker", file)).language).toEqual({
+      ...DEFAULT_LANGUAGE,
+      innerSpeech: 0.5,
+      readers: { ...DEFAULT_LANGUAGE.readers, broca: 0, focus: 0.75 },
+    });
+    await expect(loadBotConfig("BadModule", file)).rejects.toThrow(/language\.wernicke must be a number from 0 to 1/);
+    await expect(loadBotConfig("BadReader", file)).rejects.toThrow(/language\.readers\.planner must be a number from 0 to 1/);
   });
 });

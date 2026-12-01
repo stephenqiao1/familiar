@@ -1,0 +1,355 @@
+{
+  "name": "miner-2026-11-02t21-27-29-837z-t654",
+  "role": "miner",
+  "source": {
+    "log": "logs/miner-2026-11-02T21-27-29.837Z.jsonl",
+    "tick": 654,
+    "runId": null,
+    "reason": "stuck: flee"
+  },
+  "logged": {
+    "action": {
+      "skill": "flee"
+    },
+    "ruleFired": "safety_low_health"
+  },
+  "tick": {
+    "tick": 654,
+    "timestamp": 1793655176235,
+    "state": {
+      "schemaVersion": 2,
+      "tick": 2398,
+      "timestamp": 1793655176228,
+      "data": {
+        "time": {
+          "isNight": false,
+          "lightLevel": 15
+        },
+        "self": {
+          "health": 8,
+          "food": 17,
+          "heldItem": "stone_sword",
+          "bestWeapon": "stone_sword",
+          "pickaxeDurabilityPct": 54,
+          "inventoryFullPct": 14,
+          "torches": 4,
+          "foodItems": 8,
+          "oreItems": 0,
+          "distanceToBase": 16
+        },
+        "nearby": {
+          "ores": [
+            {
+              "id": "pos:-95,71,293",
+              "type": "copper_ore",
+              "dist": 7
+            },
+            {
+              "id": "pos:-95,70,292",
+              "type": "copper_ore",
+              "dist": 8
+            },
+            {
+              "id": "pos:-95,70,293",
+              "type": "copper_ore",
+              "dist": 8
+            },
+            {
+              "id": "pos:-94,70,293",
+              "type": "copper_ore",
+              "dist": 8
+            },
+            {
+              "id": "pos:-98,71,299",
+              "type": "copper_ore",
+              "dist": 9
+            },
+            {
+              "id": "pos:-98,72,300",
+              "type": "copper_ore",
+              "dist": 9
+            },
+            {
+              "id": "pos:-100,70,299",
+              "type": "copper_ore",
+              "dist": 9
+            },
+            {
+              "id": "pos:-99,70,299",
+              "type": "copper_ore",
+              "dist": 9
+            },
+            {
+              "id": "pos:-97,72,300",
+              "type": "copper_ore",
+              "dist": 10
+            },
+            {
+              "id": "pos:-98,71,300",
+              "type": "copper_ore",
+              "dist": 10
+            }
+          ],
+          "hazards": [
+            {
+              "id": "pos:-97,76,287",
+              "type": "drop",
+              "dist": 5
+            },
+            {
+              "id": "pos:-96,76,288",
+              "type": "drop",
+              "dist": 5
+            },
+            {
+              "id": "pos:-98,76,286",
+              "type": "drop",
+              "dist": 6
+            },
+            {
+              "id": "pos:-97,76,286",
+              "type": "drop",
+              "dist": 6
+            },
+            {
+              "id": "pos:-99,76,285",
+              "type": "drop",
+              "dist": 7
+            },
+            {
+              "id": "pos:-98,76,285",
+              "type": "drop",
+              "dist": 7
+            },
+            {
+              "id": "pos:-98,76,284",
+              "type": "drop",
+              "dist": 8
+            }
+          ],
+          "mobs": [
+            {
+              "id": "entity:1165",
+              "type": "spider",
+              "dist": 7,
+              "hostile": true
+            },
+            {
+              "id": "entity:1194",
+              "type": "bee",
+              "dist": 10,
+              "hostile": false
+            },
+            {
+              "id": "entity:1062",
+              "type": "skeleton",
+              "dist": 16,
+              "hostile": true
+            },
+            {
+              "id": "entity:988",
+              "type": "bat",
+              "dist": 16,
+              "hostile": false
+            }
+          ],
+          "nearestHostile": 7,
+          "nearestLava": null
+        },
+        "current": null
+      }
+    },
+    "observation": {
+      "observationVersion": 1,
+      "source": "lifted",
+      "tick": 2398,
+      "timestamp": 1793655176228,
+      "time": {
+        "isDay": true,
+        "lightLevel": 15
+      },
+      "self": {
+        "health": 8,
+        "food": 17,
+        "heldItem": "stone_sword",
+        "items": [
+          {
+            "name": "stone_sword",
+            "count": 1,
+            "durabilityUsed": 0,
+            "maxDurability": 0,
+            "food": false
+          },
+          {
+            "name": "wooden_pickaxe",
+            "count": 1,
+            "durabilityUsed": 46,
+            "maxDurability": 100,
+            "food": false
+          },
+          {
+            "name": "torch",
+            "count": 4,
+            "durabilityUsed": 0,
+            "maxDurability": 0,
+            "food": false
+          },
+          {
+            "name": "bread",
+            "count": 8,
+            "durabilityUsed": 0,
+            "maxDurability": 0,
+            "food": true
+          },
+          {
+            "name": "dirt",
+            "count": 64,
+            "durabilityUsed": 0,
+            "maxDurability": 0,
+            "food": false
+          }
+        ],
+        "distanceToBase": 16
+      },
+      "ores": [
+        {
+          "id": "pos:-95,71,293",
+          "type": "copper_ore",
+          "dist": 7
+        },
+        {
+          "id": "pos:-95,70,292",
+          "type": "copper_ore",
+          "dist": 8
+        },
+        {
+          "id": "pos:-95,70,293",
+          "type": "copper_ore",
+          "dist": 8
+        },
+        {
+          "id": "pos:-94,70,293",
+          "type": "copper_ore",
+          "dist": 8
+        },
+        {
+          "id": "pos:-98,71,299",
+          "type": "copper_ore",
+          "dist": 9
+        },
+        {
+          "id": "pos:-98,72,300",
+          "type": "copper_ore",
+          "dist": 9
+        },
+        {
+          "id": "pos:-100,70,299",
+          "type": "copper_ore",
+          "dist": 9
+        },
+        {
+          "id": "pos:-99,70,299",
+          "type": "copper_ore",
+          "dist": 9
+        },
+        {
+          "id": "pos:-97,72,300",
+          "type": "copper_ore",
+          "dist": 10
+        },
+        {
+          "id": "pos:-98,71,300",
+          "type": "copper_ore",
+          "dist": 10
+        }
+      ],
+      "hazards": [
+        {
+          "id": "pos:-97,76,287",
+          "type": "drop",
+          "dist": 5
+        },
+        {
+          "id": "pos:-96,76,288",
+          "type": "drop",
+          "dist": 5
+        },
+        {
+          "id": "pos:-98,76,286",
+          "type": "drop",
+          "dist": 6
+        },
+        {
+          "id": "pos:-97,76,286",
+          "type": "drop",
+          "dist": 6
+        },
+        {
+          "id": "pos:-99,76,285",
+          "type": "drop",
+          "dist": 7
+        },
+        {
+          "id": "pos:-98,76,285",
+          "type": "drop",
+          "dist": 7
+        },
+        {
+          "id": "pos:-98,76,284",
+          "type": "drop",
+          "dist": 8
+        }
+      ],
+      "mobs": [
+        {
+          "id": "entity:1165",
+          "type": "spider",
+          "dist": 7,
+          "hostile": true
+        },
+        {
+          "id": "entity:1194",
+          "type": "bee",
+          "dist": 10,
+          "hostile": false
+        },
+        {
+          "id": "entity:1062",
+          "type": "skeleton",
+          "dist": 16,
+          "hostile": true
+        },
+        {
+          "id": "entity:988",
+          "type": "bat",
+          "dist": 16,
+          "hostile": false
+        }
+      ],
+      "current": null
+    },
+    "questions": [],
+    "answers": [],
+    "encodeMs": 6.864374999946449,
+    "engineLatencyMs": 0,
+    "engineSkipped": true,
+    "action": {
+      "skill": "flee"
+    },
+    "ruleFired": "safety_low_health",
+    "skillEvents": [
+      {
+        "skill": "flee",
+        "type": "started",
+        "timestamp": 1793655176235
+      },
+      {
+        "skill": "flee",
+        "type": "done",
+        "timestamp": 1793655176235
+      }
+    ],
+    "currentBefore": null
+  },
+  "expect": null
+}

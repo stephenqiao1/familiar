@@ -84,7 +84,7 @@ export function suddenThings(bot: EncodableBot, things: (Nearby & Sighted)[], se
  */
 export function unseenHostileHeard(mobs: Near["mobs"], positionOfMob: (id: string) => Vec3 | null): Near["heard"] {
   return mobs
-    .filter((m) => m.hostile && m.seen === false && m.dist <= PRESENCE.within)
+    .filter((m) => m.hostile && m.seen === false && m.dist <= PRESENCE.within && ((m.speed ?? 0) > 0.15 || (m.reachable && m.dist <= 5)))
     .flatMap((m) => {
       const at = positionOfMob(m.id);
       return at && m.bearing ? [{ type: "presence", bearing: m.bearing, dist: m.dist, position: whole(at), loudness: PRESENCE.loudness }] : [];
@@ -109,6 +109,32 @@ export function gazeOf(bot: EncodableBot, things: (Nearby & Sighted)[]): Minecra
   const degrees = Math.round((((bot.entity.yaw ?? 0) * 180) / Math.PI) % 360);
   const pitch = Math.round(((bot.entity.pitch ?? 0) * 180) / Math.PI) || 0;
   return { id: ahead?.id ?? null, yaw: (degrees + 360) % 360, pitch };
+}
+
+function clearLineFrom(bot: EncodableBot, from: Vec3, to: Vec3): boolean {
+  if (!bot.world?.raycast) return true;
+  const distance = from.distanceTo(to);
+  if (distance < 0.5) return true;
+  return bot.world.raycast(from, to.minus(from).scaled(1 / distance), Math.max(0, distance - 0.9), (block) => block.boundingBox === "block" && block.transparent !== true) === null;
+}
+
+/** Which nearby thing (or "self" for this bot) another player's head yaw points toward, when their yaw is known. */
+export function peerLookingAt(bot: EncodableBot, peerId: string, things: Nearby[]): string | null | undefined {
+  const entity = peerId.startsWith("entity:") ? bot.entities[peerId.slice(7)] : undefined;
+  if (!entity || entity.yaw === undefined) return undefined;
+  const peerEyes = entity.position.offset(0, (entity.height ?? 1.62) * 0.9, 0);
+  if (!sightOf(bot, peerEyes).seen && entity.position.distanceTo(bot.entity.position) > 2) return undefined;
+  const Candidates: { id: string; at: Vec3; dist: number }[] = [
+    { id: "self", at: bot.entity.position.offset(0, 1, 0), dist: entity.position.distanceTo(bot.entity.position) },
+    ...things
+      .filter((t) => t.id !== peerId)
+      .flatMap((t) => {
+        const at = positionOf(bot, t.id);
+        return at ? [{ id: t.id, at, dist: entity.position.distanceTo(at) }] : [];
+      }),
+  ];
+  const hit = Candidates.filter((c) => c.dist <= 16 && Math.abs(bearingOf(entity.position, entity.yaw!, c.at).angle) <= GAZE_WITHIN * 1.5 && clearLineFrom(bot, peerEyes, c.at)).sort((a, b) => a.dist - b.dist)[0];
+  return hit?.id ?? null;
 }
 
 /** Whether a bearing is in the sharp middle of the view. */

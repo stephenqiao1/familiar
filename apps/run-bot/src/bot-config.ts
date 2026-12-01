@@ -2,38 +2,42 @@ import { readFile } from "node:fs/promises";
 import {
   DEFAULT_FOCUS,
   DEFAULT_NORADRENALINE,
+  DEFAULT_OXYTOCIN,
   DEFAULT_PATIENCE,
   DEFAULT_PERSONALITY,
   focusProblem,
   noradrenalineProblem,
+  oxytocinProblem,
   patienceProblem,
   personalityProblem,
   type DopaminePersonality,
   type FocusSettings,
   type NoradrenalineSettings,
+  type OxytocinSettings,
   type PatienceSettings,
 } from "@familiar/neuromodulators";
+import { DEFAULT_POSTURE, postureProblem, type PostureSettings } from "@familiar/minecraft";
 import {
   DEFAULT_DEFENCE,
-  defenceProblem,
-  type DefenceSettings,
   DEFAULT_LOCOMOTION,
   DEFAULT_MEDULLA,
   DEFAULT_REFLEXES,
+  defenceProblem,
   locomotionProblem,
   medullaProblem,
-  DEFAULT_POSTURE,
-  postureProblem,
-  type PostureSettings,
   reflexesProblem,
+  type DefenceSettings,
   type LocomotionSettings,
   type MedullaSettings,
   type ReflexSettings,
-} from "@familiar/minecraft";
+} from "@familiar/minecraft-brain";
 import { DEFAULT_SELECTION, selectionProblem, type SelectionSettings } from "@familiar/basal-ganglia";
 import { DEFAULT_DRIVES, drivesProblem, type DriveSettings } from "@familiar/region-hypothalamus";
 import { DEFAULT_THALAMUS, thalamusProblem, type ThalamusSettings } from "@familiar/region-thalamus";
 import { cingulateProblem, DEFAULT_CINGULATE, type CingulateReaders, type CingulateSettings } from "@familiar/region-cingulate";
+import { DEFAULT_FRONTOPOLAR, frontopolarProblem, type FrontopolarReaders, type FrontopolarSettings } from "@familiar/region-frontopolar";
+import { DEFAULT_TPJ, tpjProblem, type TpjReaders, type TpjSettings } from "@familiar/region-tpj";
+import { DEFAULT_LANGUAGE, languageProblem, type LanguageReaders, type LanguageSettings } from "@familiar/region-language";
 import { DEFAULT_INSULA, insulaProblem, type InsulaSettings } from "@familiar/region-insula";
 import { cortexProblem, DEFAULT_CORTEX, type CortexSettings } from "@familiar/neocortex";
 import { cerebellumProblem, DEFAULT_CEREBELLUM, type CerebellumSettings } from "@familiar/region-cerebellum";
@@ -88,6 +92,14 @@ export interface BotConfig {
   insula: InsulaSettings;
   /** The cingulate: how trouble is gathered and weighed, and the budget for thinking. */
   cingulate: CingulateSettings;
+  /** The frontopolar cortex: paused-branch timekeeping, prospective cues, unchosen alternatives, and habit vs plan arbitration. */
+  frontopolar: FrontopolarSettings;
+  /** Parochial social bonding (oxytocin & synchronous hearth warmth). */
+  oxytocin: OxytocinSettings;
+  /** Temporoparietal junction (TPJ): Theory of Mind, joint attention, and dyadic joint goals. */
+  tpj: TpjSettings;
+  /** Broca's & Wernicke's language areas: comprehension, lexical grounding, inner speech, and turn-taking speech. */
+  language: LanguageSettings;
 }
 
 export interface MemorySettings {
@@ -119,7 +131,7 @@ function memoryProblem(memory: MemorySettings): string | null {
 export async function loadBotConfig(name: string, file = DEFAULT_BOTS_FILE): Promise<BotConfig> {
   const bots = await readBots(file);
   const entry = bots[name] as
-    | { personality?: Partial<DopaminePersonality>; patience?: Partial<PatienceSettings>; noradrenaline?: Partial<NoradrenalineSettings>; focus?: Partial<FocusSettings>; brainstem?: Partial<BrainstemSettings> & { arousalGate?: number }; locomotion?: Partial<LocomotionSettings>; reflexes?: Partial<ReflexSettings>; medulla?: Partial<MedullaSettings>; colliculus?: Partial<ColliculusSettings> & { fieldOfView?: number }; thalamus?: Partial<ThalamusSettings>; posture?: Partial<PostureSettings>; defence?: Partial<DefenceSettings>; arousal?: Partial<ArousalSettings>; drives?: Partial<DriveSettings>; selection?: Partial<SelectionSettings>; memory?: Partial<MemorySettings>; amygdala?: Partial<Omit<AmygdalaSettings, "readers">> & { readers?: Partial<AmygdalaReaders> }; cerebellum?: Partial<Omit<CerebellumSettings, "bounds">>; cortex?: Partial<CortexSettings>; insula?: Partial<InsulaSettings>; cingulate?: Partial<Omit<CingulateSettings, "readers">> & { readers?: Partial<CingulateReaders> } }
+    | { personality?: Partial<DopaminePersonality>; patience?: Partial<PatienceSettings>; noradrenaline?: Partial<NoradrenalineSettings>; focus?: Partial<FocusSettings>; oxytocin?: Partial<OxytocinSettings>; brainstem?: Partial<BrainstemSettings> & { arousalGate?: number }; locomotion?: Partial<LocomotionSettings>; reflexes?: Partial<ReflexSettings>; medulla?: Partial<MedullaSettings>; colliculus?: Partial<ColliculusSettings> & { fieldOfView?: number }; thalamus?: Partial<ThalamusSettings>; posture?: Partial<PostureSettings>; defence?: Partial<DefenceSettings>; arousal?: Partial<ArousalSettings>; drives?: Partial<DriveSettings>; selection?: Partial<SelectionSettings>; memory?: Partial<MemorySettings>; amygdala?: Partial<Omit<AmygdalaSettings, "readers">> & { readers?: Partial<AmygdalaReaders> }; cerebellum?: Partial<Omit<CerebellumSettings, "bounds">>; cortex?: Partial<CortexSettings>; insula?: Partial<InsulaSettings>; cingulate?: Partial<Omit<CingulateSettings, "readers">> & { readers?: Partial<CingulateReaders> }; frontopolar?: Partial<Omit<FrontopolarSettings, "readers">> & { readers?: Partial<FrontopolarReaders> }; tpj?: Partial<Omit<TpjSettings, "readers">> & { readers?: Partial<TpjReaders> }; language?: Partial<Omit<LanguageSettings, "readers">> & { readers?: Partial<LanguageReaders> } }
     | undefined;
   const personality = { ...DEFAULT_PERSONALITY, ...entry?.personality };
   const patience = { ...DEFAULT_PATIENCE, ...entry?.patience };
@@ -153,9 +165,13 @@ export async function loadBotConfig(name: string, file = DEFAULT_BOTS_FILE): Pro
   const insula = { ...DEFAULT_INSULA, ...entry?.insula };
   // A bot may give only some of the readers; the rest keep their defaults.
   const cingulate = { ...DEFAULT_CINGULATE, ...entry?.cingulate, readers: { ...DEFAULT_CINGULATE.readers, ...entry?.cingulate?.readers } };
-  const problem = personalityProblem(personality) ?? patienceProblem(patience) ?? noradrenalineProblem(noradrenaline) ?? focusProblem(focus) ?? brainstemProblem(brainstem) ?? locomotionProblem(locomotion) ?? reflexesProblem(reflexes) ?? medullaProblem(medulla) ?? postureProblem(posture) ?? colliculusProblem(colliculus) ?? defenceProblem(defence) ?? arousalProblem(arousal) ?? drivesProblem(drives) ?? thalamusProblem(thalamus) ?? selectionProblem(selection) ?? memoryIssue ?? amygdalaProblem(amygdala) ?? cerebellumProblem(cerebellum) ?? cortexProblem(cortex) ?? insulaProblem(insula) ?? cingulateProblem(cingulate);
+  const frontopolar = { ...DEFAULT_FRONTOPOLAR, ...entry?.frontopolar, readers: { ...DEFAULT_FRONTOPOLAR.readers, ...entry?.frontopolar?.readers } };
+  const oxytocin = { ...DEFAULT_OXYTOCIN, ...entry?.oxytocin };
+  const tpj = { ...DEFAULT_TPJ, ...entry?.tpj, readers: { ...DEFAULT_TPJ.readers, ...entry?.tpj?.readers } };
+  const language = { ...DEFAULT_LANGUAGE, ...entry?.language, readers: { ...DEFAULT_LANGUAGE.readers, ...entry?.language?.readers } };
+  const problem = personalityProblem(personality) ?? patienceProblem(patience) ?? noradrenalineProblem(noradrenaline) ?? focusProblem(focus) ?? oxytocinProblem(oxytocin) ?? brainstemProblem(brainstem) ?? locomotionProblem(locomotion) ?? reflexesProblem(reflexes) ?? medullaProblem(medulla) ?? postureProblem(posture) ?? colliculusProblem(colliculus) ?? defenceProblem(defence) ?? arousalProblem(arousal) ?? drivesProblem(drives) ?? thalamusProblem(thalamus) ?? selectionProblem(selection) ?? memoryIssue ?? amygdalaProblem(amygdala) ?? cerebellumProblem(cerebellum) ?? cortexProblem(cortex) ?? insulaProblem(insula) ?? cingulateProblem(cingulate) ?? frontopolarProblem(frontopolar) ?? tpjProblem(tpj) ?? languageProblem(language);
   if (problem) throw new Error(`${file}: bot "${name}": ${problem}`);
-  return { personality, patience, noradrenaline, focus, brainstem, locomotion, reflexes, medulla, posture, colliculus, defence, arousal, drives, thalamus, selection, memory, amygdala, cerebellum, cortex, insula, cingulate };
+  return { personality, patience, noradrenaline, focus, brainstem, locomotion, reflexes, medulla, posture, colliculus, defence, arousal, drives, thalamus, selection, memory, amygdala, cerebellum, cortex, insula, cingulate, frontopolar, oxytocin, tpj, language };
 }
 
 /** The file's bots by name; none if the file is missing. Throws if it exists but is not valid. */

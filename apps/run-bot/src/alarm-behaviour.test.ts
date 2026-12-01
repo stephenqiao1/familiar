@@ -6,7 +6,8 @@ import { NO_SELECTION } from "@familiar/basal-ganglia";
 import type { Candidate, Skill, State } from "@familiar/contracts";
 import { createWorkspace } from "@familiar/core";
 import { createMemory, createMemoryRegion, feelingNear, memoryNotes } from "@familiar/memory";
-import { needsNow, placeOf, playerInstinct, playerMemories, SCHEMA_VERSION, type MinecraftStateData } from "@familiar/minecraft";
+import { SCHEMA_VERSION, type MinecraftStateData } from "@familiar/minecraft";
+import { needsNow, placeOf, playerInstinct, playerMemories } from "@familiar/minecraft-brain";
 import {
   createNoradrenalineRegion,
   createPersistence,

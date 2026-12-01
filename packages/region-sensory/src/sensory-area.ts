@@ -116,7 +116,8 @@ export function createSensoryArea(options: SensoryOptions): Area {
 
       // What the area above says to expect: broken, it counts fully.
       const unread: string[] = [];
-      for (const expected of feedback?.goal?.expect ?? []) {
+      const goal = feedback ? feedback.goal : ws.goal;
+      for (const expected of goal?.expect ?? []) {
         const [what, when] = [options.parse?.(expected.what) ?? null, expected.when === undefined ? null : (options.parse?.(expected.when) ?? null)];
         if (!what || (expected.when !== undefined && !when)) {
           unread.push(what ? expected.when! : expected.what);

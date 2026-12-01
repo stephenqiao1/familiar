@@ -1,70 +1,84 @@
 import { bodyFirst, CONFLICT_SIGNAL, createBasalGanglia, createGoalChannel, createGoalStack, DEFAULT_SELECTION, heldBack, desperateEasesRestraint, HABIT_SIGNAL, share, type SelectionSettings, type Striatum, givenUp, holdForWant, learnedValue, restraint, restYields, standingChoice, stay, switching, urgeLoosensStay } from "@familiar/basal-ganglia";
-import { patienceOf, selectionInputs, type SelectionParts } from "./selection-inputs.js";
-import { bodyOf, partsOf } from "./body-channels.js";
-export { patienceOf } from "./selection-inputs.js";
+export { patienceOf } from "@familiar/minecraft-brain";
 export { createOldArbiter } from "./old-arbiter.js";
 import { BURST_SIGNAL, createThalamusRegion, DEFAULT_THALAMUS, type ThalamusSettings } from "@familiar/region-thalamus";
-import { createWantsInView } from "./wants.js";
 import { COMPETE, createHypothalamusRegion, DEFAULT_DRIVES, describeDrives, DESPERATE_SIGNAL, pressing, STRESS_SIGNAL, UNMET_SIGNAL, type DriveSettings, type Need, type TargetMemory } from "@familiar/region-hypothalamus";
-import { createDriveWatch, createReliefIndex, stressOnOutlook } from "./drives.js";
 import type { Arbiter, Candidate, DecisionEngine, Goal, NeedReading, Planner, Region, Skill, State, Step, Workspace } from "@familiar/contracts";
 import { createCerebellumRegion, LARGE_MISMATCH, MISMATCH_SIGNAL, type CerebellumOptions } from "@familiar/region-cerebellum";
 import { APPEAL_SIGNAL, createAmygdalaRegion, FEAR_SIGNAL, MATTERS_SIGNAL, NO_READERS, type AmygdalaOptions } from "@familiar/region-amygdala";
 import { createMemoryRegion, memoryNotes, notableMemories, type MemoryStore, type Place, type PlaceKeeper } from "@familiar/memory";
+import { DEFAULT_POSTURE, menuSkills, type PostureNotes, type PostureSettings } from "@familiar/minecraft";
 import {
   approachableThings,
-  conditionsNote,
-  playerSensory,
-  RETREAT_GOAL,
-  rememberedThings,
   asleep,
-  curiosity,
-  effortSpent,
-  describeSituation,
-  leaningOf,
-  menuSkills,
-  moved,
-  placeOf,
-  startleOf,
-  playerBrainstem,
-  playerFocus,
-  playerInstinct,
-  playerInsula,
-  withFeeling,
-  playerMemories,
-  createPlayerReflexes,
-  DEFAULT_MEDULLA,
-  medullaUrges,
-  DEFAULT_DEFENCE,
-  threatLevel,
-  type DefenceSettings,
-  playerColliculus,
-  playerThalamus,
-  DEFAULT_POSTURE,
-  wasDisplaced,
-  type PostureNotes,
-  type PostureSettings,
-  playerVitals,
-  type MedullaSettings,
-  type ReflexSettings,
   bodyNeeds,
+  bodyOf,
+  conditionsNote,
+  createCallCounter,
+  createDriveWatch,
+  createPlayerReflexes,
+  createReliefIndex,
+  curiosity,
+  DEFAULT_DEFENCE,
+  DEFAULT_MEDULLA,
+  describeSituation,
+  effortSpent,
+  HABIT_YIELDS_AT,
+  leaningOf,
   livesOf,
+  medullaUrges,
+  moved,
   needsNow,
   newLife,
+  partsOf,
+  patienceOf,
+  placeOf,
+  playerBrainstem,
+  playerCingulate,
+  playerColliculus,
   playerDayTime,
+  playerFocus,
+  playerFrontopolar,
+  playerInstinct,
+  playerInsula,
+  playerLanguage,
+  playerMemories,
   playerNeeds,
-  TARGET_ADJUSTMENTS,
-  playerRewards,
-  sleptThroughNight,
-  sayNeed,
+  playerOxytocinMoment,
   playerReticular,
+  playerRewards,
+  playerSensory,
+  playerThalamus,
+  playerTpj,
+  playerVitals,
   REFLEX_NOTE,
+  rememberedThings,
+  RETREAT_GOAL,
+  sayNeed,
+  selectionInputs,
   situationOf,
   skillsToward,
+  sleptThroughNight,
+  socialNeeds,
+  startleOf,
+  stressOnOutlook,
+  surpriseKept,
+  TARGET_ADJUSTMENTS,
   thingsInView,
+  threatLevel,
+  troubleNote,
+  wasDisplaced,
   watchedThings,
+  withFeeling,
+  withLanguage,
+  withSocial,
+  type DefenceSettings,
+  type MedullaSettings,
+  type PlayerLearned,
+  type ReflexSettings,
+  type SelectionParts,
   type Storage,
-} from "@familiar/minecraft";
+} from "@familiar/minecraft-brain";
 import {
   ALARM_JUMP_SIGNAL,
   ALARM_SIGNAL,
@@ -75,7 +89,10 @@ import {
   WANT_SIGNAL,
   createDopamineRegion,
   createFocusRegion,
+  createOxytocinRegion,
+  DEFAULT_OXYTOCIN,
   justNoticed,
+  type BondStore,
   type Cue,
   createNoradrenalineRegion,
   gettingNowhere,
@@ -101,6 +118,7 @@ import {
   switchMarginFactor,
   SWITCHING_SIGNAL,
   type DopaminePersonality,
+  type OxytocinSettings,
   type RewardRule,
   type FocusSettings,
   type NoradrenalineSettings,
@@ -130,9 +148,8 @@ import {
   type ArousalSettings,
   DEFAULT_COLLICULUS,
   FULL,
-  PAIN_SIGNAL,
-  TIRED_SIGNAL,
-  VITALS_SIGNAL,
+  HURT_SIGNAL,
+  SICK_SIGNAL,
   LOADED_SIGNAL,
   STARTLE_SIGNAL,
   UPPER_PAUSED_SIGNAL,
@@ -142,17 +159,16 @@ import {
 } from "@familiar/region-brainstem";
 import { areaOf, areaRegions, DEFAULT_CORTEX, NO_CONDITIONS, type Conditions, type CortexSettings } from "@familiar/neocortex";
 import { createCingulateRegion, DEFAULT_CINGULATE, INWARD_SIGNAL, LEAVE_IT, rateScale, TRY_HARDER_AT, WAKE_ABOVE, type CingulateSettings } from "@familiar/region-cingulate";
-import { createCallCounter, playerCingulate, troubleNote } from "./cingulate.js";
-import { HABIT_YIELDS_AT } from "./habits.js";
+import { createFrontopolarRegion, DEFAULT_FRONTOPOLAR, DELIBERATE_YIELDS_AT, EXPLORE_SIGNAL, FRONTOPOLAR_WAKE_GAP_MS, type FrontopolarSettings } from "@familiar/region-frontopolar";
+import { COMPREHENSION_SIGNAL, createLanguageRegion, DEFAULT_LANGUAGE, INNER_SPEECH_SIGNAL, LANGUAGE_WAKE_GAP_MS, type GroundedLexicon, type LanguageSettings } from "@familiar/region-language";
+import { createTpjRegion, DEFAULT_TPJ, type RootLexicon, type TpjSettings } from "@familiar/region-tpj";
 import { createInsulaRegion, DEFAULT_INSULA, told, type InsulaSettings } from "@familiar/region-insula";
 import { createInstinctArea } from "@familiar/region-instinct";
 import { createMotorArea, type Chunks, type MotorOptions, type Stuck } from "@familiar/region-motor";
 import type { LearnedStore } from "./learned-skills.js";
-import type { PlayerLearned } from "./prefrontal.js";
 import { createPrefrontalArea, type Notes } from "@familiar/region-prefrontal";
 import { createReflexRegion, REFLEX_SIGNAL } from "@familiar/region-reflex";
 import { createSensoryArea, STRONG_SURPRISE, UNEXPECTED_SIGNAL, type Surprise, type UsualSource } from "@familiar/region-sensory";
-import { surpriseKept } from "./surprise.js";
 
 /** A review looks back over this long: one day in the game. */
 const DAY_MS = 20 * 60_000;
@@ -219,7 +235,7 @@ export interface BrainParts<Ctx> {
   whyNoSleep?: () => string | null;
   /** This bot's drives: how its needs are read, look ahead, compete and wear it down (from bots.json). Default: all on. */
   drives?: DriveSettings;
-  /** This bot's thalamus: what the deciding layers are told of the state (from bots.json). Default: everything in the budget, field of view off. */
+  /** This bot's thalamus: what the deciding layers are told of the state (from bots.json). Default: everything in the budget, field of view on. */
   thalamus?: ThalamusSettings;
   /** What the bot has learned about how much is enough. Default: it learns nothing. */
   targets?: TargetMemory;
@@ -245,8 +261,20 @@ export interface BrainParts<Ctx> {
   cerebellum?: CerebellumOptions;
   /** This bot's insula: how it feels, and what the deciding layers are told of that (from bots.json). Default: all on, the line beside the numbers. */
   insula?: InsulaSettings;
-  /** This bot's cingulate: how trouble is gathered and weighed (from bots.json). Default: all on. In shadow so far: nothing reads it. */
+  /** This bot's cingulate: how trouble is gathered and weighed, and how far each reader takes it (from bots.json). Default: all on. */
   cingulate?: CingulateSettings;
+  /** This bot's frontopolar cortex: paused-branch timekeeping, prospective cues, unchosen alternatives, and habit vs plan arbitration (from bots.json). Default: all on. */
+  frontopolar?: FrontopolarSettings;
+  /** Parochial partner bonds (`bonds.json`): when provided, activates `affiliation`, `oxytocin` and `tpj`. */
+  bonds?: BondStore;
+  /** Grounded lexicon (`lexicon.json`), updated by Wernicke's grounding (or TPJ fallback) as utterances are heard. */
+  lexicon?: GroundedLexicon | RootLexicon;
+  /** Oxytocin social-bonding temperament (from bots.json). */
+  oxytocin?: OxytocinSettings;
+  /** Temporoparietal junction settings (from bots.json). */
+  tpj?: TpjSettings;
+  /** Broca's & Wernicke's language settings (from bots.json). Default: all on. */
+  language?: LanguageSettings;
   /** This bot's cortex: the motor area, conditions, graded hold-backs and the goal channel (from bots.json). Default: all on. */
   cortex?: CortexSettings;
   /** The game side's vocabulary of conditions, for a step's "done when". Default: none, so no step is one the code can judge. */
@@ -257,7 +285,7 @@ export interface BrainParts<Ctx> {
   notes?: Notes;
   /** What is usual in each place, as the hippocampus's map has it, for the sensory area. Default: nothing is known, so only a broken expectation is a surprise. */
   usual?: UsualSource;
-  /** What the bot has learned, for the prefrontal cortex: in a few lines, and as a check of a plan's steps (to the trace only so far). Default: neither. */
+  /** What the bot has learned, for the prefrontal cortex: shown in a few lines (`cortex.worth`), and used to check and send back poor steps (`cortex.check`). Default: neither. */
   learned?: PlayerLearned;
   /** Told how each step the motor area carried out ended (for the record of steps). Default: nothing is told. */
   stepEnded?: MotorOptions["stepEnded"];
@@ -323,6 +351,52 @@ export function createBrain<Ctx>(parts: BrainParts<Ctx>, only?: string[]): Regio
   // The cingulate: with it left out (or its gathering off) no trouble is read.
   const cingulate = parts.cingulate ?? DEFAULT_CINGULATE;
   const hasCingulate = cingulate.gather > 0 && (!only || only.includes("cingulate"));
+  // The frontopolar cortex: manages paused branches, prospective cues, unchosen alternatives and habit vs plan arbitration.
+  const frontopolar = parts.frontopolar ?? DEFAULT_FRONTOPOLAR;
+  const hasFrontopolar = (frontopolar.branch > 0 || frontopolar.prospective > 0 || frontopolar.alternative > 0 || frontopolar.arbitrate > 0) && (!only || only.includes("frontopolar"));
+  const oxytocin = parts.oxytocin ?? DEFAULT_OXYTOCIN;
+  const tpj = parts.tpj ?? DEFAULT_TPJ;
+  const language = parts.language ?? DEFAULT_LANGUAGE;
+  const hasOxytocin = Boolean(parts.bonds) && (!only || only.includes("oxytocin"));
+  const hasLanguage = !only || only.includes("language");
+  const languageActive = hasLanguage && (language.wernicke > 0 || language.broca > 0 || language.innerSpeech > 0 || language.grounding > 0);
+  const groundedLexicon: GroundedLexicon | undefined =
+    parts.lexicon && "groundedCount" in parts.lexicon ? parts.lexicon : undefined;
+  const hasTpj = Boolean(parts.bonds) && tpj.enabled > 0 && (!only || only.includes("tpj"));
+  const readsFrontopolar = (reader: keyof FrontopolarSettings["readers"]) => (hasFrontopolar ? frontopolar.readers[reader] : 0);
+  const readsLanguage = (reader: keyof LanguageSettings["readers"]) => (languageActive ? language.readers[reader] : 0);
+  let lastFrontopolarNote: { note: string; at: number } | null = null;
+  const frontopolarUrgent = (ws: Workspace): { key: string; note: string } | null => {
+    if (!(readsFrontopolar("planner") > 0)) return null;
+    const note = ws.frontopolar?.note ?? null;
+    if (!note) return null;
+    if (lastFrontopolarNote && (lastFrontopolarNote.note === note || ws.state.timestamp - lastFrontopolarNote.at < FRONTOPOLAR_WAKE_GAP_MS)) return null;
+    lastFrontopolarNote = { note, at: ws.state.timestamp };
+    return { key: `frontopolar ${ws.state.timestamp} ${note.slice(0, 32)}`, note };
+  };
+  const frontopolarWorthWaking = (ws: Workspace) =>
+    readsFrontopolar("planner") > 0 &&
+    ws.frontopolar?.note !== null &&
+    ws.frontopolar?.note !== undefined &&
+    (!lastFrontopolarNote || (lastFrontopolarNote.note !== ws.frontopolar.note && ws.state.timestamp - lastFrontopolarNote.at >= FRONTOPOLAR_WAKE_GAP_MS));
+  let lastLanguageNote: { note: string; at: number } | null = null;
+  const languageUrgent = (ws: Workspace): { key: string; note: string } | null => {
+    if (!(readsLanguage("planner") > 0)) return null;
+    const note = ws.language?.note ?? null;
+    if (!note) return null;
+    if (lastLanguageNote && (lastLanguageNote.note === note || ws.state.timestamp - lastLanguageNote.at < LANGUAGE_WAKE_GAP_MS)) return null;
+    lastLanguageNote = { note, at: ws.state.timestamp };
+    return { key: `language ${ws.state.timestamp} ${note.slice(0, 32)}`, note: `Heard from a campmate — ${note}. Plan with this in mind.` };
+  };
+  const languageWorthWaking = (ws: Workspace) =>
+    readsLanguage("planner") > 0 &&
+    ws.language?.note !== null &&
+    ws.language?.note !== undefined &&
+    (!lastLanguageNote || (lastLanguageNote.note !== ws.language.note && ws.state.timestamp - lastLanguageNote.at >= LANGUAGE_WAKE_GAP_MS));
+  const watchedByGoals = (kind: string, ws: Workspace) =>
+    (ws.goal?.watchFor.includes(kind) ?? false) ||
+    (readsFrontopolar("colliculus") > 0 && (ws.frontopolar?.watchFor.includes(kind) ?? false)) ||
+    (readsLanguage("colliculus") > 0 && Boolean(ws.language?.latest?.referent) && ws.language!.latest!.referent === kind);
   /** At quiet rest with no trouble the bot looks inward: memories are sorted then, and the planner reviews its notes. */
   const looksInward = hasCingulate && cingulate.inward > 0;
   // WHO READS THE CINGULATE. Each reader goes by it as far as its own strength says; at 0 (or with no cingulate) it keeps the rule it had before.
@@ -354,10 +428,6 @@ export function createBrain<Ctx>(parts: BrainParts<Ctx>, only?: string[]): Regio
   let unsaid: { key: string; note: string; at: number } | null = null;
   /** When the newest event of trouble the planner has been given began. */
   let newestTold = 0;
-  /** The amygdala's latest surprise, for how changeable things are (taken once). */
-  let harmSurprise = 0;
-  /** The surprise dopamine felt this tick, for the insula's mood (taken once). */
-  let surprised: number | null = null;
   // The motor area carries out steps the code can judge: with it or the conditions off, no step is one.
   const hasMotor = cortex.motor > 0 && (!only || only.includes(MOTOR));
   const conditions = hasMotor ? conditionsIn(cortex, parts.conditions) : NO_CONDITIONS;
@@ -400,14 +470,12 @@ export function createBrain<Ctx>(parts: BrainParts<Ctx>, only?: string[]): Regio
   const restIsNeed = drives.body > 0 && (!only || (only.includes("hypothalamus") && only.includes("medulla"))) && medulla.vitals > 0;
   // The brainstem sets how strongly each soft reflex and each upkeep urge fires (alarm, bravery, the goal's hold-backs).
   // The upkeep urges take a goal's hold-backs, but not alarm or bravery: needing air is no weaker for being calm.
-  const upkeepGain = hasBrainstem && brainstem.holdBack > 0 ? createReflexGain({ settings: brainstem, alarmOf: () => NEUTRAL_ALARM, leaningOf: () => null, graded: cortex.holdBack }) : undefined;
-  const gainOf = hasBrainstem && (brainstem.gains > 0 || brainstem.holdBack > 0) ? createReflexGain({ settings: brainstem, alarmOf, leaningOf, threatOf: (ws) => threatLevel(ws.state), graded: cortex.holdBack }) : undefined;
+  const targetKind = (target: string, ws: Workspace) => (target.startsWith("nearest:") ? target.slice("nearest:".length) : thingsInView(ws.state).find((t) => t.id === target)?.kind);
+  const upkeepGain = hasBrainstem && brainstem.holdBack > 0 ? createReflexGain({ settings: brainstem, alarmOf: () => NEUTRAL_ALARM, leaningOf: () => null, graded: cortex.holdBack, kindOf: targetKind }) : undefined;
+  const gainOf = hasBrainstem && (brainstem.gains > 0 || brainstem.holdBack > 0) ? createReflexGain({ settings: brainstem, alarmOf, leaningOf, threatOf: (ws) => threatLevel(ws.state), graded: cortex.holdBack, kindOf: targetKind }) : undefined;
   const level = (ws: Workspace, signal: string, otherwise = 0) => ws.signals[signal]?.value ?? otherwise;
   const up = (ws: Workspace, signal: string) => (ws.signals[signal]?.value ?? 0) > 0;
   // Over-aroused, instinct is offered fewer options (the far side of the inverted U).
-  const wants = createWantsInView();
-  /** What the colliculus has got used to, and how much of its salience each thing keeps. */
-  let damped: Record<string, number> = {};
   const instinct = playerInstinct(skills, ctx, (ws) => noradrenaline.widerOptions > 0 && (ws.signals[SEARCH_SIGNAL]?.value ?? 0) > WIDER_OPTIONS_ABOVE, parts.showPrimitives, (ws) => up(ws, FRAZZLED_SIGNAL));
   // The graded gate: with arousal low the deciding layers are called less often (never while asleep).
   // A call a signal has asked for at once (an alarm interrupt, a plan that just failed) is never held.
@@ -419,20 +487,27 @@ export function createBrain<Ctx>(parts: BrainParts<Ctx>, only?: string[]): Regio
     createPrefrontalArea({
       planner,
       describe: (ws) =>
-        describeSituation(ws, menu(), storage, [
-          ...memoryNotes(memory, placeOf(ws.state), ws.state.timestamp, (parts.attentionBudget?.() ?? NEUTRAL_BUDGET).remembered, parts.wayTo),
-          ...(hasBrainstem && brainstem.holdBack > 0 ? [REFLEX_NOTE] : []),
-          // (Told the feeling line alone, the planner is not also given the needs as numbers.)
-          ...(drives.tellPlanner > 0 && tell.numbers ? [describeDrives(ws.needs)].filter((line) => line !== null) : []),
-          // The words a step's "done when" and an expectation can be written in.
-          ...(vocabulary.forms.length ? [conditionsNote(vocabulary, [...new Set(needs(ws).flatMap((n) => [n.name, n.kind]))])] : []),
-        ]),
+        describeSituation(
+          ws,
+          menu(),
+          storage,
+          [
+            ...memoryNotes(memory, placeOf(ws.state), ws.state.timestamp, (parts.attentionBudget?.() ?? NEUTRAL_BUDGET).remembered, parts.wayTo),
+            ...(hasBrainstem && brainstem.holdBack > 0 ? [REFLEX_NOTE] : []),
+            // (Told the feeling line alone, the planner is not also given the needs as numbers.)
+            ...(drives.tellPlanner > 0 && tell.numbers ? [describeDrives(ws.needs)].filter((line) => line !== null) : []),
+            // The words a step's "done when" and an expectation can be written in.
+            ...(vocabulary.forms.length ? [conditionsNote(vocabulary, [...new Set(needs(ws).flatMap((n) => [n.name, n.kind]))])] : []),
+          ],
+          PLANNER,
+          cortex.situation,
+        ),
       guidance: (ws) => {
         const horizon = planningHorizon(patienceOf(ws, patience), patience.horizon);
         const notes = [...(up(ws, RETHINK_SIGNAL) ? [RETHINK_INSTRUCTION] : []), ...(up(ws, FRAZZLED_SIGNAL) ? [FRAZZLED_NOTE] : []), ...(horizon.instruction ? [horizon.instruction] : [])];
         return notes.length ? { ...horizon, instruction: notes.join(" ") } : horizon;
       },
-      paused: (ws) => up(ws, PLANNER_OFFLINE_SIGNAL) || up(ws, UPPER_PAUSED_SIGNAL) || held("planner", ws, reads("planner") > 0 ? worthWaking(ws) : up(ws, REPLAN_SIGNAL) || up(ws, BURST_SIGNAL) || freshStuck(stuckStep(ws), ws) || strongSurprise(ws) !== null),
+      paused: (ws) => up(ws, PLANNER_OFFLINE_SIGNAL) || up(ws, UPPER_PAUSED_SIGNAL) || held("planner", ws, (reads("planner") > 0 ? worthWaking(ws) : up(ws, REPLAN_SIGNAL) || up(ws, BURST_SIGNAL) || freshStuck(stuckStep(ws), ws) || strongSurprise(ws) !== null) || frontopolarWorthWaking(ws) || languageWorthWaking(ws)),
       wake: (ws) => up(ws, REPLAN_SIGNAL),
       // A stuck step (the motor area's report upward) wakes the planner at once, and it is told why.
       // So does a strong surprise (the sensory area's report upward): the place is not as it usually is, or an expectation broke.
@@ -445,7 +520,7 @@ export function createBrain<Ctx>(parts: BrainParts<Ctx>, only?: string[]): Regio
           // A new plan being wanted is the planner's own business (`wake` below brings it): by itself it is nothing to tell.
           const worthTelling = first !== undefined && (wake || (ws.trouble!.level >= LEAVE_IT.trouble && first.kinds.some((kind) => kind !== "replan")));
           // Trouble that has passed before the planner's turn came is still told, for a while.
-          if (!worthTelling) return unsaid && ws.state.timestamp - unsaid.at <= TOLD_WITHIN_MS ? { key: unsaid.key, note: unsaid.note, wait: true } : null;
+          if (!worthTelling) return frontopolarUrgent(ws) ?? languageUrgent(ws) ?? (unsaid && ws.state.timestamp - unsaid.at <= TOLD_WITHIN_MS ? { key: unsaid.key, note: unsaid.note, wait: true } : null);
           const stuck = first.kinds.includes("stuck step") ? stuckNow(ws) : null;
           // One telling for each event: the key moves on only when an event worth telling has begun since the last one told
           // (the strongest event changing, or one passing, is nothing new).
@@ -456,7 +531,8 @@ export function createBrain<Ctx>(parts: BrainParts<Ctx>, only?: string[]): Regio
         const stuck = stuckStep(ws);
         if (stuck && freshStuck(stuck, ws)) return { key: stuck.at, note: `Step ${stuck.step + 1} of the current goal ("${stuck.text}") is stuck: ${stuck.why}. Plan another way.` };
         const surprise = strongSurprise(ws);
-        return surprise && { key: `surprise ${surprise.at} ${surprise.kind}`, note: `Something is not as expected: ${surprise.why}. Plan with that in mind.` };
+        if (surprise) return { key: `surprise ${surprise.at} ${surprise.kind}`, note: `Something is not as expected: ${surprise.why}. Plan with that in mind.` };
+        return frontopolarUrgent(ws) ?? languageUrgent(ws);
       },
       checkable,
       ...(parts.learned ? { learned: { worth: (ws) => parts.learned!.worth(ws, menu().map((s) => s.name)), check: parts.learned.check, show: cortex.worth, sendBack: cortex.check, exempt: (ws, woken) => woken !== null && level(ws, ALARM_SIGNAL) >= NEUTRAL_ALARM } } : {}),
@@ -497,12 +573,12 @@ export function createBrain<Ctx>(parts: BrainParts<Ctx>, only?: string[]): Regio
     // The hypothalamus: reads every need once and shares the reading. Straight after the medulla, so everything
     // after it uses this tick's needs. Left out (--regions), each reader works the same reading out from the state.
     createHypothalamusRegion({
-      needs: [...playerNeeds, ...bodyNeeds(drives.body)],
+      needs: [...playerNeeds, ...bodyNeeds(drives.body), ...(parts.bonds && tpj.enabled > 0 ? socialNeeds(1, parts.bonds) : [])],
       inner: [bored],
       settings: drives,
       // What wears the body down besides its needs. Alarm is last tick's (noradrenaline runs later).
       // Fear (the amygdala's, last tick's too) wears it down while it lasts, harm or no harm.
-      load: (ws) => ({ alarm: alarmOf(ws), pain: level(ws, PAIN_SIGNAL), poorVitals: 1 - level(ws, VITALS_SIGNAL, 1), fear: fears.stress * level(ws, FEAR_SIGNAL) }),
+      load: (ws) => ({ alarm: alarmOf(ws), hurt: level(ws, HURT_SIGNAL), sick: level(ws, SICK_SIGNAL), fear: fears.stress * level(ws, FEAR_SIGNAL) }),
       dayTime: playerDayTime,
       adjustments: TARGET_ADJUSTMENTS,
       ...(parts.targets ? { targets: parts.targets } : {}),
@@ -514,6 +590,7 @@ export function createBrain<Ctx>(parts: BrainParts<Ctx>, only?: string[]): Regio
     }), //                                                                                  layer 0, every tick
     createBrainstemRegion({
       ...playerBrainstem(skills, ctx, parts.sore, { unsteady: posture.unsteady, ...(parts.postureNotes ? { notes: parts.postureNotes } : {}) }),
+      ...(cortex.veto > 0 ? { vetoable: (name: string) => menu().some((s) => s.name === name) } : {}),
       settings: brainstem,
       defenceStrengths: defence,
       alarmOf,
@@ -529,17 +606,14 @@ export function createBrain<Ctx>(parts: BrainParts<Ctx>, only?: string[]): Regio
       alarmOf,
       hardReflex: (ws) => level(ws, REFLEX_SIGNAL) >= 1,
       // Stress keeps the body up only by what is not tiredness itself (being tired is one of the things that wears it down).
-      stressOf: (ws) => Math.max(0, level(ws, STRESS_SIGNAL) - level(ws, TIRED_SIGNAL)),
+      stressOf: (ws) => level(ws, STRESS_SIGNAL),
       // (How far that reaches is the bot's arousal.stress.)
     }), //                                                                                  layer 0, every tick
     // The colliculus: the fast map of where things are and how sudden. It turns the head; left out (--regions), nothing does.
     createColliculusRegion({
       ...playerColliculus(skills, channels || parts.sameTime, colliculus.elevation, !channels),
+      ...(readsFrontopolar("colliculus") > 0 || readsLanguage("colliculus") > 0 ? { watched: watchedByGoals } : {}),
       settings: colliculus,
-      // What dopamine wants in view right now draws the eye too (worked out there, last tick).
-      wantOf: (kind) => wants.of(kind),
-      // What it has got used to, for the thalamus (which tells the deciding layers less of it).
-      onDamped: (now) => (damped = now),
       alarmOf,
       arousalOf: (ws) => level(ws, AROUSAL_SIGNAL, 0.5),
       waryOf: (ws) => level(ws, WARY_SIGNAL),
@@ -553,6 +627,15 @@ export function createBrain<Ctx>(parts: BrainParts<Ctx>, only?: string[]): Regio
         ...playerFocus(memory),
         ...(focus.orienting > 0 ? [justNoticed((ws) => focus.orienting * level(ws, ORIENTING_SIGNAL))] : []),
         ...(fears.focus > 0 ? [{ name: "promising", read: (ws: Workspace) => fears.focus * level(ws, APPEAL_SIGNAL) }] : []),
+        ...(readsLanguage("focus") > 0
+          ? [
+              {
+                name: "language",
+                read: (ws: Workspace) =>
+                  readsLanguage("focus") * Math.max(0.35 * level(ws, COMPREHENSION_SIGNAL), 0.2 * level(ws, INNER_SPEECH_SIGNAL)),
+              },
+            ]
+          : []),
         // With the cingulate read, control is the one input for trouble. Before: a near tie, a movement gone wrong and the unexpected were three.
         ...(reads("focus") > 0
           ? [{ name: "control", read: (ws: Workspace) => reads("focus") * control(ws) }]
@@ -583,8 +666,6 @@ export function createBrain<Ctx>(parts: BrainParts<Ctx>, only?: string[]): Regio
       // How fast a run is learned from goes by its surprise; one that ends just after something stood out is learned from in full.
       surpriseLearning: focus.surpriseLearning,
       noticed: (ws) => focus.eventLearning * level(ws, ORIENTING_SIGNAL),
-      onCues: wants.set,
-      onSurprise: (surprise) => (surprised = surprise),
       // The scorebook's step follows how changeable things are.
       ...(reads("learning") > 0 ? { rateScale: learningScale } : {}),
     }), //                                                                                  layer 0, every tick
@@ -595,7 +676,11 @@ export function createBrain<Ctx>(parts: BrainParts<Ctx>, only?: string[]): Regio
       needs: (ws) => [...needs(ws), ...(fears.alarm > 0 ? [{ name: "fear", level: fears.alarm * FEAR_ALARM * level(ws, FEAR_SIGNAL), rank: 1, weight: 1 }] : []), ...(reads("alarm") > 0 ? (control(ws) > 0 ? [{ name: "control", level: CONTROL_ALARM * reads("alarm") * control(ws), rank: 1, weight: 1 }] : []) : level(ws, MISMATCH_SIGNAL) >= LARGE_MISMATCH ? [{ name: "mismatch", level: MISMATCH_ALARM * level(ws, MISMATCH_SIGNAL), rank: 1, weight: 1 }] : [])],
       startle: startleOf,
       // Search rises while a pressing need is not being answered, and while the top need has not eased for minutes whatever the skill reports.
-      searchInputs: [gettingNowhere((ws) => unanswered(needs(ws)), (_ws, now) => persistence.status(now)?.progress ?? 0), { name: "unmet", read: (ws) => level(ws, UNMET_SIGNAL) }],
+      searchInputs: [
+        gettingNowhere((ws) => unanswered(needs(ws)), (_ws, now) => persistence.status(now)?.progress ?? 0),
+        { name: "unmet", read: (ws) => level(ws, UNMET_SIGNAL) },
+        ...(readsFrontopolar("search") > 0 ? [{ name: "explore", read: (ws: Workspace) => readsFrontopolar("search") * level(ws, EXPLORE_SIGNAL) }] : []),
+      ],
       settings: noradrenaline,
       // Moved somewhere else all at once, or the body now wants something of another kind: the planner should look again.
       replanWhen: (ws: Workspace) => (posture.displaced > 0 && wasDisplaced(ws.state)) || (drives.tellPlanner > 0 && driveWatch.changed(ws)),
@@ -621,7 +706,7 @@ export function createBrain<Ctx>(parts: BrainParts<Ctx>, only?: string[]): Regio
     // The amygdala: learns what predicts harm and good. After the hippocampus, so it knows where the bot is.
     // It shares `fear`, `appeal` and `matters`; each reader takes them by its own strength (amygdala.readers).
     // Left out (--regions), fear reads as 0 and the readers outside this list keep the last thing it learned.
-    ...(parts.amygdala ? [createAmygdalaRegion({ ...parts.amygdala, onSurprise: (size) => (harmSurprise = Math.max(harmSurprise, size)), ...(reads("learning") > 0 ? { rateScale: learningScale } : {}) })] : []), //                  layer 0, every tick
+    ...(parts.amygdala ? [createAmygdalaRegion({ ...parts.amygdala, ...(reads("learning") > 0 ? { rateScale: learningScale } : {}) })] : []), //                  layer 0, every tick
     // The insula: how the bot feels. It restates the body's readings (the needs, the medulla's signals, pain, stress,
     // fear, arousal) as a few named feelings, comfort and mood, and notices the body doing something nothing explains.
     // After the hypothalamus and the amygdala, whose readings it restates; before the thalamus, which passes it on.
@@ -630,11 +715,55 @@ export function createBrain<Ctx>(parts: BrainParts<Ctx>, only?: string[]): Regio
           createInsulaRegion({
             ...playerInsula(),
             settings: insula,
-            surpriseOf: () => {
-              const felt = surprised;
-              surprised = null;
-              return felt;
+          }),
+        ]
+      : []), //                                                                             layer 0, every tick
+    // Oxytocin & parochial bonding: updates partner trust from hearth co-presence, food sharing and betrayal.
+    ...(hasOxytocin && parts.bonds
+      ? [
+          createOxytocinRegion({
+            bonds: parts.bonds,
+            moment: playerOxytocinMoment(parts.bonds),
+            settings: oxytocin,
+          }),
+        ]
+      : []), //                                                                             layer 0, every tick
+    // Broca's & Wernicke's language areas: comprehension, cross-situational lexical grounding, inner speech, and turn-taking speech.
+    // Listed right before TPJ so TPJ reads this tick's `ws.language` on the same tick.
+    ...(hasLanguage
+      ? [
+          createLanguageRegion({
+            ...playerLanguage(parts.bonds),
+            ...(groundedLexicon ? { lexicon: groundedLexicon } : {}),
+            settings: language,
+            readBy: (ws) => {
+              const took: Record<keyof LanguageSettings["readers"], unknown> = {
+                thalamus:
+                  ws.language && (ws.language.comprehended.length > 0 || ws.language.innerSpeech || ws.language.utterance)
+                    ? "dressed"
+                    : "quiet",
+                planner: ws.language?.note ? "noted" : "quiet",
+                colliculus: ws.language?.latest?.referent ?? "none",
+                focus: round3(
+                  readsLanguage("focus") *
+                    Math.max(0.35 * level(ws, COMPREHENSION_SIGNAL), 0.2 * level(ws, INNER_SPEECH_SIGNAL)),
+                ),
+                broca: ws.language?.utterance?.text ?? "silent",
+              };
+              return Object.fromEntries(
+                Object.entries(took).filter(([r]) => readsLanguage(r as keyof LanguageSettings["readers"]) > 0),
+              );
             },
+          }),
+        ]
+      : []), //                                                                             layer 1, every tick
+    // Temporoparietal junction (rTPJ): tracks nearby individuals, joint attention, simple-root speech and dyadic joint goals.
+    ...(hasTpj && parts.bonds
+      ? [
+          createTpjRegion({
+            ...playerTpj(parts.bonds),
+            ...(parts.lexicon && !(languageActive && language.grounding > 0 && groundedLexicon) ? { lexicon: parts.lexicon } : {}),
+            settings: tpj,
           }),
         ]
       : []), //                                                                             layer 0, every tick
@@ -647,17 +776,25 @@ export function createBrain<Ctx>(parts: BrainParts<Ctx>, only?: string[]): Regio
     createThalamusRegion({
       ...playerThalamus(),
       readers: DECIDERS,
+      ...(readsFrontopolar("colliculus") > 0 || readsLanguage("colliculus") > 0 ? { watched: watchedByGoals } : {}),
       // A harder moment gets a little more information: control enlarges instinct's view.
       ...(reads("view") > 0 ? { enlarge: (reader: string, ws: Workspace) => (reader === "instinct" ? 1 + VIEW_GROWS * reads("view") * control(ws) : 1) } : {}),
-      // The feeling goes with the body, which is always passed whole: a line of words, with or without the numbers it restates.
-      ...(hasInsula && (tell.line || !tell.numbers) ? { dress: (view: State, ws: Workspace) => withFeeling(view, ws.feeling, tell) } : {}),
+      // The feeling, social mindreading and language comprehension go with the body, which is always passed whole.
+      ...((hasInsula && (tell.line || !tell.numbers)) || (hasTpj && tpj.readers.thalamus > 0) || readsLanguage("thalamus") > 0
+        ? {
+            dress: (view: State, ws: Workspace) => {
+              const withBody = hasInsula && (tell.line || !tell.numbers) ? withFeeling(view, ws.feeling, tell) : view;
+              const withMind = hasTpj ? withSocial(withBody, ws.social, tpj.readers.thalamus) : withBody;
+              return readsLanguage("thalamus") > 0 ? withLanguage(withMind, ws.language, readsLanguage("thalamus")) : withMind;
+            },
+          }
+        : {}),
       // The sensory area is told everything the body can know of, with no budget.
       ...(hasSensory ? { whole: [SENSORY], unexpected: (item: { id: string }, ws: Workspace) => surprises(ws).some((s) => s.ids.includes(item.id)) } : {}),
       settings: thalamus,
       nearby: () => (parts.attentionBudget?.() ?? NEUTRAL_BUDGET).nearby,
       // The modulators: what dopamine wants, what the colliculus has got used to, focus, arousal, and how strongly something just stood out.
-      wantOf: (kind) => wants.of(kind),
-      usedTo: (item) => 1 - Math.min(damped[`thing ${item.id}`] ?? 1, item.place ? (damped[`${item.kind} at ${item.place}`] ?? 1) : 1),
+      usedTo: (item, ws) => 1 - Math.min(ws.damped[`thing ${item.id}`] ?? 1, item.place ? (ws.damped[`${item.kind} at ${item.place}`] ?? 1) : 1),
       focusOf: (ws) => level(ws, FOCUS_SIGNAL, focus.resting),
       arousalOf: (ws) => level(ws, AROUSAL_SIGNAL, 0.5),
       orientingOf: (ws) => level(ws, ORIENTING_SIGNAL),
@@ -733,11 +870,7 @@ export function createBrain<Ctx>(parts: BrainParts<Ctx>, only?: string[]): Regio
               situationOf,
               stuckStep: stuckNow,
               surprises,
-              amygdalaSurprise: () => {
-                const felt = harmSurprise;
-                harmSurprise = 0;
-                return felt;
-              },
+              needs,
               placeOf,
               resting: asleep,
               calls,
@@ -751,6 +884,36 @@ export function createBrain<Ctx>(parts: BrainParts<Ctx>, only?: string[]): Regio
           }),
         ]
       : []), //                                                                             layer 0, every tick
+    // The frontopolar cortex (area 10): paused-branch timekeeping, prospective cues across set-aside goals,
+    // counterfactual alternative tracking, and habit vs deliberation reliability arbitration.
+    ...(hasFrontopolar
+      ? [
+          createFrontopolarRegion({
+            ...playerFrontopolar({
+              skills,
+              ctx,
+              scorebook,
+              conditions: conditionsIn(cortex, parts.conditions),
+              stuckStep: stuckNow,
+              ...(parts.striatum ? { habitWrongCount: () => parts.striatum!.counts().wrong } : {}),
+              mismatch,
+              paused: (ws) => asleep(ws) || up(ws, UPPER_PAUSED_SIGNAL),
+            }),
+            settings: frontopolar,
+            readBy: (ws) => {
+              const took: Record<keyof FrontopolarSettings["readers"], unknown> = {
+                stack: ws.frontopolar && ws.frontopolar.satisfiedAside.length > 0 ? "pruned" : "idle",
+                planner: ws.frontopolar?.note ? "noted" : "quiet",
+                colliculus: ws.frontopolar?.watchFor.length ?? 0,
+                loaded: ws.frontopolar?.cue?.skill ?? "none",
+                habit: readsFrontopolar("habit") * (ws.frontopolar?.deliberate ?? 0) >= DELIBERATE_YIELDS_AT ? "gives way" : "kept",
+                search: round3(readsFrontopolar("search") * (ws.frontopolar?.explore ?? 0)),
+              };
+              return Object.fromEntries(Object.entries(took).filter(([r]) => readsFrontopolar(r as keyof FrontopolarSettings["readers"]) > 0));
+            },
+          }),
+        ]
+      : []), //                                                                             layer 1, every tick
     ...areaRegions(
       createInstinctArea({
         // Jev is asked about, and shown, only what the thalamus passes on (`ws.view("instinct")`).

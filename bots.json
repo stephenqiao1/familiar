@@ -211,7 +211,7 @@
       }
     },
     "thalamus": {
-      "fieldOfView": 0,
+      "fieldOfView": 1,
       "gate": 1,
       "spotlight": 1,
       "wants": 1,
@@ -257,7 +257,35 @@
       "worth": 1,
       "check": 1,
       "stack": 1,
-      "veto": 0
+      "veto": 0,
+      "situation": 1
+    },
+    "frontopolar": {
+      "branch": 1,
+      "prospective": 1,
+      "alternative": 1,
+      "arbitrate": 1,
+      "readers": {
+        "stack": 1,
+        "planner": 1,
+        "colliculus": 1,
+        "loaded": 1,
+        "habit": 1,
+        "search": 1
+      }
+    },
+    "language": {
+      "wernicke": 1,
+      "broca": 1,
+      "innerSpeech": 1,
+      "grounding": 1,
+      "readers": {
+        "thalamus": 1,
+        "planner": 1,
+        "colliculus": 1,
+        "focus": 1,
+        "broca": 1
+      }
     }
   },
   "Brave": {

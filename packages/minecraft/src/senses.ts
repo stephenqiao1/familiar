@@ -38,13 +38,16 @@ export interface Senses {
   changed(now: number): { position: Vec3; at: number }[];
   /** Sounds heard lately, oldest first. */
   heard(now: number): HeardEvent[];
+  /** Short utterances spoken by other players within earshot lately, oldest first. */
+  spoken?(now: number): { speaker: string; text: string; at: number }[];
 }
 
 const TRACK_WITHIN = 32;
 /** Entities are sampled every this many game ticks (a quarter of a second). */
 const SAMPLE_TICKS = 5;
 const MOVING = { above: 1, stillFor: 1000 };
-const KEEP_MS = { heard: 2000, changed: 1000, incoming: 1500 };
+const KEEP_MS = { heard: 2000, changed: 1000, incoming: 1500, spoken: 12_000 };
+const EARSHOT_BLOCKS = 24;
 const CHANGED_WITHIN = 8;
 /** A projectile is coming this way if its path passes this close. */
 const PASSES_WITHIN = 2.5;
@@ -72,6 +75,7 @@ export function trackSenses(bot: Bot): Senses {
   let heard: HeardEvent[] = [];
   let changed: { position: Vec3; at: number }[] = [];
   let incoming: { id: number; position: Vec3; at: number }[] = [];
+  let spoken: { speaker: string; text: string; at: number }[] = [];
   let ticks = 0;
   const me = () => bot.entity.position;
   const hear = (type: string, position: Vec3, loudness = LOUD[type] ?? SOUND_SCALE) => {
@@ -103,6 +107,14 @@ export function trackSenses(bot: Bot): Senses {
     heard = heard.filter((h) => now - h.at <= KEEP_MS.heard);
     changed = changed.filter((c) => now - c.at <= KEEP_MS.changed);
     incoming = incoming.filter((p) => now - p.at <= KEEP_MS.incoming && bot.entities[p.id]);
+    spoken = spoken.filter((s) => now - s.at <= KEEP_MS.spoken);
+  });
+
+  bot.on("chat", (username, message) => {
+    if (!username || username === bot.username) return;
+    const speakerEntity = Object.values(bot.entities).find((e) => e.type === "player" && e.username === username);
+    if (!speakerEntity || speakerEntity.position.distanceTo(me()) > EARSHOT_BLOCKS) return;
+    spoken.push({ speaker: username, text: message.slice(0, 80), at: Date.now() });
   });
 
   bot._client.on("explosion", (packet: { center?: { x: number; y: number; z: number } }) => {
@@ -156,6 +168,7 @@ export function trackSenses(bot: Bot): Senses {
     incoming: (now) => incoming.filter((p) => now - p.at <= KEEP_MS.incoming),
     changed: (now) => changed.filter((c) => now - c.at <= KEEP_MS.changed),
     heard: (now) => heard.filter((h) => now - h.at <= KEEP_MS.heard),
+    spoken: (now) => spoken.filter((s) => now - s.at <= KEEP_MS.spoken),
   };
 }
 

@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
+import { keepMovements, takeMovements } from "../movements.js";
 import { fakeBot, item } from "./fake-bot.test-helper.js";
 import { primitive, type PrimitiveSpec } from "./primitive.js";
+import { watched } from "./watch.js";
 
 const signal = new AbortController().signal;
 const spec = (over: Partial<PrimitiveSpec>): PrimitiveSpec => ({ name: "test", description: "", parts: ["hands"], expects: [], settleMs: 0, canRun: () => true, run: async () => ({ status: "done" }), ...over });
@@ -53,5 +55,19 @@ describe("primitive (the shared wrapper)", () => {
     const { ctx } = fakeBot();
     const half = primitive(spec({ run: async () => ({ status: "interrupted", changes: { progress: 0.5 } }) }));
     expect(await half.run(ctx, undefined, signal)).toEqual({ status: "interrupted", changes: { progress: 0.5, asExpected: false } });
+  });
+
+  it("excludes post-run settleMs from standalone primitive durations and populates asExpected in watched()", async () => {
+    const { ctx } = fakeBot();
+    keepMovements(ctx.bot);
+    const instant = primitive(spec({ name: "quick_turn", expects: ["turned"], settleMs: 60, run: async () => (await ctx.bot.look(-Math.PI / 4, 0), { status: "done" }) }));
+    await instant.run(ctx, undefined, signal);
+    const [standalone] = takeMovements(ctx.bot);
+    expect(standalone!.seconds).toBeLessThan(0.05);
+    await watched(ctx.bot, "quick_turn", {}, async () => ctx.bot.look(0, 0), signal);
+    await new Promise((resolve) => setTimeout(resolve, 75));
+    const [inner] = takeMovements(ctx.bot);
+    expect(inner!.today).toMatchObject({ expects: ["turned"], asExpected: true });
+    expect(inner!.seconds).toBeLessThan(0.05);
   });
 });

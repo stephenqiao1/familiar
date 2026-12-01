@@ -1,10 +1,11 @@
 import type { ItemWant, SkillEvent } from "@familiar/contracts";
 import { createChainSkill, createSkillExecutor } from "@familiar/core";
-import { createGut, createLocomotion, createPain, INNATE_BAD_FOODS, INNATE_HURTS, minecraftSkills, primitives, setKnownHurts, CHAIN_RUN, tidyBody, trackBodyEvents } from "@familiar/minecraft";
+import { createGut, createLocomotion, createPain, homeOf, minecraftSkills, setKnownBadFoods, setKnownHurts, setUpPosture, CHAIN_RUN, tidyBody, trackBodyEvents } from "@familiar/minecraft";
 import type { ServerArgs } from "./args.js";
+import { loadBotConfig } from "./bot-config.js";
 import { formatChanges, formatSkillEvent } from "./format-skill-event.js";
 import { joinWithBase } from "./join.js";
-import { chestsFile, learnedSkillsFile, loadChests, loadLearnedSkills, saveChests } from "./memory-store.js";
+import { badFoodsFile, chestsFile, hurtsFile, learnedSkillsFile, loadChests, loadHurts, loadLearnedSkills, loadSurfaces, saveChests, surfacesFile } from "./memory-store.js";
 
 export interface SkillRun {
   server: ServerArgs;
@@ -19,6 +20,7 @@ export interface SkillRun {
 
 /** Runs one skill through the executor (no decision loop), prints every event, then logs out. */
 export async function runSkill({ server, skill, target, interruptAfterMs, lingerMs, wants = [] }: SkillRun): Promise<void> {
+  const { reflexes, medulla, posture: postureSettings } = await loadBotConfig(server.name);
   // A learned skill is a chain of anything the bot can already do, less what only reflexes may use.
   const chainable = minecraftSkills.filter((s) => !s.reflexOnly);
   const learned = await loadLearnedSkills(learnedSkillsFile(server.name), chainable.map((s) => s.name), minecraftSkills.filter((s) => s.reflexOnly).map((s) => s.name));
@@ -30,14 +32,31 @@ export async function runSkill({ server, skill, target, interruptAfterMs, linger
   const chests = await loadChests(chestsFile(server.name));
   bot.on("error", (error) => console.error(`Bot error: ${error.message}`));
 
-  const pain = createPain({ innate: INNATE_HURTS });
+  const neverHurts = (name: string) => name === "chest" || name.endsWith("_bed") || name === "crafting_table";
+  const pain = createPain({
+    innate: reflexes.innateHurts,
+    learned: await loadHurts(hurtsFile(server.name)),
+    neverLearn: neverHurts,
+    learnHurts: reflexes.learnHurts,
+    sensitise: reflexes.sensitise,
+  });
+  const gut = createGut({ innate: medulla.innateBadFoods, learned: await loadHurts(badFoodsFile(server.name)), learnBadFoods: medulla.learnBadFoods });
   setKnownHurts(bot, pain.knows);
-  const bodyEvents = trackBodyEvents(bot);
+  setKnownBadFoods(bot, gut.knowsBad);
+  const locomotion = createLocomotion(bot, { home: homeOf(base), log: (msg) => console.log(`  ${msg}`) });
+  const bodyEvents = trackBodyEvents(bot, () => locomotion.status().moving);
+  setUpPosture(bot, {
+    settings: postureSettings,
+    learned: await loadSurfaces(surfacesFile(server.name)),
+    locomotion,
+    lastBang: () => bodyEvents.loud().at(-1)?.at ?? null,
+    log: (msg) => console.log(`  ${msg}`),
+  });
   let finish: (event: SkillEvent) => void = () => {};
   const finished = new Promise<SkillEvent>((resolve) => (finish = resolve));
   const executor = createSkillExecutor({
     skills,
-    ctx: { bot, base, wants: () => wants, chests, pain, gut: createGut({ innate: INNATE_BAD_FOODS }), lastHurt: () => bodyEvents.lastHurt(), locomotion: createLocomotion(bot, { home: base.chest, log: (msg) => console.log(`  ${msg}`) }), log: (msg) => console.log(`  ${msg}`) },
+    ctx: { bot, base, wants: () => wants, chests, pain, gut, lastHurt: () => bodyEvents.lastHurt(), locomotion, log: (msg) => console.log(`  ${msg}`) },
     onEvent(event) {
       console.log(formatSkillEvent(event));
       const changes = formatChanges(event);

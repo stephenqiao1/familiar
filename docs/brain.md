@@ -1,23 +1,21 @@
 # How the Brain Works
 
-The bot's decisions come from **regions** (brain parts). Regions never call each other. They
-share one **workspace** (shared memory), and the **basal ganglia** (the arbiter) pick which
-proposals go ahead.
+Familiar builds embodied agents whose decisions emerge from independent **regions** (brain parts) rather than scripted loops. Regions never call each other directly. Every region reads from and writes to one shared **workspace** (`Workspace`), and the **basal ganglia** (`Arbiter`) select which proposed actions drive the body and head each tick. Across time, the same architecture scales from individual homeostatic survival to campfire-centered parochial bonding, joint attention, grounded root-word speech, dyadic shared goals, and self-saved routines.
 
 ```
-Workspace (state · views for the deciders · goal · signals · attended · needs · place · cortex · recent events)
+Workspace (state · views · goal & goals · signals · wants · damped · surprises · attended · needs · place · feeling · trouble · frontopolar · language · social · cortex · recent events)
    ▲ read/write            ▲ read/write          ▲ read/write
 Spinal cord and brainstem  Instinct (layer 1)    Prefrontal cortex (layer 2)
 (layer 0, every tick)      Jev, every tick       LLM, every 15 s in the background
  Reflex: hard and soft     │ proposals           │ goals only, never proposals;
-   rules                   │                     │ a goal can load responses (ifThen)
- Medulla: vital signs and  │                     │ and hold reflexes back (holdBack)
-   the urges of upkeep     │                     │
+   rules                   │                     │ a goal can load responses (ifThen),
+ Medulla: vital signs and  │                     │ hold back reflexes/abilities (holdBack)
+   the urges of upkeep     │                     │ and detour under the main goal (under)
  Hypothalamus: the needs,  │                     │
    read once and shared    │                     │
- Brainstem: reflex gains,  │                     │
-   startle, loaded         │   ◄── called less often when drowsy, ──►
-   responses               │       not at all while asleep
+ Brainstem: reflex gains,  │   ◄── called less often when drowsy, ──►
+   startle, loaded         │       not at all while asleep
+   responses               │
  Reticular: arousal, bed-
    time, waking, the gate
  Colliculus: the map of
@@ -34,1875 +32,754 @@ Basal ganglia: one contest for the body and one for the head. In each,
 Skill executor → skills → primitives (every movement) and locomotion (all travel) → Minecraft
 ```
 
-Between instinct and the prefrontal cortex sits the **motor area** (layer 1, every tick, no model): it carries out
-the step the goal is at, proposing the step's skill like any other proposal, and finishes a step the tick its
-"done when" comes true (see "The neocortex").
+Alongside `instinct` and `prefrontal` sit two additional cortical areas and two layer-1 cortical regions:
+- **Sensory area** (`sensory`, layer 0, every tick, no model): predicts what is in view from recent sight, hippocampal map regularities, and `goal.expect`, sharing `unexpected` when predictions fail.
+- **Motor area** (`motor`, layer 1, every tick, no model): executes checkable `goal.specs` steps by proposing each step's skill at cortical urgency, advancing `stepsDone` the tick `doneWhen` holds, and recording repeated ability chains as self-saved skills.
+- **Frontopolar cortex** (`frontopolar`, layer 1, every tick, no model): tracks paused branches on `ws.goals` (pruning satisfied set-aside goals and clearing stalled detours), keeps paused `watchFor` and non-startle `ifThen` cues armed, evaluates counterfactual `explore` alternatives, and arbitrates between deliberation and striatum habits (`deliberate`).
+- **Language areas** (`language`, layer 1, every tick, no model; [docs/learning/brain-regions/15-language-areas.md](learning/brain-regions/15-language-areas.md)): runs Wernicke comprehension (`MeaningFrame`s and displaced lexical reference), cross-situational `data/<bot>/lexicon.json` word grounding, Broca turn-taking `speak` proposals (`<= 24`-block earshot), and silent phonological-loop `innerSpeech` (`ws.language`, sharing `comprehension` and `inner_speech`).
 
-Below instinct sits the **sensory area** (layer 0, every tick, no model): it guesses what is in view and shares
-`unexpected` when the guess is wrong (see "The neocortex").
+Every-tick regions execute in the exact order listed in `apps/run-bot/src/brain.ts`. Synchronous regions finish immediately inside the tick, so each region reads signals published earlier in the list on the *same* tick and signals published later in the list *one tick late*:
 
-Alongside these run layer-0 regions that propose little or nothing but shape the rest:
-`prefrontal-hold` (what the prefrontal cortex holds, said again every tick), `hypothalamus` (the body's needs), `dopamine`, `serotonin`, `noradrenaline`, `acetylcholine` (the
-neuromodulators), `hippocampus` (memory and the map), `amygdala` (what predicts harm and good) and `cerebellum`
-(what each movement comes to; in shadow so far).
+| Order | Region (`name`) | Layer | Cadence | Primary role |
+|---|---|---|---|---|
+| 1 | `reflex` | 0 | Every tick | Hard life-saving reflexes (urgency `1`) and soft protective/defence reflexes |
+| 2 | `cerebellum` | 0 | Every tick | Forward models of movement duration, pace, and changes; shares `mismatch` |
+| 3 | `medulla` | 0 | Every tick | Shares the 4 vanilla vital signals (`air`, `hunger`, `hurt`, `sick`) and `urge`; proposes soft upkeep urges |
+| 4 | `hypothalamus` | 0 | Every tick | Evaluates bodily, safety, provision, social, and curiosity needs (`ws.needs`); shares `stress`, `desperate`, `unmet` |
+| 5 | `brainstem` | 0 | Every tick | Computes reflex gains, graded `startle`, `ifThen` loaded responses, defence signals (`threat`, `wary`, `analgesia`, `recovering`), `stuck`, `sore`, `unsteady` |
+| 6 | `reticular` | 0 | Every tick | Computes `arousal`, dusk/night `sleepy`, `depth`, `upper_rate` / `upper_paused` gate, `quiet`, `frazzled`, and bedtime `sleep` proposals |
+| 7 | `colliculus` | 0 | Every tick | 2D physical salience + top-down priority map; sets `ws.attended`, shares `looming` and `orienting`, proposes `look_at` |
+| 8 | `acetylcholine` | 0 | Every tick | Computes `focus` and `watchFor` `cue` pulses; governs sensory trust vs chest memory and memory write/consolidation |
+| 9 | `dopamine` | 0 | Every tick | Computes need-change and event rewards, updates `scorebook`, tracks `novelty`, sets `ws.wants`, proposes approach cues |
+| 10 | `noradrenaline` | 0 | Every tick | Computes fast `alarm` (interrupts, `planner_offline`, tick speed-up, `RETREAT_GOAL`) and slow `search` (`replan`, `rethink`, switching) |
+| 11 | `hippocampus` | 0 | Every tick | Records episodic memories, updates 8-block topological `map` (`ws.place`, `unfamiliar`), runs rest consolidation and trajectory replay |
+| 12 | `amygdala` | 0 | Every tick | Rescorla–Wagner cue conditioning with per-area extinction (`safeHere`) and similarity generalisation; shares `fear`, `appeal`, `matters` |
+| 13 | `insula` | 0 | Every tick | Integrates bodily and affective signals into 6 named feelings, `comfort`, `mood`, and `uneasy` (`ws.feeling`) |
+| 14 | `oxytocin` | 0 | Every tick | Updates partner-specific `bonds.json` trust from co-presence, hearth synchrony, food sharing, and betrayal; shares `oxytocin` and `synchrony` |
+| 15 | `language` | 1 | Every tick | Wernicke comprehension, cross-situational `lexicon.json` grounding, Broca turn-taking `speak` proposals, and silent `innerSpeech` (`ws.language`; shares `comprehension`, `inner_speech`) |
+| 16 | `tpj` | 0 | Every tick | Tracks individual peers, reads `ws.language` alongside gaze/pointing for `joint_attention` (`sharedTarget`) and dyadic `jointGoal` (`ws.social`) |
+| 17 | `prefrontal-hold` | 2 | Every tick | Re-publishes standing `ws.goal` as downward cortical `feedback` and `goal.detail` as thalamic `ask` between background plans |
+| 18 | `thalamus` | 0 | Every tick | Builds channel-gated, character-budgeted `ws.view("instinct")`, `ws.view("prefrontal")`, and unbudgeted `ws.view("sensory")`; shares `burst` |
+| 19 | `sensory` | 0 | Every tick | Compares `ws.view("sensory")` against recent sight, cell regularities, and `goal.expect`; publishes `Surprise[]` and `unexpected` |
+| 20 | `striatum` | 0 | Every tick | Proposes well-worn `habits.json` skills above `0.8` when nothing notable is happening, suppressing Jev calls via `habit` |
+| 21 | `motor` | 1 | Every tick | Proposes `goal.specs` skills, advances `doneWhen`, detects `stuck` steps, and chunks repeated ability sequences |
+| 22 | `cingulate` | 0 | Every tick | Deduplicates 10 trouble sources into `ws.trouble`, computes `control = trouble × stake × chance − cost`, `verdict`, `leave`, `changeable`, and `inward` |
+| 23 | `frontopolar` | 1 | Every tick | Manages paused `ws.goals` overrun/pruning, prospective `watchFor`/`ifThen` cues, counterfactual `explore`, and `deliberate` habit arbitration |
+| 24 | `instinct` | 1 | Every tick | Queries the decision engine (`jev` or `echo`) over `ws.view("instinct")` and `feedback`, proposing top action candidates |
+| 25 | `serotonin` | 0 | Every tick | Computes `patience` from weighted need outlook and `stress`, scaling persistence (`stay` bonus, give-up clock), planning horizon, and cost `restraint` |
+| 26 | `prefrontal` | 2 | Every 15 s | Queries the background planner (`claude` or `echo`) over `ws.view("prefrontal")`, checking steps, maintaining `notes.json`, and naming learned routines |
 
-Regions that run every tick start in the order they are listed in `apps/run-bot/src/brain.ts`.
-All but instinct finish at once, so each sees the signals set by the ones listed before it in the
-same tick; a signal from a region listed later is read one tick late.
+---
 
 ## Words used in the code
 
+All shared brain interfaces live in `packages/contracts/src/brain.ts`.
+
 | Word | Meaning |
 |---|---|
-| Region | One brain part. Has a `name`, a `layer` (speed rank) and `everyMs` (0 = every tick). |
-| Proposal | A region's suggestion: an action, an `urgency` from 0 to 1, and a `reason`. |
-| Workspace | Shared memory. Holds the world state, the views of it built for the deciding layers, the current goal, signals, the one thing being attended to, what each area of the cortex last said (`ws.cortex`), and recent skill events. |
-| Area | One area of the neocortex: a region with five named ports (`input`, `feedback`, `up`, `action`, `ask`). `sensory`, `instinct`, `motor` and `prefrontal` are areas. |
-| Ladder | The areas in order, lowest first (`LADDER` in `apps/run-bot/src/brain.ts`). What an area finds goes up; what the area above expects comes down. |
-| Feedback | What the area above tells an area: the goal, and the step to attend to when the motor area leaves one to instinct (`{ goal, step }`). |
-| Step | One step of a goal: its text, and optionally a skill, a target, a "done when" and a "give up when" (`Step`). `goal.steps` is the texts; `goal.specs` is the steps in full. |
-| Condition | What a "done when" or "give up when" says, in a small vocabulary the game side defines (`carrying 3 bread`, `within 3 of chest`, `not sees zombie`). It is only read from the state. |
-| Hold-back | A soft reflex a goal holds back: `{ name, strength, until }`. `strength` is 0 to 1; `until` is `"step"`, a number of seconds, or left out (as long as the goal). A plain name still works. |
-| Expectation | Something the planner says to expect while its goal stands: `{ what, when }`, both conditions (`goal.expect`, at most 3). The sensory area reports one that does not hold. |
-| Surprise | One difference the sensory area found between its guess and what is in view: `{ what, kind, ids, size, why, at }`. `unexpected` is the strongest one standing. |
-| Note | One line the planner keeps between plans, under a short key (`Note`). At most five; a note no plan has kept three times running is dropped. Saved in `data/<bot>/notes.json`. |
-| Chain, link | A chain is the abilities that ran, in order, while one step was under way and that got it finished; each link is one ability and its target written as a kind of thing (`nearest:chest`). |
-| Learned skill | A chain kept as a skill of its own, as data (`LearnedSkill`: a name, a description, the steps, its `doneWhen`). Saved in `data/<bot>/learned-skills.json`. |
-| Goal channel | The basal ganglia's contest for the goal: a goal a region offers (`ws.setGoal`) replaces the standing one only if it wins there. A protected goal stands until its own "done when" is true. |
-| View | The state as one deciding layer is told it (`ws.view(reader)`): a selection of the full state, built each tick by the thalamus for instinct and for the planner. With no thalamus it is the full state. Every other region reads `ws.state`. |
-| Attended | The one thing the bot is attending to right now: `{ id, kind, bearing, salience, since, angle, elevation, field, lean }`, or null. Set by the colliculus (`ws.setAttended`); logged each tick. |
-| Needs | The body's needs as the hypothalamus read them this tick (`ws.needs`): each need's level, how hard it presses, where it is heading and its target; the need wanted most; the body clock; stress. Null with no hypothalamus. |
-| Feeling | How the bot feels (`ws.feeling`), as the insula read it this tick: `{ feelings, comfort, mood, uneasy, line }`. A list of named feelings with a strength each, how good the body's state is overall, a slow mood, whether the body did something nothing explains, and all of it as one line of words. Null with no insula. |
-| Trouble | The cingulate's reading (`ws.trouble`): `{ level, events, control, verdict, leave, changeable, inward? }`. How much trouble there is and the events behind it, whether more effort is worth it, whether to stay or leave, and (while it is looking inward) when that spell began. Null with no cingulate. Read by the planner's waking, the deciders' gate, instinct's view, focus, alarm, the give-up clock, habits and the three learning rates, each by its own strength (`cingulate.readers`). |
-| Place | Where the bot is on its own map (`ws.place`): `{ cell, area, familiarity }`, or null with no map. Set by the hippocampus. |
-| Cue, association | A cue is a name for something around (`kind:zombie`, `block:cactus`, `area:a3`). An association is what the amygdala has learned of one cue: how much harm and good it predicts, how sure, and where it is safe. |
-| Fear, appeal, matters | Three signals from the amygdala, each 0 to 1: the strongest harm (`fear`) and the strongest good (`appeal`) that the cues here now predict, and the larger of the two (`matters`). The thing attended to and each threat sized up also carry `harm`: what that one thing predicts. |
-| Cell, area | A cell is one cube of the world on the hippocampus's map. An area is a group of cells that connect with no door, climb or change of light between them (a cave, a house, a field). |
-| Signal | A named level from 0 to 1 that one region shares with the others (e.g. `in_danger`, `dopamine`, `patience`, `alarm`). |
-| Goal | What the prefrontal cortex wants the bot working toward: text, steps (in full in `specs`, and how many are done), a `priority`, whether it is `protected` and until when (`doneWhen`), what to carry (`wants`), things to watch for (`watchFor`), responses loaded in advance (`ifThen`) and reflexes to hold back (`holdBack`). It lives in the workspace (`ws.goal`); a region offers one with `ws.setGoal`, and the motor area and instinct are handed it each tick as feedback. |
-| Hard reflex | A life-saving rule. Always urgency 1; nothing learned, felt or planned can stop it. |
-| Soft reflex | A tunable rule. Its base urgency is multiplied by a gain and capped at 0.95, so it competes in the arbiter. |
-| Primitive | One of the body's built-in movements (`look_at`, `step`, `break_block`, ...): small, stoppable, and reporting what it changed. Skills marked `primitive: true`. The only code that moves the bot's body. |
-| Changes | What a skill run changed (`moved`, `gained`, `targetBlock`, ...), carried on the skill event that ends it. |
-| Movement, model | A movement is one thing the body did, as it ended: a primitive, a journey, one stretch of a journey over one kind of ground, or a whole skill. A model is what the cerebellum has learned that one movement comes to in one situation. |
-| Arbiter | Picks the winning proposals: the basal ganglia. |
-| Term | One named rule about who wins: it adds to a candidate's score (go), scales it (no-go) or removes the candidate (gate). |
-| Channel | A part of the body with a contest of its own: `body` (legs and hands) and `head`. |
-| Habit | How well-worn a choice is in a situation, 0 to 1. Above 0.8 the striatum proposes it without Jev being asked. |
+| `Region` | Independent brain module with `name`, `layer` (speed rank; lower wins ties), `everyMs` (`0` = inside every tick; `> 0` = background cadence), optional `timeoutMs` and `dueNow(ws)`, and `run(ws, signal)`. |
+| `Proposal` | A region's action suggestion: `{ action, urgency, reason }`, with `urgency` in `[0, 1]`. |
+| `Candidate` | A `Proposal` tagged with `{ region, layer }` for basal-ganglia arbitration. |
+| `Workspace` | Shared memory (`ws`): holds `state`, `current`, `goal`, `goals`, `signals`, `wants`, `damped`, `surprises`, `attended`, `needs`, `place`, `feeling`, `trouble`, `frontopolar`, `language`, `social`, `cortex`, `recentEvents` (last 20 `SkillEvent`s), and reader `view(reader)` snapshots. |
+| `Area` | Cortical module (`packages/neocortex/src/area.ts`) with five standard ports (`input`, `feedback`, `up`, `action`, `ask`). `sensory`, `instinct`, `motor`, and `prefrontal` are `Area`s. |
+| `LADDER` | Ordered cortical hierarchy in `apps/run-bot/src/brain.ts`, lowest first: `["sensory", "instinct", "motor", "prefrontal"]`. `up` flows upward; `feedback` flows downward. |
+| `Feedback` | Top-down cortical message `{ goal, step? }` written by an upper area to guide the area below it (`step` focuses `instinct` when `motor` delegates a step without a named skill). |
+| `Step` | Structured goal step (`{ text, skill?, target?, doneWhen?, giveUpWhen? }`). `goal.steps` stores plain strings; `goal.specs` stores full `Step` objects. |
+| `Condition` | Deterministic workspace predicate (`carrying 3 bread`, `within 3 of chest`, `need safety below 0.5`, `time is day`, `sees zombie`, `not <condition>`), parsed by `createConditions` (`packages/neocortex`) using `packages/minecraft-brain/src/conditions.ts`. |
+| `HoldBack` | Goal-scoped damping or veto entry `{ name, of?, strength, until?, step?, since? }`. `strength` is `0..1`; `until` is `"step"`, seconds, or omitted (goal lifetime); `of` narrows an ability veto to one target kind. |
+| `Expectation` | Goal-scoped sensory prediction `{ what, when? }` (up to 3 on `goal.expect`), both written as `Condition` strings. `sensory` flags a violation when `when` holds and `what` is false. |
+| `Surprise` | Sensory prediction error `{ what, kind, ids, size, why, at }` (`what` in `"new" \| "missing" \| "changed" \| "expectation"`). Strongest active surprise scales `unexpected`. |
+| `FeltSurprise` | Signed episode outcome surprise (`{ value, source, at, seq }`) stored on `ws.surprises` (`"reward"`, `"harm"`) with a monotonic `seq` so multiple regions read each episode once. |
+| `Note` | Working-memory entry (`key` <= 40 chars, text <= 200 chars; max 5) carried across plans by `prefrontal` and persisted in `data/<bot>/notes.json`. Dropped after 3 consecutive unkept plans (`UNKEPT_PLANS`). |
+| `Chain`, `Link` | Ordered sequence of non-body ability runs (`2..8` links, targets generalised as kinds such as `nearest:chest`) that completed a checkable `Step`. Stored in `data/<bot>/chains.json`. |
+| `LearnedSkill` | Self-saved routine (`{ name, description, steps: [{ primitive, target }], doneWhen, retired?, fails? }`) promoted after 3 identical step completions and persisted in `data/<bot>/learned-skills.json`. |
+| `Goal` | Standing objective (`ws.goal`) and stack entries (`ws.goals`): `{ text, steps, specs, reason, priority, protected, doneWhen, wants, watchFor, ifThen, holdBack, detail, expect, stepsDone, stepDoneAt, setBy, setAt, asideAt? }`. |
+| `Goal channel` | Basal-ganglia gate (`createGoalChannel`, `createGoalStack`) called by `ws.setGoal` to arbitrate whether a `GoalOffer` replaces, detours above (`under: true`), or yields to `ws.goal`. |
+| `View` | Budgeted `State` projection (`ws.view(reader)`) built each tick by `thalamus` for `"instinct"` and `"prefrontal"` (and unbudgeted for `"sensory"`). Non-decider regions always read `ws.state`. |
+| `Attended` | Current attentional spotlight (`ws.attended`): `{ id, kind, bearing, salience, since, angle?, elevation?, field?, lean?, harm? }` or `null`, set by `colliculus`. |
+| `Needs` | Hypothalamic homeostasis snapshot (`ws.needs`): `{ readings, inner?, top?, clock?, stress?, desperate?, unmet? }`, or `null` when `hypothalamus` is omitted. |
+| `Feeling` | Insular interoceptive snapshot (`ws.feeling`): `{ feelings, comfort, mood, uneasy, line }`, restating existing bodily/affective signals in `[0, 1]` (`mood` in `[-1, 1]`). |
+| `Trouble` | Cingulate executive monitor (`ws.trouble`): `{ level, events, control, verdict, leave, changeable, inward? }`, read by 8 downstream readers according to `cingulate.readers`. |
+| `Frontopolar` | Area-10 supervisory reading (`ws.frontopolar`): `{ overrun, satisfiedAside, watchFor, cue, explore, note, deliberate, reliability: { plan, habit } }`. |
+| `Language` | Dual-stream Broca–Wernicke reading (`ws.language`): `{ comprehended, latest, innerSpeech, lexiconSize, maxWords, line }`, paired with signals `comprehension` and `inner_speech` (`0..1`). |
+| `Social` | Temporoparietal junction reading (`ws.social`): `{ peers, trustedNear, atHearth, sharedTarget, heard, jointGoal, line }`. |
+| `Oxytocin` | Parochial bonding neuromodulator (`oxytocin` and `synchrony` signals, `0..1`) backed by per-individual `BondStore` (`data/<bot>/bonds.json`: `{ trust, familiarity, reciprocity, lastSeen }`). |
+| `PlaceNow` | Hippocampal map location (`ws.place`): `{ cell, area, familiarity }`, where `cell` is an 8×8×8 block cube and `area` groups connected cells sharing setting (`"open"` / `"covered"`) without doors or climbs. |
+| `Cue`, `Association` | Typed stimulus key (`kind:zombie`, `block:cactus`, `food:bread`, `area:a3`, `time:night`, `sound:explosion`, `sign:danger\|creeper`) and its amygdala record (`{ harm, good, sure, safe, born, met }`) in `data/<bot>/associations.json`. |
+| `fear`, `appeal`, `matters` | Amygdala signals (`0..1`): strongest local net harm prediction (`fear`), strongest good prediction (`appeal`), and `max(fear, appeal)` (`matters`). |
+| `Signal` | Named scalar in `[0, 1]` (`{ value, source, at }`) published on `ws.signals` via `ws.setSignal`. |
+| `Hard reflex` | Life-saving `ReflexRule` (`kind: "hard"`). Always proposed at urgency `1`; bypasses gains, `holdBack`, basal-ganglia terms, near-tie waits, and habits. |
+| `Soft reflex` | Tunable `ReflexRule` (`kind: "soft"`). Urgency is `min(0.95, base × gain)`, competing through normal basal-ganglia terms. |
+| `Primitive` | Atomic, abortable movement skill (`primitive: true` in `packages/minecraft/src/primitives/`, plus `doSpeak`), forming the sole action doorway to Mineflayer. |
+| `Changes` | Before/after state diff attached to `SkillEvent.changes` (`moved`, `turned`, `gained`, `lost`, `held`, `targetBlockWas`, `targetBlock`, `targetChanged`, `health`, `food`, `targetHurt`, `targetGone`, `opened`, `closed`, `drops`, `sneaking`, `asExpected`). |
+| `Movement`, `Model` | Completed primitive, journey, ground stretch (`pace`), whole skill, or hippocampal event pair (`timing`), and its cerebellar error-learned forward model in `data/<bot>/models.json`. |
+| `Arbiter`, `Term`, `Channel` | `createBasalGanglia` selector (`apps/run-bot/src/brain.ts`), named scoring rule (`gate`, `go`, `no-go`, or modifier), and body-part contest (`body` for legs/hands, `head` for gaze/speech). |
+| `Habit` | Situational choice strength (`0..1` in `data/<bot>/habits.json`). Above `0.8` with nothing notable occurring, `striatum` proposes the action directly and suppresses `instinct` via `habit`. |
 
-All of these types live in one file: `packages/contracts/src/brain.ts`.
+---
 
 ## Where things are
 
-| Package | Job |
-|---|---|
-| `contracts` | Shared types only. |
-| `core` | The brain loop (runs regions, asks the arbiter, acts, logs), workspace, skill executor. |
-| `basal-ganglia` | The arbiter in use: the terms (`src/terms/`), the channels, waiting on a near tie, and the striatum (habits). Game-free. |
-| `arbiter` | The older pickers, kept for comparison: `value-weighted` and `highest-urgency`. |
-| `region-reflex` | Runs a list of rules, hard and soft, and logs each fired rule's kind, base urgency, gain and final urgency. |
-| `region-brainstem` | Supplies the reflex gains, the defence circuit's choice of defence, a `brainstem` region (startle, loaded responses, the defence signals), a `reticular` region (arousal, bedtime, waking and the graded gate), a `medulla` region (vital signs and the graded urges of upkeep) and a `colliculus` region (the map of where things are and how sudden; it turns the head). |
-| `region-thalamus` | The gateway to the deciding layers: builds a view of the state for instinct and for the planner (`ws.view(reader)`), by channel, priority and a size limit. Game-free; the Minecraft side says what the channels are. |
-| `region-hypothalamus` | Owns the body's needs: reads each once a tick and shares the reading (`ws.needs`), with moving targets, looking ahead, the body clock, slow stress and the top drive. Game-free. |
-| `region-insula` | Turns the body's readings into one statement of how the bot feels (`ws.feeling`): named feelings, comfort, mood, and unease at a change nothing explains. Game-free; the Minecraft side supplies the table from reading to word. |
-| `region-cingulate` | Gathers every sign of trouble into one reading, one event counted once, and decides whether more effort is worth it (control = trouble × stake × chance − cost, and a verdict). Also keeps `leave` and `changeable`. Game-free. In shadow so far. |
-| `region-amygdala` | Learns what predicts harm and what predicts good, by surprise, by place and by likeness, and shares `fear`, `appeal` and `matters`. Game-free; the Minecraft side offers the cues and the outcomes. |
-| `region-cerebellum` | Learns what each of the body's movements comes to (how long, how far, which changes), from the signed error between prediction and result. Game-free; the Minecraft side says what a movement is, its situation and its measures. It shares `mismatch`, and its numbers are read by the journeys, the give-up clock, the primitives' expectations and the defence, each by a strength in `cerebellum` (bots.json). |
-| `neocortex` | The one design for a cortical area: the five ports, the ladder (`feedbackFor`), and `areaRegions`, which turns an area into the regions the loop runs. Also the cortex's settings and the reader of conditions (`createConditions`). Game-free. |
-| `region-sensory` | An area. Guesses what is in view (what was here a moment ago, what is usual here, what the goal says to expect), reports the differences upward and shares `unexpected`. No model. Game-free. |
-| `region-motor` | An area. Carries out the step the goal is at: proposes its skill, finishes it when its "done when" is true, and reports a stuck step upward. It also notes the chain of abilities that got each step finished (`chunks.ts`). No model. Game-free. |
-| `region-instinct` | An area. Asks a decision engine (Jev) questions each tick, and proposes its top 3 options. Can be paused. |
-| `region-prefrontal` | An area, the top of the ladder. Asks a planner (Claude) for a goal in the background. The goal also lists what to carry (`wants`); `take_items` and `deposit_items` follow it. The planner says how many steps are done, for steps the code cannot judge. It can be paused, woken early (by a signal, a stuck step or a strong surprise), and given extra guidance. It keeps up to five notes between plans (`notes.ts`). |
-| `neuromodulators` | Chemical dials, each a region that shares signals (see below). |
-| `memory` | The hippocampus: a store of events and places (`record`, `recall`, `knownPlaces`) and a `hippocampus` region that records moments worth remembering. Read by the planner (top memories and known places) and the state (`memory.nearby`). |
-| `engine-jev`, `engine-claude`, `engine-echo` | The models regions use. `echo` is a free offline stand-in. |
-| `minecraft` | Everything game-specific, including each region's Minecraft settings in `src/brain/`. |
-| `apps/run-bot` | Starts it all. **`src/brain.ts` is the one list of regions.** |
+### Workspace packages
 
-The region packages know nothing about Minecraft. The Minecraft package supplies their
-settings (which reflex rules, which questions, how to describe the world).
+Region packages are 100% game-free; `@familiar/minecraft` knows nothing about brain regions; `@familiar/minecraft-brain` translates between the two; and `apps/run-bot/src/brain.ts` wires the complete region list and arbiter.
+
+| Package | Responsibility |
+|---|---|
+| `@familiar/contracts` | Pure TypeScript interfaces for `Workspace`, `Region`, `Proposal`, `Goal`, `State`, `Skill`, `SkillEvent`, and cortical/social readings. |
+| `@familiar/core` | Tick loop (`createBrainLoop`), `Workspace` implementation, `SkillExecutor`, rule runner (`fireRules`), chain runner (`createChainSkill`), JSONL logger. |
+| `@familiar/basal-ganglia` | Active arbiter (`createBasalGanglia`), scoring terms (`src/terms/`), `body`/`head` channels, near-tie waiting, `createGoalChannel` / `createGoalStack`, and `createStriatum` (`habits.ts`). Game-free. |
+| `@familiar/arbiter` | Baseline comparators (`value-weighted` and `highest-urgency`) retained for A/B tests and `createOldArbiter`. |
+| `@familiar/region-reflex` | Evaluates hard and soft `ReflexRule` lists and logs fired rules (`rule`, `kind`, `skill`, `base`, `gain`, `urgency`). |
+| `@familiar/region-brainstem` | Reflex gain (`gain.ts`), PAG defence selector (`defence.ts`), `brainstem` (startle, `ifThen`, defence signals), `reticular` (`arousal.ts`, `bedtime.ts`, rate gate), `medulla` (4 vital signals + upkeep urges), and `colliculus` (2D salience, darkness, elevation, fixation, lean, orienting, habituation). Game-free. |
+| `@familiar/region-thalamus` | Builds channel-gated, priority-sorted, character-budgeted `State` views (`ws.view`), handling `burst` news and cortical `ask` (`detail`) requests. Game-free. |
+| `@familiar/region-hypothalamus` | Evaluates `Need` definitions once per tick into `ws.needs` with moving/learned targets (`targets.ts`), 60 s projection (`ahead.ts`), circadian `clock.ts`, slow `stress.ts`, and sticky drive competition (`compete.ts`). Game-free. |
+| `@familiar/region-insula` | Computes hysteresis-filtered `feelings` (`felt.ts`), `comfort`, 5-minute `mood.ts`, unexplained bodily `unease.ts`, and summary `line.ts` (`ws.feeling`). Game-free. |
+| `@familiar/region-cingulate` | Deduplicates `trouble.ts` events, computes expected value of `control.ts` (`verdict`), foraging `leave.ts`, surprise-rate `changeable.ts`, and resting `inward.ts` (`ws.trouble`). Game-free. |
+| `@familiar/region-amygdala` | Rescorla–Wagner associative learning (`learn.ts`), latent inhibition (`met`), context-specific safety (`presence.ts`), similarity spreading (`spread.ts`), and `fear`/`appeal`/`matters` signals. Game-free. |
+| `@familiar/region-cerebellum` | Signed-error forward models (`learn.ts`, `predict.ts`), reader interpolation (`readers.ts`), `mismatch.ts` signal, and hippocampal sequence `timing.ts`. Game-free. |
+| `@familiar/neocortex` | Cortical `Area` contract, 5-port wrapper (`areaRegions` + `-hold` region), `LADDER` feedback routing (`feedbackFor`), `CortexSettings`, and `createConditions`. Game-free. |
+| `@familiar/region-sensory` | Cortical area predicting visible kinds/states from short-term memory, map `usual` statistics, and `goal.expect`, outputting `Surprise[]` and `unexpected`. Game-free. |
+| `@familiar/region-motor` | Cortical area executing `goal.specs` steps, tracking `step-run.ts` stuck states, logging `step-record.ts` outcomes, and extracting `chunks.ts` routines. Game-free. |
+| `@familiar/region-instinct` | Cortical area building action/target questions (`questions/`) for a `DecisionEngine` and converting answers into up to 3 `Proposal`s. Game-free. |
+| `@familiar/region-prefrontal` | Top cortical area calling a background `Planner`, managing `notes.ts`, compiling `worth.ts` experience summaries, and validating plans via `check.ts`. Game-free. |
+| `@familiar/region-frontopolar` | Layer-1 supervisory region managing paused-branch `branch.ts` overrun/pruning, `prospective.ts` watches and deferred `ifThen` intentions, `alternative.ts` (`explore`), and `arbitrate.ts` (`deliberate`). Game-free. |
+| `@familiar/region-language` | Layer-1 dual-stream language region: Wernicke `MeaningFrame` comprehension (`wernicke.ts`), cross-situational `lexicon.ts` word grounding, Broca turn-taking `speak` production (`broca.ts`), and silent phonological-loop `inner-speech.ts` (`ws.language`, `comprehension`, `inner_speech`). Game-free. |
+| `@familiar/region-tpj` | Temporoparietal junction tracking individual peers, reading `ws.language` alongside gaze/pointing for `joint-attention.ts` (`sharedTarget`, gaze-following `look_at`), and `joint-goal.ts` commitments (`ws.social`). Game-free. |
+| `@familiar/neuromodulators` | Five chemical regions and stores: `dopamine` (`scorebook`, `novelty`, `wanting`), `serotonin` (`patience`, `persistence`), `noradrenaline` (`alarm`, `search`), `acetylcholine` (`focus`, `attention`, `cue-pulse`), and `oxytocin` (`bonds`, `peerVigilanceFactor`, `socialReliefOf`). Game-free. |
+| `@familiar/memory` | Episodic/semantic `memory.ts` (`record`, `recall`, `consolidate`, `knownPlaces`), 8-block `map.ts`, `map-areas.ts`, `map-route.ts`, `map-replay.ts`, `leads-to.ts`, `trail.ts`, and `hippocampus` region. Game-free. |
+| `@familiar/engine-jev`, `@familiar/engine-claude`, `@familiar/engine-echo` | Model backends: `engine-jev` (`TYPESAFE_API_KEY`) for tick decisions, `engine-claude` (`ANTHROPIC_API_KEY`) for background planning/reviews/routine naming, and `engine-echo` for deterministic offline runs and tests. |
+| `@familiar/minecraft` | Mineflayer body & world layer (`schemaVersion: 19` encoder, 19 primitives + `doSpeak`, `locomotion/`, `posture/`, `pain.ts`, `gut.ts`, `chests.ts`, `movements.ts`, and built-in skills including `speak`, `gather_at_hearth`, `share_food`). Imports only `@familiar/contracts`. |
+| `@familiar/minecraft-brain` | All Minecraft-to-brain translators: reflexes, medulla vitals/urges, `playerNeeds` + `bodyNeeds` + `socialNeeds`, defence sizing-up, thalamus channels, condition grammar, cues/outcomes, situation text, and per-region `player*` adapters. |
+| `apps/run-bot` | CLI entrypoint, `bots.json` loader (`src/bot-config.ts`), persistent JSON stores (`src/memory-store.ts`), loop wiring (`src/loop-mode.ts`), **`src/brain.ts`**, reports, and live-check / `region-demo` scripts. |
+
+### Persistent per-bot stores (`data/<bot>/`)
+
+Saved atomically via `.tmp` rename every 30 s (`SAVE_LEARNING_MS`) and on clean shutdown (`apps/run-bot/src/memory-store.ts`):
+
+| File | Owner | Contents |
+|---|---|---|
+| `base.json` | `minecraft` / `run-bot` | Per-bot base `{ camp?, chest, bed }` (`baseFileFor(bot)`), supporting natural wilderness spawn without pre-placed chests or beds (`chest: null`, `bed: null`, `camp` anchored to saved camp, visible lit hearth, chest, bed, or spawn position) and dynamic embodied adoption when a chest, bed, or lit campfire is seen or placed. |
+| `scorebook.json` | `dopamine` | Expected value, benefit, cost, runs, and successes per `(situation, feature)` (`skill`, `kind`, `thing`, `skill=>need`). |
+| `novelty.json` | `dopamine` | Encounter counts per entity/block kind for boredom/curiosity decay. |
+| `targets.json` | `hypothalamus` | Learned provision multipliers `{ times, at }` after running out while a served need pressed `> 0.5`. |
+| `memories.json` | `hippocampus` | Episodic `memories`, named `places` (`base chest` or `camp`, `bed`, opened chests), and consolidated semantic/sequence `facts`. |
+| `map.json` | `hippocampus` | Explored 8-block `cells`, walked `links`, `nextArea` counter, per-cell day/night `looks`/`had` counts, and first-seen `changes`. |
+| `associations.json` | `amygdala` | Cue conditioning records `{ harm, good, sure, safe, born, met }` keyed by `<type>:<name>`. |
+| `before-amygdala/` | `amygdala` | One-time startup backup folder created by `moveOldLearning` when importing `threats.json`, `hurts.json`, and `bad-foods.json` into `associations.json`. |
+| `models.json` | `cerebellum` | Forward models (`{ value, spread, seen, at }` per measure + change frequencies) keyed by movement kind, name, and situation. |
+| `habits.json` | `striatum` | Situational habit strengths (`situation → skill@aim → 0..1`). |
+| `notes.json` | `prefrontal` | Up to 5 working-memory planner `Note`s (`{ key, text, unkept }`). |
+| `chains.json` | `motor` | Observed ability chains and completion counts (`doneWhen` + generalised links) toward `TIMES_TO_CHUNK` (`3`). |
+| `steps.json` | `motor` / `prefrontal` | Per-`(skill, targetKind)` step outcomes (`finished`, `stuck`, durations) read by `checkPlan` when `cortex.check > 0`. |
+| `learned-skills.json` | `motor` / `core` | Self-saved `LearnedSkill` definitions (active and `retired`). |
+| `bonds.json` | `oxytocin` | Partner-specific social bonds `{ trust, familiarity, reciprocity, lastSeen }` keyed by player name. |
+| `lexicon.json` | `language` | Cross-situational grounded lexicon `{ word, referent, uses, lastUsedAt, associations, confidence }` learned when content words co-occur with speaker `pointingAt` or shared world attention (expanding Broca `maxWords` from `2` to `4`). |
+| `chests.json` | `minecraft` / `focus` | Remembered chest inventories `{ contents, seenAt }`, gated by age-decayed trust vs `focus`. |
+| `threats.json` | `defence` | Per-kind combat record `{ seen, hurts, damage, kills, deaths, badLosses, rangedHurts, danger }`. |
+| `hurts.json` | `minecraft` (`pain.ts`) | Non-attacker block damage incident counts (used directly when `amygdala.readers.blocks == 0`). |
+| `bad-foods.json` | `minecraft` (`gut.ts`) | Post-meal sickness counts per food item (used directly when `amygdala.readers.foods == 0`). |
+| `surfaces.json` | `minecraft` (`posture`) | Sighting counts for `loose`, `slippery`, and `slow` block types. |
+| `body.json` | `minecraft` | `{ sleptAtAge }` world-tick timestamp backing `self.sinceSleepMinutes`. |
+
+---
 
 ## The spinal cord and brainstem
 
-The fastest layer keeps the body alive and reacts before the rest of the brain has noticed. Its
-reflexes are not fixed: the layers above keep adjusting how strongly each one fires. Only the
-life-saving ones cannot be overruled. Each bot's settings are the `brainstem` block in `bots.json`.
+The lowest, fastest layer protects the body before slower regions finish thinking. Life-saving hard rules always fire at urgency `1`; soft rules scale with brainstem gain and goal hold-backs. Settings live under `brainstem` and `reflexes` in `bots.json`.
 
-**Reflexes** (`reflex` region, rules in `packages/minecraft/src/brain/reflexes.ts`):
-- Hard, always urgency 1: `in_lava_or_fire` (→ `escape_hazard`), `drowning` (air 6 or less, under
-  water → `surface`), `last_stand` (health 6 or less with a hostile within 4 blocks → `flee`; it goes by the game's own
-  hostile flag, whatever the bot has learned, and stays silent when the bot is cornered, so the
-  defence circuit fights instead of fleeing into a wall).
-- Soft, defence: `defence_freeze`, `defence_flee`, `defence_fight` and `recuperate`. At most one
-  fires each tick, chosen by the defence circuit (next section).
-- Eating when starving is an upkeep urge now (the medulla, below), so that it can wake a sleeper.
+### Core survival and defence reflexes (`packages/minecraft-brain/src/reflexes.ts`)
 
-**Withdrawal and stretch reflexes** (the body's fastest protections; rules in
-`packages/minecraft/src/brain/protective-reflexes.ts`, switched per bot in `bots.json` under `reflexes`):
+- **Hard survival reflexes (always urgency `1`, non-overridable):**
+  - `in_lava_or_fire` → `escape_hazard` when `self.inLava` or `self.onFire`.
+  - `drowning` → `surface` when `self.inWater` and `self.air <= 6` (`LOW_AIR`).
+  - `last_stand` → `flee` when `self.health <= 6` and an entity with the game's hostile flag is within 4 blocks — *unless* `defence` marks the bot cornered (`!escapable`), in which case `last_stand` stays silent so `defence_fight` engages instead of fleeing into a wall.
+- **Soft defence reflexes (`packages/minecraft-brain/src/defence.ts`):** `defence_freeze`, `defence_flee`, `defence_fight`, and `recuperate`. At most one fires per tick (see "The defence circuit").
 
-| Reflex | Kind | Fires when | Does |
+### Withdrawal, stretch, and righting reflexes (`packages/minecraft-brain/src/protective-reflexes.ts`)
+
+| Reflex | Kind | Trigger | Skill & behaviour |
 |---|---|---|---|
-| `pain_withdrawal` | hard | Hurt in the last 600 ms, with no attacker, and not by falling, drowning, starving, lava or fire | `withdraw`: move to the nearest safe place at least 2 blocks from where it hurt (4, then 6, if hurt again there). It needs no knowledge of what the thing is. |
-| `buried` | hard | The head is inside a solid block | `dig_out`: break the block at head height or move to open space, whichever is quicker |
-| `about_to_touch` | hard | Moving (a single step, a push; not a planned route) and the next block that way is lava, fire or a block known to hurt | `recoil`: stop at once and step back |
-| `hold_ground` | soft, base 0.8 | Pushed, and the push is carrying it toward a big drop, lava, fire or a block known to hurt within 2 blocks | `steady`: sneak and step back to where it stood |
-| `edge_guard` | soft, base 0.6 | Stepping (not on a planned route) toward a drop of 3 or more within 1 block | `steady`: stop and step back |
-| `falling_right` | hard | Falling toward a landing that would hurt, with a better one (water, or ground at least 3 blocks higher) within 2 blocks sideways | `air_steer`: face it and push toward it, letting go in time to come down on it |
+| `pain_withdrawal` | hard (`1`) | Hurt within 600 ms with no entity attacker, excluding fall, drowning, starving, lava, or fire (`NOT_A_PLACE`) | `withdraw`: moves to nearest safe spot >= 2 blocks from hurt origin (escalating to 4, then 6 blocks on repeat hurts there); stays put if no safe spot exists within 6 blocks |
+| `buried` | hard (`1`) | Head inside a solid block (`self.inBlock`) | `dig_out`: breaks head block or steps into open space, whichever is faster |
+| `about_to_touch` | hard (`1`) | Unplanned step/push toward lava, fire, or a block known to hurt within 1 block (2 blocks while `sore > 0`) | `recoil`: halts immediately and steps back |
+| `falling_right` | hard (`1`) | Falling onto a damaging landing (`self.landing.hurts`) with water or safe ground >= 3 blocks higher within 2 blocks horizontally (`self.landing.steer`); toggled by `posture.righting` | `air_steer`: faces and steers onto the safer landing; silent when no better landing is reachable |
+| `hold_ground` | soft (base `0.8`, `0.9` while `sore > 0`) | Involuntary push (`self.pushed`, never on teleport/`displaced`) carrying the bot toward a >= 3-block drop, lava, fire, or hurtful block within 2 blocks | `steady`: sneaks and steps back to prior footing |
+| `edge_guard` | soft (base `0.6`) | Unplanned step toward a drop >= 3 blocks within 1 block | `steady`: stops and steps back |
 
-- The three older hard reflexes are unchanged and come first. `falling_right` is the righting
-  reflex (see Balance and posture below): with no better landing in reach it stays silent, since
-  mid-air there is then nothing a body can do. `hold_ground` never fires for a bot that was
-  moved somewhere else all at once (a teleport is not a push).
-- The soft two take the brainstem's gain (alarm raises them) and a goal's `holdBack` can name
-  them, for example when the bot means to drop down. They never fire while a hard reflex's skill runs.
-- **The place moved to must itself hold.** `withdraw` only picks a spot that is safe to stand on,
-  not beside anything known to hurt, and not at the edge of a big drop. If nowhere within 6 blocks
-  qualifies it stays put.
-- **Switching off the opposing movement.** When a hard protective reflex takes over, the journey
-  is stopped, the spot that hurt is avoided by routes for 5 minutes, and the skill that was running
-  ends as *failed* ("cut short by withdraw at x,y,z"), so the scorebook learns it cost something.
-- **Sore.** For 30 seconds after a withdrawal the brainstem shares a `sore` signal (1 fading to 0):
-  `about_to_touch` looks 2 blocks ahead instead of 1, and `hold_ground`'s base rises to 0.9.
-- Each withdrawal's skill event carries, in `changes`: the cause it blamed, where it hurt, where
-  it went, the time from the hurt to the skill starting (`hurtToStartMs`), and anything learned.
+- **Opposing movement cutoff & soreness:** When a hard protective reflex cuts short a running skill, locomotion halts, routes avoid the hurt block for 5 minutes, and the interrupted skill ends as `failed` (`"cut short by withdraw at x,y,z"`) so `scorebook` records its cost. For 30 s after withdrawal, `brainstem` shares `sore` (`1 → 0`), extending `about_to_touch` lookahead to 2 blocks and raising `hold_ground` base to `0.9`.
+- **Soft suppression:** `hold_ground` and `edge_guard` take `brainstem` reflex gain, yield to `goal.holdBack` (e.g., intentional drop-downs), and never fire while a hard reflex skill (`REFLEX_SKILLS`) is running.
+- **Withdrawal telemetry:** `SkillEvent.changes` records blamed cause, hurt coordinates, destination, `hurtToStartMs`, and newly learned blocks.
+- **Harmful block learning (`packages/minecraft/src/pain.ts`, `data/<bot>/hurts.json`):** Innate blocks come from `reflexes.innateHurts` (default: `lava`, `fire`, `soul_fire`, `magma_block`, `cactus`). Non-attacker contact damage blames the matching damage-kind block (or all touched blocks); 2 incidents >= 2 s apart (`INCIDENTS_TO_LEARN`) mark the block hurtful and trigger a `"danger"` memory (air, water, `chest`, `*_bed`, and `crafting_table` are never learned). With `amygdala.readers.blocks > 0` (default `1`), `amygdala.knowsHurt` supplies learned hurtful blocks (`harm >= 0.12` plus `innateHurts`); at `0`, `pain.ts` supplies them directly.
+- **Somatosensory state (`schemaVersion: 19`):** `self.lastHurt` (`{ kind, by, at, msAgo }`), `self.touching` (feet, head, under, 4 sides), `self.inBlock`, `self.pushed` (direction + danger within 2 blocks), `self.motion` (direction + danger ahead), and `nearby.hazards` (known hurtful blocks within 3 blocks).
 
-**Learning what hurts** (`packages/minecraft/src/pain.ts`). The bot is born knowing only what
-`reflexes.innateHurts` lists (by default lava, fire, soul_fire, magma_block, cactus). Each
-withdrawal blames a cause: the block the game's damage kind names if the body is touching one,
-else every block it is touching. A block type blamed on two separate occasions (at least 2
-seconds apart) becomes *known to hurt*: the standing checks, the pathing rules and the reflexes
-above all respect it from then on, and a memory of kind "danger" is recorded. Only damage with no
-attacker teaches anything, and air, water and the base's own blocks are never learned. The record
-is kept per bot in `data/<name>/hurts.json`. That is the older rule, used with
-`amygdala.readers.blocks` at 0. Otherwise which blocks hurt is the amygdala's word (see "The
-amygdala"), with the inborn list kept fixed.
+### Brainstem tuning, startle, and loaded responses (`packages/region-brainstem/`, `packages/minecraft-brain/src/brainstem.ts`)
 
-**What the body feels** (state schema 12): `self.lastHurt` has the game's own name for the damage
-(`kind`: "cactus", "hot_floor", "in_wall", "fall", "mob_attack"...) and where it happened (`at`);
-`self.touching` (blocks at the feet, head, under the feet and on the four sides); `self.inBlock`;
-`self.pushed` (moved without meaning to, which way, and the first danger within 2 blocks that
-way); `self.motion` (which way it is moving, and the danger ahead). `nearby.hazards` also lists
-blocks known to hurt within 3 blocks.
+- **Reflex gain (`gain.ts`):** Soft reflex urgency is `min(0.95, base × gain)`, where:
+  `gain = clamp((0.6 + 0.8 × effectiveAlarm) × braveryFactor × holdBackFactor, 0.3, 1.5)`
+  `effectiveAlarm` uses `max(alarm, threat)` so the first tick a threat starts closing is not damped. `bravery` (`0` timid .. `1` brave) boosts approach/fight (`LEANINGS`) and damps retreat/flee; `holdBackFactor` is `1 − 0.7 × brainstem.holdBack × heldBackStrength` (damping a fully held-back reflex to `0.3×`).
+- **Graded acoustic/tactile/visual startle (`packages/region-brainstem/src/startle.ts`):**
+  `magnitude = clamp(intensity × potentiation × (1 − warning) × (1 − habituated) × arousalFactor × brainstem.startle, 0, 1)` (`0` when self-caused; max 1 startle/s).
 
-**Brainstem** (`brainstem` region and `createReflexGain`, settings in `packages/minecraft/src/brain/brainstem.ts`):
-- **Reflex gains.** A soft reflex's urgency is base × gain, where
-  gain = (0.6 + 0.8 × alarm) × bravery factor × hold-back factor, kept within 0.3 to 1.5. Brave
-  bots flee less readily and fight more readily; timid bots the reverse. A reflex the goal holds
-  back fires at 0.3 of its gain.
-- **Startle** is graded: how big it is depends on the event and on the state the bot is in.
-  The maths is one game-free file, `packages/region-brainstem/src/startle.ts`:
-
-      magnitude = intensity × potentiation × (1 − warning) × (1 − habituated) × brainstem.startle
-
-  kept within 0 to 1, and 0 for something the bot did itself.
-
-  | Part | Range | What sets it |
+  | Term | Range | Computation (`packages/minecraft-brain/src/startle.ts`, `startle.ts`) |
   |---|---|---|
-  | intensity | 0 to 1 | The detector (`packages/minecraft/src/brain/startle.ts`): a sound by how loud it is here and how sudden that kind of sound is; a hostile first seen within 3 blocks by how near and how fast it came; a hit from nowhere, or damage with no attacker, by the share of health lost; something looming. The strongest event of the tick counts. |
-  | potentiation | 1 to 1.6 | Being on edge: alarm (+0.3), `sore` (+0.2), the dark (+0.15), a place remembered as bad (+0.15) |
-  | warning | 0 to 0.8 | It was seen coming: the source (or the place it happened) was attended, or was in view and approaching, in the last 2 seconds; or a weaker event of the same kind came from the same place in the last half second |
-  | habituated | 0 to 0.9 | The same kind of event from roughly the same place (8-block squares) halves each time, and comes back over about a minute. If other harm follows within 3 seconds it resets. Per kind and place, never global. It shares its code with the colliculus (`habituation.ts`). |
-  | self-caused | 0 | The event is where the bot just broke, placed, lit or opened something (from the primitives' `changes.targetAt`), or is the noise of something it is striking: within 4.5 seconds and 8 blocks. Unsure counts as not self-caused. |
+  | `intensity` | `0..1` | Strongest tick event: loud/sudden sound, hostile first seen <= 3 blocks, sudden hit or non-attacker damage (by health fraction lost), or looming object. |
+  | `potentiation` | `1..1.6` | `1` + `alarm` (`+0.3`) + `sore` (`+0.2`) + darkness (`+0.15`) + bad memory near (`+0.15`), scaled by `brainstem.potentiation`. |
+  | `warning` | `0..0.8` | Source/spot was `attended` or visible & closing within 2 s, or preceded by a weaker same-kind event within 500 ms (`brainstem.warning`). |
+  | `habituated` | `0..0.9` | Halves response per repeat of `(kind, 8-block square)`, recovering over ~60 s; resets if harm follows within 3 s (`habituation.ts`). |
+  | `arousalFactor` | `0.8..1.1` | Scales down to `0.8×` when drowsy (`arousal <= 0.35`) and up to `1.1×` above `0.9` (`brainstem.arousalStartle`). |
+  | `selfCaused` | `0` or `1` | Zeroes events within 4.5 s and 8 blocks of the bot's own `changes.targetAt` (break/place/light/open) or strike target (`brainstem.selfCaused`). |
 
-  If health dropped on the same tick, warning and habituated are capped at 0.5: an event that is
-  hurting the bot right now is never silenced. Nothing is special-cased for hunger or fire: a
-  small hurt that repeats startles the first time at most, then the bot is used to it.
+  If health dropped on the same tick, `warning` and `habituated` cap at `0.5`.
+  - `magnitude < 0.25`: no motor response (`colliculus` orienting suffices).
+  - `0.25 <= magnitude <= 0.6`: **`flinch`** proposed at `0.9` (`parts: []`, pauses `locomotion` for ~150 ms and snaps gaze to source alongside the running skill; suppressed during hard reflexes).
+  - `magnitude > 0.6`: **full startle** — proposes `brace` at urgency `1` (hold `250..500 ms` by magnitude), or, if `goal.ifThen` has an `onStartle: true` rule (`brainstem.startReact > 0`), releases that prepared skill immediately at urgency `1` (`StartReact`, >= 3 s cooldown).
+  - Publishes `startle` and `startle_from_<cause>` so `noradrenaline` takes `max(trigger, 0.4 × magnitude)` rather than double-counting shared alarm triggers.
+- **Loaded responses (`ifThen`):** Up to 3 `{ when, skill, onStartle? }` entries on `ws.goal`. When a fresh entity/block of kind `when` appears, `brainstem` proposes `skill` at urgency `0.95` (`loaded_response` signal = `1`, >= 3 s cooldown). Unknown, primitive, or `reflexOnly` skills are rejected and logged. Goals carrying `ifThen` or `holdBack` survive alarm interrupts without being wiped.
+- **Other brainstem signals (`brainstem.bodySignals`):** `stuck` (`1` while locomotion is stuck, fading over ~5 s), `sore` (`1 → 0` over 30 s after withdrawal), and `unsteady` (`(1 − self.balance) × posture.unsteady`).
+- **Settings (`brainstem` & `reflexes` in `bots.json`):**
+  - `brainstem`: `bravery` (`0.5`), `gains`, `startle`, `potentiation`, `warning`, `habituation`, `selfCaused`, `startReact`, `arousalStartle`, `loadedResponses`, `holdBack`, `bodySignals` (all `1`).
+  - `reflexes`: `innateHurts`, `painWithdrawal`, `buried`, `aboutToTouch`, `holdGround`, `edgeGuard`, `learnHurts`, `sensitise` (all `1`).
+- **Checks:** `pnpm reflex-check`, `pnpm startle-check`, `pnpm reaction-check`, `pnpm reaction-report <log>`.
 
-  | Magnitude | What the body does |
-  |---|---|
-  | under 0.25 | Nothing. The colliculus's look is enough. |
-  | 0.25 to 0.6 | A **flinch** (`flinch`, reflex-only, proposed at 0.9): the legs freeze for about 150 ms and the head snaps to the source. It claims no part of the body, so it runs beside whatever is under way: the journey is paused (`locomotion.pause`) and picks up again by itself. Never while a hard reflex is acting. |
-  | over 0.6 | A **full startle**: `brace` (stop, face it, hold) at urgency 1, the hold growing from 250 to 500 ms with the magnitude |
-
-  `startle` is shared as the magnitude for that tick. At most one startle per second.
-  **Alarm** gets 0.4 × magnitude. A startle and what set it off are one event, so where that
-  thing has an alarm trigger of its own (a hit, a mob appearing, something looming) alarm takes
-  the larger of the two, not their sum; a bang, which sets off nothing else, adds in full.
-  **A prepared action**: a goal's `ifThen` entry may carry `onStartle: true`. A full startle
-  releases the first such response at urgency 1 in place of the brace, whatever caused the
-  startle, on the same tick. At most one, and never within 3 seconds of another loaded response.
-- Turning to look at things is the colliculus's job (below), not the brainstem's.
-- **Loaded responses.** A goal's `ifThen` (up to 3, e.g. creeper → flee) fires at urgency 0.95 the
-  moment the thing appears, without waiting for the planner. At most one per 3 seconds. A response
-  naming an unknown skill, a primitive or a reflex-only skill is dropped and logged.
-- **Hold back.** A goal's `holdBack` names soft reflexes (or the skills they propose) to damp,
-  each in full or with a strength and an end (see "Hold-backs with a strength and an end").
-  Hard reflex names are ignored and logged. A goal with `ifThen` or `holdBack` survives an alarm
-  interrupt.
-- **Arousal gate.** Moved to the reticular formation (below).
-- **Arousal and startle.** A drowsy body startles a little less (down to × 0.8 at arousal 0.35
-  or under); an over-aroused one a little more (up to × 1.1 above 0.9). Alarm already enlarges
-  a startle, so the upper side is small. Strength: `brainstem.arousalStartle`.
-- It also shares `stuck`, `sore` and `unsteady` (1 − balance; see Balance and posture). The
-  body's vital signs are the medulla's job (below).
+---
 
 ## The defence circuit
 
-The bot does not defend by distance alone. Each tick it sizes up everything that might be a
-threat, then picks one kind of defence from how close the danger is in time, whether it has been
-noticed, and whether there is a way out. (In an animal this is the periaqueductal gray: it does
-not work out what the threat is, only which defence fits.) Each bot's settings are the `defence`
-block in `bots.json`.
+Modeled on the periaqueductal gray (PAG), the defence circuit evaluates threat imminence, notice, reachability, and escapability every tick, then selects a single defensive mode. Settings live under `defence` in `bots.json`.
 
-**Sizing up** (`packages/minecraft/src/defence/`, written into the state as `defence`):
+### Threat sizing-up (`packages/minecraft-brain/src/defence/`, encoded as `state.data.defence`)
 
-| Asked of each threat | How it is answered |
+| Attribute | Evaluation rule |
 |---|---|
-| noticed | It is itself coming toward the bot (0.5 blocks a second or more; the bot's own steps do not count), has faced it for a second, has hurt it in the last 10 seconds, or the bot has struck it. Remembered for 5 seconds. |
-| canReach | For the nearest two threats within 16 blocks: the pathfinder is asked whether a walking route exists from it to the bot (`locomotion/route-queries.ts`). Everything else, and until an answer arrives: the cheap guess (in line of sight, within 3 blocks of the bot's height). A kind that shoots can reach whenever it has a clear line. |
-| escapable | For the same two: is there a walking route to somewhere 16 blocks from the threat that never passes within 3 blocks of it? If not, the bot is cornered. |
-| danger | How dangerous this kind has been for this bot, 0 to 1 (learned; 0.5 for a kind never met). |
-| beatable | Whether the bot has beaten this kind more often than it has lost to it (learned). |
-| stage | `possible` (not in view), `seen` (in view), `coming` (noticed, able to reach, and inside the flight distance; or looming at any distance), `on_it` (within 3 blocks and able to reach, within 6 while the bot is fighting it, or it has just hurt the bot). |
+| `noticed` | Closing by own motion at `>= 0.5` blocks/s, facing the bot for `>= 1 s`, hurt the bot within 10 s, or struck by the bot; latched for 5 s. |
+| `canReach` | Real pathfinder walking-route check (`locomotion/route-queries.ts`, `defence.reachCheck`) for the nearest 2 threats within 16 blocks (<= 1 Hz per threat, ~1 ms cap, cached across ticks, skipped while planning a journey); line-of-sight + `|dy| <= 3` fallback otherwise. Known shooters (`shoots`) can reach whenever in line of sight. |
+| `escapable` | For the nearest 2 threats: true if a walking route exists to `>= 16` blocks from the threat without passing within 3 blocks of it; false means **cornered**. |
+| `danger` | `0..1` harm rating: from `amygdala` cue `harm` when `amygdala.readers.defence > 0`, else from `threats.json` (`0.5` if unmet). |
+| `beatable` | `kills − (deaths + badLosses)` advantage from `threats.json` (ordinary mobs start `+1`; `innateNeverFight` mobs start `−2`). |
+| `stage` | `possible` (unseen cue/darkness/sound/feared area), `seen` (in view), `coming` (`noticed` + `canReach` + inside flight distance, or `looming` at any distance, or cerebellar `due` timing), `on_it` (`<= 3` blocks & `canReach`, `<= 6` blocks while fighting it, or just dealt damage). |
 
-- **Flight distance** = 8 × (0.5 + danger) × (1.3 − 0.6 × bravery) blocks. A kind that has hurt
-  the bot badly sets it off from further away; a brave bot lets things closer.
-- **The route checks are capped** (`defence/routes.ts`): two threats, each question at most once
-  a second, about a millisecond of pathfinding each time the state is read, every answer kept
-  until a newer one replaces it. While a journey is being planned they are skipped. The cost of
-  sizing up is in the trace (`costMs`, `worstMs`).
-- With nothing in view, danger is still **possible** when it is dark, the place or a sign
-  happening now is feared (the amygdala's word; with `amygdala.readers.wary` at 0, a bad memory
-  near), something worrying was heard, or a threat is close but unseen.
-- A state made without the threat sense (tests, `--skill` runs) is sized up by the cheap rules
-  alone: the game's hostile mobs, middling danger, always a way out (`cheapDefence`).
+- **Flight distance:** `8 × (0.5 + danger) × (1.3 − 0.6 × bravery) × defence.flightDistance × (1 − 0.25 × desperate)` blocks.
+- **Unseen `possible` danger:** Triggered with no threat in view by darkness, feared `ws.place.area` or active warning `sign` (`amygdala.readers.wary > 0`; at `0`, a bad memory within 24 blocks), worrying sound, or unseen nearby threat. States built without the live threat sense (`--skill`, unit tests) use `cheapDefence`.
 
-**Choosing** (`packages/region-brainstem/src/defence.ts`, pure and game-free), for the most
-pressing threat:
+### Mode selection (`packages/region-brainstem/src/defence.ts`)
 
-| Situation | Mode | Does | Base |
+| Threat state | Mode | Proposed reflex & skill | Base urgency |
 |---|---|---|---|
-| Danger possible; or seen but far off, already noticed and out of range, or unable to reach | `wary` | Nothing. Shares `wary`. | |
-| Seen, not noticed, within 1.5 flight distances, standing | `freeze` | `freeze`: stop, sneak, watch it | 0.5 |
-| The same while on a journey | `avoid` | Nothing: the journey is routed round a circle of the flight distance | |
-| Coming, with a way out | `flee` | `flee`, until twice the flight distance away or out of its sight | 0.7 |
-| Coming, cornered | `freeze` | `freeze` | 0.6 |
-| On it, with a way out, and unarmed, weak or not beatable | `flee` | `flee` (breaking away) | 0.9 |
-| On it, and cornered, or armed, healthy and beatable | `fight` | `attack` | 0.9 |
+| `possible`, or `seen` beyond `1.5×` flight distance, or unreachable | `wary` | None (sets `wary = 1`) | — |
+| `seen`, unnoticed, within `1.5×` flight distance, standing still | `freeze` | `defence_freeze` → `freeze` (or `hold_still` on colliculus overhead `freeze` lean): stop, sneak, watch | `0.5` |
+| Same while on a journey | `avoid` | None (`locomotion` routes around a circle of radius = flight distance; sets `wary = 1`) | — |
+| `coming`, `escapable` | `flee` | `defence_flee` → `flee` (or `take_cover` under a roof on colliculus `avoid` lean) until `2×` flight distance or out of sight | `0.7` |
+| `coming`, cornered (`!escapable`) | `freeze` | `defence_freeze` → `freeze` | `0.6` |
+| `on_it`, `escapable`, and (unarmed, weak, or `!beatable`) | `flee` | `defence_flee` → `flee` | `0.9` |
+| `on_it`, and (cornered, or armed & healthy & `beatable`) | `fight` | `defence_fight` → `attack` | `0.9` |
 
-- Weak is health below half, or three or more threats coming at once.
-- It is chosen afresh every tick, so a freeze ends the tick its threat notices and closes.
-- The reflexes are `defence_freeze`, `defence_flee` and `defence_fight`. The brainstem's gain
-  applies as to any soft reflex (flee leans away, fight toward, freeze neither), and a goal's
-  `holdBack` can name one of the three, or the skill (`flee`, `attack`) as before.
-- **The first tick is not damped.** The gain uses this tick's `threat` when that is above last
-  tick's alarm, so a threat that has just started coming is fled at 0.7 × 1.24, not 0.7 × 0.6.
+*Weak* means `health < 10` or `>= 3` threats `coming` simultaneously. `alarm.ts` aligns with `defence`: only reachable threats at `coming` or `on_it` trigger `hostile_appeared` / `threatPresent`.
 
-**What it shares** (set by the brainstem region, part g):
+### Signals shared by defence (via `brainstem`)
 
-| Signal | Meaning | Read by |
+| Signal | Value | Readers |
 |---|---|---|
-| `threat` | 0 none, 0.3 possible, 0.5 seen, 0.8 coming, 1 on it | The reflex gain |
-| `wary` | 1 while wary or avoiding | Locomotion (caution + 0.15) and the colliculus (threshold − 0.1) |
-| `analgesia` | Rises to 0.7 while fleeing or fighting (and while that skill still runs); fades over about 10 seconds after | The medulla: the shared `pain` is multiplied by (1 − analgesia). Soreness does not enlarge a startle meanwhile. |
-| `recovering` | 1 after a fight or flight that left health below half, with nothing coming, until health is above three quarters | The `recuperate` reflex (base 0.4): go home if it is within 48 blocks, then stay still |
+| `threat` | `0` none, `0.3` possible, `0.5` seen, `0.8` coming, `1` on_it | Reflex gain, `reticular` (`wakeDrive`, `sleepy = 0` at `>= 0.8`), `striatum` (`>= 0.5` suppresses habits), `basal-ganglia` (`>= 1` disables near-tie wait). |
+| `wary` | `1` in `wary` or `avoid` | `locomotion` (`caution + 0.15`), `colliculus` (`threshold − 0.1`). |
+| `analgesia` | `0.7` while fleeing/fighting, decaying over ~10 s | `medulla` scales shared `hurt` by `1 − analgesia` (raw trace, urges, hard reflexes, and waking still use unscaled damage); suppresses `sore` startle potentiation. |
+| `recovering` | `1` post-combat/flight when `health < 10` and safe, until `health > 15` | `recuperate` soft reflex (base `0.4`: return home if `<= 48` blocks, stay still) and `reticular` restfulness. |
 
-- Analgesia scales only the shared `pain`. The medulla's readings and urges, the hard reflexes
-  and the brainstem's own waking all see the damage as it is.
-- **Alarm agrees with defence** (`brain/alarm.ts`): `hostile_appeared` and "a threat is present"
-  count only a threat that can reach the bot and is coming or on it. One that cannot reach it,
-  or has not noticed it, raises no alarm.
+### Combat learning (`defence/threat-record.ts`, `data/<bot>/threats.json`)
 
-**Learning** (`defence/threat-record.ts`, saved in `data/<bot>/threats.json`, by kind; a player is
-`player:<name>`). With `amygdala.readers.defence` above 0, a kind's danger and whether it is a
-learned threat come from the amygdala instead (see "The amygdala"); beatable, shoots and kills
-stay here:
+Tracks `beatable`, `shoots` (2 hits from `> 4.5` blocks), `kills` (death within 5 s of bot's strike), and fallback `danger` / neutral-mob provocation (players require 2 hits `2..60 s` apart via `createPlayerHits`). Only attacker-attributed damage packets count.
 
-| Learned | From |
-|---|---|
-| danger | Rises with each hurt (by how much health it cost) and with each death; falls a little with every encounter that did no harm, down to 0.1 |
-| beatable | Kills minus deaths and bad losses (an encounter that cost half the bot's health without a kill). An ordinary kind starts one ahead; a kind in `innateNeverFight` starts two behind |
-| it shoots | Two hurts from more than 4.5 blocks away |
-| a new threat | Anything the game does not flag hostile that hurts the bot (an angered animal, a golem). Another player needs two hits, 2 to 60 seconds apart. It is let go again if it stays harmless long enough |
+- **Settings (`defence` in `bots.json`):** `innateThreats` (`"game"` or string list), `innateNeverFight` (default 13 ranged/explosive/aquatic mobs), `freeze`, `avoid`, `cornered`, `flightDistance`, `learnThreats`, `analgesia`, `recuperate`, `reachCheck`, `lean` (all `1`).
+- **Telemetry & checks:** Logged under `brainstem.defence`, `defenceBeforeDeath` (last 5 s of modes on death), and `defenceOverruledBeforeDeath` (`!! DIED WITH DEFENCE OVERRULED` if a soft defence reflex was held back or outvoted shortly before death). Summarised in `pnpm brain-report`; live scenes in `pnpm defence-check`.
 
-- Only damage the game itself ties to a creature counts (the attacker named in the damage
-  packet). A fall during a chase teaches nothing about the chaser.
-- A kill is the bot's if the creature died within 5 seconds of the bot striking it.
-- `innateThreats` is `"game"` (trust the game's hostile flag), or a list; `innateNeverFight` is
-  the usual 13. Empty both and the bot has to learn all of it by being hurt.
-- Each change of mind is printed and logged (`learned` in the trace).
-
-**In the log.** The brainstem's trace has `defence`: the mode and why, the flight distance,
-whether cornered, each threat as it was sized up, analgesia, recovering, anything learned and
-the cost. `pnpm brain-report` adds the time in each mode, freezes that worked and failed, the
-distance each flight began at, fights won and lost, cornered events, recoveries and what was
-learned. A death is printed with the modes of the 5 seconds before it (`defenceBeforeDeath`).
+---
 
 ## The reticular formation: how awake
 
-One continuous arousal level says how awake the bot is. It decides when the bot sleeps and
-wakes, and how hard the deciding layers work. The `reticular` region
-(`packages/region-brainstem/src/reticular-region.ts`; the maths is `arousal.ts`, pure and
-game-free) runs every tick, after the brainstem, so it hears this tick's threat and startle.
-The player's side (what counts as night, safe, idle, in bed; which skill is bed) is
-`packages/minecraft/src/brain/reticular.ts`. Each bot's settings are the `arousal` block in
-`bots.json`. Left out (`--regions`), arousal reads as 0.5 everywhere and nothing is ever paused.
+One continuous `arousal` state (`packages/region-brainstem/src/reticular-region.ts`, `arousal.ts`, `bedtime.ts`; Minecraft adapter `packages/minecraft-brain/src/reticular.ts`; `bots.json` block `arousal`) governs sleep/wake transitions and throttles cortical call rates. Omitting `reticular` via `--regions` leaves arousal at `0.5` with `upper_rate = 1`.
 
-**The two drives.**
+### Drives, dynamics, and bands
 
-| Drive | Made from |
+- **Wake drive (`wakeDrive`, `0..1`):** `clamp(max(alarm, threat, startle, acuteHurt, urge) + (novel ? 0.15 : 0) + (demanding ? 0.15 : 0), 0, 1)`, where `acuteHurt = min(1, 3 × healthDrop)` on ticks where `self.health` drops, and `novel` holds for `2 s` after `arousal.orienting × orienting > 0`.
+- **Sleep pressure (`sleepy`, `0..1`):** `sleepy = clamp(arousal.sleepPressure × nightness × 0.68, 0, 1) × (1 − arousal.stress × stress)` (`0` whenever `threat >= 0.8`). `nightness` is `0` by day, rises over `clock.dusk`, holds `1` at night, and falls over `clock.dawn` (`SLEEPY_NIGHT = 0.68`).
+- **Sleep drive (`sleepDrive`, `0..1`):** `sleepy × min(1, restful)`, where `restful` adds `0.25` each for `night`, `safe` (`threat < 0.5`), `idle` (no skill or `idle`/`sleep`/`recuperate`), and `recovering > 0`, plus `+0.25` when `safe && idle`.
+- **Target & smoothing:** Awake target is `clamp(resting + 0.5 × wake − 0.45 × sleep, 0, 1)` (`resting = 0.5`). Asleep target is `0.15 × 0.8 × (1 − depth)`. `stepArousal` approaches higher targets with `tau = 0.35 s` (~1 s, or `3.3 s` while `groggy`) and lower targets with `tau = 7 s` (~20 s).
+- **Bands** (debounced by `3 s` except upward under danger): `asleep` (`< 0.15`), `drowsy` (`< 0.35`), `awake` (`0.35..0.7`), `alert` (`> 0.7`), `over-aroused` (`> 0.9`).
+
+### Signals, bedtime, sleep, and the rate gate
+
+| Signal | Range / Meaning |
 |---|---|
-| Wake, 0 to 1 | The largest of alarm, `threat`, `startle`, `pain` and the medulla's `urge`; plus 0.15 for something that has just drawn the attention and 0.15 for a demanding skill under way |
-| Sleep, 0 to 1 | `sleepy` × how restful the moment is. Restful: a quarter each for night, safe, nothing to do and recovering, and a quarter more for safe and idle together |
+| `arousal` | `0..1` (`0.5` quietly awake) |
+| `sleepy` | `0..0.68` dusk/night sleep pressure (`0` by day or when `threat >= 0.8`) |
+| `depth` | `0` awake; `0.9` for first third of night (`nightProgress <= 1/3`), easing linearly to `0.4` by dawn |
+| `upper_rate` | `0..1` decider call rate (`0` asleep, `0.3` at `arousal = 0.35`, `1` awake or whenever `wake > 0.5`) |
+| `upper_paused` | `1` when `upper_rate == 0`, else `0` |
+| `quiet` | `1` after 60 s continuously drowsy (`< 0.35`), safe, and still |
+| `frazzled` | `1` when band is `over-aroused` (`> 0.9`) |
 
-- Target = resting (0.5) + 0.5 × wake − 0.45 × sleep, kept within 0 to 1. Asleep, the target is
-  low inside the asleep band, lower the deeper the sleep.
-- Arousal moves toward the target fast going up (about a second) and slowly coming down (about 20).
+- **Bedtime flip-flop (`bedtime.ts`):** When `sleepy > 0.5`, safe (`threat < 0.5`), `wake < 0.5`, no risky skill runs, and a bed is reachable (`<= 64` blocks at night), proposes `sleep` at urgency `0.2..0.6 × arousal.bedtime`. Latches until `sleepy < 0.3` or `wake > 0.5`; after a failed `sleep` attempt, backs off for 30 s (matching `sleep.ts`'s 30 s cooldown).
+- **Asleep & waking:** While asleep, `reticular` proposes keeping the running `sleep` skill at `0.3 + 0.4 × depth`, `persistence` resets the give-up clock, and `cue` / dopamine want proposals are silenced. Any health drop (`hurt`), full startle (`>= 0.6`), or hard reflex wakes immediately; otherwise an event wakes the sleeper when `max(alarm, threat, startle, acuteHurt, urge) > depth × 0.6 × (wakeThreshold / 0.5)` (`0.54` early night, `0.24` near dawn — so `eat_when_starving` at `urge = 0.9` wakes a starving sleeper before starvation damage). Calm waking enters `groggy` sleep inertia (`arousal` starts at `0.25`, `tau = 3.3 s`); danger jumps straight to awake target.
+- **Graded rate gate (`createRateGate`):** Scales minimum intervals to `500 ms / upper_rate` for `instinct` and `15 s / upper_rate` for `prefrontal`. Bypassed immediately by `interrupt`, `burst`, `replan`, `worthWaking`, `frontopolarWorthWaking`, or `cingulate` control `>= 0.5`.
+- **Downstream arousal effects:** `colliculus` lowers threshold (`topDown`), `brainstem` scales startle (`0.8×..1.1×`), `locomotion` subtracts up to `0.15` speed when drowsy (`slowWhenDrowsy`), `hippocampus` consolidates on `quiet` when `cingulate.inward == 0`, `instinct` caps `frazzled` proposals to top 2 `>= 0.2`, and `prefrontal` adds `FRAZZLED_NOTE` ("keep the plan short and simple, and put safety first").
+- **Settings (`arousal` in `bots.json`):** `resting` (`0.5`), `sleepPressure` (`1`), `bedtime` (`1`), `wakeThreshold` (`0.5`), `inertia` (`1`), `gate` (`1`; legacy `brainstem.arousalGate` aliases here with a startup warning), `quietRest` (`1`), `frazzled` (`1`), `stress` (`1`), `orienting` (`1`).
+- **Checks:** `pnpm arousal-check`; summarised under `RETICULAR` in `pnpm brain-report`.
 
-**The bands** (for the trace and the report):
-
-| Band | Arousal |
-|---|---|
-| asleep | under 0.15 |
-| drowsy | under 0.35 |
-| awake | 0.35 to 0.7 |
-| alert | over 0.7 |
-| over-aroused | over 0.9 |
-
-The band changes at most once in 3 seconds, except upward for danger.
-
-**What it shares.**
-
-| Signal | 0 means | 1 means |
-|---|---|---|
-| `arousal` | deep sleep | over-aroused (0.5 is quietly awake) |
-| `sleepy` | no sleep pressure | as sleepy as it gets |
-| `depth` | awake | (0.9 is deep sleep, 0.4 light) |
-| `upper_rate` | the deciding layers are not called | they are called as usual |
-| `upper_paused` | the rate is above 0 | the rate is 0 (asleep) |
-| `quiet` | | drowsy, safe and still for a minute |
-| `frazzled` | | over-aroused |
-
-**Sleepy and bedtime** (`bedtime.ts`).
-
-- `sleepy` = the medulla's `tired` + 0.35 at night, − 0.2 by day; 0 while a threat is coming or
-  on the bot. A bot awake since morning is about 0.68 at night; one that has just slept, 0.35.
-- Above 0.5, with nothing pressing, it proposes the bed skill (`sleep`) at 0.2, rising to 0.6
-  fully sleepy. Soft: Jev and the planner can still choose sleep, or outvote it.
-- **Flip-flop.** Once heading to bed it keeps on until `sleepy` falls below 0.3 or the wake
-  drive rises above 0.5. Once up, it does not head back until `sleepy` is above 0.5 again.
-- Never with a threat seen or worse, or a risky skill under way.
-- **After a refusal** (the sleep skill failed: too close to dawn, monsters near, no way to the
-  bed) it proposes nothing for 30 seconds. The sleep skill itself also refuses to start for 30
-  seconds after the game says no, so Jev cannot retry it either.
-- **No bed in reach** (further than 64 blocks, or it is day): `sleepy` is still shared, nothing
-  is proposed, and the trace says why (`bedtime.delayed`).
-
-**Asleep.**
-
-- `depth` is shared: 0.9 for the first third of the night, easing to 0.4 by morning.
-- **Waking is by strength, not by a list.** An event wakes the bot when its strength is above
-  depth × 0.6 (× `wakeThreshold` ÷ 0.5). Strength is the largest of startle, pain, alarm, threat
-  and urge. So early in the night it takes 0.54; near morning 0.24.
-- A hurt, a full startle or a hard reflex always wakes, on the same tick, whatever the depth.
-- A starving bot is woken by its urge (0.9) before starving hurts.
-- **A cue is not a wake event.** Asleep, focus's cue pulse and dopamine's cues propose nothing.
-- With the deciding layers silent, the region speaks for staying asleep at 0.3 + 0.4 × depth:
-  a light sleeper is easier to rouse than a deep one.
-- **Sleep inertia.** After a calm waking arousal starts at 0.25 and takes about 10 seconds to
-  climb back. Woken by danger, it jumps straight up.
-- Each waking is logged with what woke it, its strength, the depth, and how long the bot slept.
-  "Waking" means the gate opens and nothing speaks for sleep any more; whether the bot gets out
-  of bed is up to what is proposed next. If nothing is, it sleeps on.
-
-**The graded gate.** `upper_rate` (0 to 1) says how often the deciding layers may be called:
-0 asleep, about 0.3 drowsy (arousal 0.35), 1 once awake, smooth in between. `upper_paused` is
-"the rate is 0", as before.
-
-- Instinct is called no more often than 500 ms ÷ rate; the planner no more often than 15 s ÷ rate
-  (`createRateGate`, wired in `apps/run-bot/src/brain.ts`).
-- A wake drive above 0.5 sets the rate to 1 at once. An alarm interrupt (instinct) or a call for
-  a new plan (the planner) is never held.
-- Reflexes, the medulla, the neuromodulators and memory are never gated.
-- The give-up clock keeps restarting while asleep.
-- `pnpm brain-report` prints the calls saved, asleep and drowsy.
-
-**What reads arousal.**
-
-| Reader | Effect | Strength |
-|---|---|---|
-| Colliculus | The threshold falls as arousal rises (as before) | `colliculus.topDown` |
-| Startle | × 0.8 when drowsy, × 1.1 when over-aroused | `brainstem.arousalStartle` |
-| Locomotion | Speed − 0.15 when fully drowsy; nothing above the resting level | `locomotion.slowWhenDrowsy` |
-| Memory | `quiet` (drowsy, safe and still for 60 seconds) counts as rest: memories are consolidated, as in sleep. With the cingulate's inward mode on, the hippocampus goes by `inward` instead (quiet rest with no trouble) | `arousal.quietRest`, `cingulate.inward` |
-| Instinct | `frazzled` (over-aroused, above 0.9): at most 2 options are proposed, none under 0.2 | `arousal.frazzled` |
-| Planner | While `frazzled` it is told in one line to keep the plan short and put safety first | `arousal.frazzled` |
-
-**Arousal and alarm overlap.** Alarm is the largest part of the wake drive, so high arousal
-mostly is high alarm. Where a part already reads alarm (reflex gains, locomotion's speed-up and
-its "no tiptoeing when frightened", the colliculus's threshold, startle potentiation, the tick
-rate), arousal adds nothing on the upper side. Arousal is used alone only on the drowsy side
-(startle, speed, the gate, quiet rest), and for `frazzled`.
-
-**In the log.** The region's trace has, each tick: `wake` (value and what set it), `sleep`
-(value, sleepy, restful), `target`, `arousal`, `band`, `sleepy`, `rate`, and when they apply
-`asleep`, `depth`, `groggy`, `waking`, `bedtime` (proposed, or what delayed it), `quiet`,
-`frazzled`.
+---
 
 ## The medulla: body upkeep
 
-The medulla (`medulla` region, `packages/region-brainstem/src/medulla-region.ts`; Minecraft
-settings in `packages/minecraft/src/brain/medulla.ts`; per bot in `bots.json` under `medulla`)
-keeps the body breathing, fed and well without anyone having to think about it, and reports the
-body's condition upward. It runs every tick, never calls a model, and keeps running while the bot
-sleeps. It is listed right after `reflex`, so every later region sees its signals in the same tick.
+The medulla (`packages/region-brainstem/src/medulla-region.ts`, `packages/minecraft-brain/src/medulla.ts`; `bots.json` block `medulla`) runs at layer 0 immediately after `reflex`, remains active during sleep, calls no model, shares strictly the four vanilla-accessible vital signals plus `urge`, and proposes graded upkeep actions.
 
-**Vital signs.** Shared as signals each tick (`medulla.vitals` in `bots.json` turns this off):
+### Vital signals (`medulla.vitals > 0`)
 
-| Signal | 0 means | 1 means | Read from |
+| Signal | `0` means | `1` means | Formula (`playerVitals`) |
 |---|---|---|---|
-| `air` | full breath | none left | the air bar |
-| `hunger` | full | starving | the food bar |
-| `reserve` | no reserve | full reserve | saturation (the hidden store that drains before the food bar) |
-| `hurt` | full health | dead | health |
-| `pain` | none | a third of health lost at once | recent damage, fading over about 10 seconds; a new body starts at 0 |
-| `sick` | well | poison or wither | the worst harmful effect (`SICKNESS` table: hunger 0.5, nausea and blindness 0.4, ...) |
-| `cold` | warm | frozen through | the freezing meter (powder snow) |
-| `tired` | just slept | 3 game days awake | time since the bot last woke from a real sleep, 100 game ticks or more in bed (kept across restarts) |
-| `vitals` | (1 is all well) | | one overall number: 1 − (0.8 × the worst sign + 0.2 × their average), over air, hunger, hurt, sick, cold and tired |
+| `air` | Full air (`20/20`) | Out of breath (`0/20`) | `1 − self.air / 20` |
+| `hunger` | Full food (`20/20`) | Empty food (`0/20`) | `1 − self.food / 20` |
+| `hurt` | Full health (`20/20`) | Zero health (`0/20`) | `(1 − self.health / 20) × (1 − analgesia)` (`trace.vitals.hurt` stays unscaled; `trace.hurtDulled` logs `{ felt, analgesia }`) |
+| `sick` | No harmful effect | Poison or wither | `max` over `self.effects` in `SICKNESS` (`poison: 1`, `wither: 1`, `hunger: 0.5`, `nausea: 0.4`, `blindness: 0.4`, `weakness: 0.3`, `mining_fatigue: 0.2`, `slowness: 0.2`) |
+| `urge` | No upkeep urge fired | Max upkeep urgency | `max` urgency among fired medulla urges this tick (shrinks `stay` bonus by `1 − urge` and feeds `reticular` waking) |
 
-The hypothalamus reads these: `cold`, `tired` and `sick` are needs (warmth, rest, illness),
-`reserve` tells it hunger is coming, and `vitals` loads stress. `tired` also feeds the reticular
-formation's `sleepy`.
+### Graded upkeep urges (`MEDULLA_URGES`)
 
-**Upkeep, by urgency.** The hard limit stays a hard reflex in the `reflex` region; before it,
-the medulla's urges are soft and graded, so the layers above can outvote them:
+| Urge rule | Skill & target | Base × setting | Fires when (never while a `REFLEX_SKILLS` action runs) |
+|---|---|---|---|
+| `need_air` | `surface` | `(0.3..0.9) × medulla.needAir` | `self.inWater` and `6 < self.air <= 12` (linear from `0.3` at `12` to `0.9` at `7`; hard `drowning` reflex takes over at `<= 6`) |
+| `eat_to_heal` | `eat` (`level:18`) | `0.5 × medulla.eatToHeal` | `self.health < 20`, `self.food < 18` (`HEALING_FOOD`), `self.foodItems > 0`, and no threat `on_it` |
+| `cure` | `consume` (`item:milk_bucket`) | `0.7 × medulla.cure` | Carrying an item in `CURES` (`milk_bucket`) that clears an active harmful effect |
+| `eat_when_starving` | `eat` | `0.9 × medulla.starving` | `self.food <= 6` (`STARVING_FOOD`), carrying safe or bad food, and no threat `on_it` (eats known bad food only when `self.foodItems == 0`) |
 
-| Need | Soft urge (medulla) | Hard or last-resort reflex |
-|---|---|---|
-| Air | `need_air` → `surface`: under water, from 0.3 at air 12 rising to 0.9 at air 7 | `drowning` at air 6 or less (hard, urgency 1) |
-| Food | `eat_to_heal` → `eat level:18`, base 0.5: hurt, food under 18 (the level at which the body heals itself), safe food to hand, no hostile in contact. It eats only up to 18, then stops. | `eat_when_starving` → `eat`, base 0.9, at food 6 or less: also an urge of the medulla (it was a reflex), so it counts toward `urge` and wakes a sleeper before starving hurts. Not with a threat on the bot; a food known to be bad is eaten only now, and only when there is nothing else. |
-| Sickness | `cure` → `consume item:milk_bucket`, base 0.7: has an effect that a carried cure clears (`CURES` table; `HOOK(learn-cures)`) | none |
+Upkeep urges apply `upkeepGain` (`goal.holdBack` damping to `0.3×`, e.g. holding `need_air` for deliberate diving), ignoring `alarm` and `bravery`.
 
-- The urges take only one part of the brainstem's gain: a goal's `holdBack`. Naming `need_air`
-  (or `surface`) in a goal damps it to 0.3 of its strength, which is holding the breath on
-  purpose; `drowning` cannot be held back and takes over at 6. Alarm and bravery do not change
-  them: being calm should not make the bot slower to breathe.
-- The strongest urge fired is shared as the `urge` signal. The arbiter shrinks the stay bonus of
-  the running skill by it (bonus × (1 − urge)): a pressing bodily need is not outvoted by habit.
-- An urge that fires while the bot sleeps competes as usual and may wake it (logged as
-  `urgeWhileAsleep`).
-- No urge fires while a protective reflex's skill is running.
+### Bad-food learning (`packages/minecraft/src/gut.ts`, `data/<bot>/bad-foods.json`)
 
-**Foods that are bad to eat** (`packages/minecraft/src/gut.ts`). The bot is born knowing only
-what `medulla.innateBadFoods` lists (by default rotten_flesh, spider_eye, poisonous_potato,
-pufferfish, chorus_fruit, suspicious_stew). It learns the rest: when a harmful effect starts
-within 5 seconds of a meal, that food is blamed; blamed on two separate occasions (30 seconds
-apart) it becomes *known bad*, a "danger" memory is recorded, and the list is saved in
-`data/<name>/bad-foods.json`. An effect that starts with a hostile within 8 blocks is blamed on
-the mob, not the meal, and the only food the bot has ever eaten needs three occasions. (That is
-the older rule, used with `amygdala.readers.foods` at 0. Otherwise which foods are bad is the
-amygdala's word.) `eat`
-never picks a known bad food unless the bot is starving with nothing else. The state counts safe
-food as `self.foodItems` and bad food as `self.badFoodItems`.
+Innate bad foods come from `medulla.innateBadFoods` (default: `rotten_flesh`, `spider_eye`, `poisonous_potato`, `pufferfish`, `chorus_fruit`, `suspicious_stew`). A harmful effect starting within 5 s of eating with no hostile within 8 blocks blames that food; 2 incidents >= 30 s apart (`MEALS_TO_LEARN`, or 3 if it is the only food ever eaten) mark it bad and record a `"danger"` memory. With `amygdala.readers.foods > 0` (default `1`), `amygdala.knowsBadFood` (`harm >= 0.12` or innate) governs `self.foodItems` vs `self.badFoodItems`; at `0`, `gut.ts` governs directly.
 
-**What the body feels** (state schema 13, added for the medulla): `self.saturation`,
-`self.effects` (names of its status effects), `self.freezing` (0 to 1), `self.sinceSleepMinutes`,
-`self.healing` (health rose in the last few seconds) and `self.badFoodItems`.
+- **Body state fields (`schemaVersion: 19`):** `self.saturation`, `self.effects`, `self.freezing`, `self.sinceSleepMinutes` (`data/<bot>/body.json`), `self.healing`, `self.foodItems`, `self.badFoodItems`.
+- **Settings (`medulla` in `bots.json`):** `innateBadFoods`, `needAir`, `eatToHeal`, `cure`, `starving`, `learnBadFoods`, `vitals` (all `1`).
+- **Trace & checks:** `trace.medulla` logs `vitals`, `hurtDulled`, `urges`, `urgeWhileAsleep`, `errors`. Summarised under `MEDULLA` in `pnpm brain-report`; live scenes in `pnpm medulla-check`.
 
-**In the trace** (`medulla`): `vitals` (every sign), `urges` (each fired urge with its base, gain,
-urgency and reason), `urgeWhileAsleep`, `errors`. `pnpm brain-report` has a MEDULLA section:
-lowest air, food and health, time spent hurt but too hungry to heal, each upkeep reflex and how
-often it won, was outvoted or was held back, foods learned as bad, and the vital signs in the 10
-seconds before each death.
+---
 
 ## The hypothalamus: what the body needs
 
-The hypothalamus (`hypothalamus` region, `packages/region-hypothalamus/`; the player's needs in
-`packages/minecraft/src/brain/needs.ts`; per bot in `bots.json` under `drives`) is the one place
-that owns the body's needs. Every tick it reads each need once and shares the reading as the
-workspace's `needs`. It is listed straight after the medulla, so every later region uses this
-tick's reading. It proposes no action and never calls a model: it says how things stand and what
-that is worth, and dopamine's wants, the medulla's urges and the planner do the proposing.
+`createHypothalamusRegion` (`packages/region-hypothalamus/`, `packages/minecraft-brain/src/needs.ts`; `bots.json` block `drives`) runs right after `medulla`, evaluates all needs once per tick into `ws.needs`, calls no model, and proposes no actions. Omitting `hypothalamus` falls back to `needsNow` (the 7 `playerNeeds` at base targets).
 
-**A need** is a level from 0 (met) to 1 (desperate) read from the state or from one of the
-medulla's signals, with a `rank` (a need of a higher rank silences the lower ones while it
-presses at all: danger comes first) and a weight class (`danger` 2, `body` 1, `provision` 0.25:
-how much it darkens the outlook when unmet; the numbers are `drives.weights` in `bots.json`).
+### Needs catalog
 
-| Need | Kind | Level | Notes |
+Each need reports `level` in `[0, 1]` (`0` = met, `1` = desperate), `rank` (higher rank silences lower-rank `pressing` when `> 0`), and weight class (`drives.weights`: `danger: 2`, `body: 1`, `provision: 0.25`, overridable per need via `drives.weight`).
+
+| Need | Kind | Source | Rank / Weight / Timing |
 |---|---|---|---|
-| `food_bar` | hunger | how empty the food bar is | Known to be coming once the hidden reserve is gone |
-| `health` | safety | health lost | |
-| `danger` | safety | how close the nearest threat that could harm the bot is | Rank 1, weight class `danger` |
-| `night_light` | safety | at night, how dark it is here | With the clock on it comes on over dusk |
-| `tools` | having_enough | the share of tool kinds it has none of | Provision |
-| `food_stock` | having_enough | how far short of enough food it is (base 8) | Provision; kept for `food_bar` |
-| `torches` | having_enough | how far short of enough torches (base 16) | Provision; kept for `night_light` |
-| `warmth` | warmth | the medulla's `cold` | `drives.body` |
-| `rest` | rest | the medulla's `tired` | `drives.body`; a need of the night |
-| `illness` | illness | the medulla's `sick` | `drives.body` |
-| `novelty` (boredom) | curiosity | kept in dopamine's novelty memory | Only dopamine is paid for it; the hypothalamus tunes how hard it presses |
+| `food_bar` | `hunger` | `playerNeeds`: `1 − self.food / 20` | Rank `0`, `body` (`1`) |
+| `health` | `safety` | `playerNeeds`: `1 − self.health / 20` | Rank `0`, `body` (`1`) |
+| `danger` | `safety` | `playerNeeds`: `1 − dist / within` for nearest reachable/noticed threat | Rank `1` (silences rank-0 `pressing`), `danger` (`2`) |
+| `night_light` | `safety` | `playerNeeds`: `1 − lightLevel / 15` at night; ramps over `clock.dusk` toward post-sunset block/sky light | Rank `0`, `body` (`1`) |
+| `tools` | `having_enough` | `playerNeeds`: fraction of `["sword", "pickaxe", "axe", "shovel"]` missing | Rank `0`, `provision` (`0.25`), `by: "day"`, `spare: true` |
+| `food_stock` | `having_enough` | `playerNeeds`: shortfall below target (base `8`, `serves: "food_bar"`) | Rank `0`, `provision` (`0.25`), `by: "day"`, `spare: true` |
+| `torches` | `having_enough` | `playerNeeds`: shortfall below target (base `16`, `serves: "night_light"`) | Rank `0`, `provision` (`0.25`), `by: "day"`, `spare: true` |
+| `illness` | `illness` | `bodyNeeds(drives.body)`: `medulla`'s `sick` signal quantised in `0.05` steps (`BODY_STEP`) | Rank `0`, `body` (`1`); only need created by `bodyNeeds` |
+| `affiliation` | `social` | `socialNeeds`: `(isNight ? 1 : max(0.35, dusk)) × (1 − socialReliefOf(peers, atHearth))` in `0.05` steps | Rank `0`, `provision` (`0.25`), `by: "night"`, `spare: true`; active when `bonds` and `tpj.enabled > 0` |
+| `novelty` (boredom) | `curiosity` | `inner` need from `dopamine`'s `novelty` memory | Tuned by `by: "day"` and `spare: true`; paid only inside `dopamine` |
 
-**What it works out each tick**, each part with its own strength in `drives` (at 0 the part is
-off and the bot behaves as if it did not exist):
+### Homeostatic mechanisms (`packages/region-hypothalamus/src/`)
 
-| Part | What it does | Strength | File |
-|---|---|---|---|
-| Body readings | `cold`, `tired` and `sick` count as needs, read from the medulla's signals in steps of 0.05. `tired` only restarts after a real sleep (100 game ticks in bed). With rest a need, a night's sleep pays by how tired the bot was, and the flat `slept_through_night` reward is dropped. | `body` | `needs.ts` (`bodyNeeds`) |
-| Moving targets | Enough is base × adjustments (`TARGET_ADJUSTMENTS`: food × 1.5 when hurt, food and torches up to × 1.5 as night comes, torches × 1.5 underground). | `targets` | `targets.ts` |
-| Learned targets | Running out of a thing while the need it is kept for presses above 0.5 (no food carried with the food bar under half, no torch in the dark) raises enough by a quarter, up to 3 × the base. It drifts back with a time constant of three game days. Saved in `data/<bot>/targets.json`; each change is in the trace (`learned`). | `learnTargets` | `targets.ts` |
-| Looking ahead | Each need's level a minute on, at the rate of the last minute, or what is known to be coming if that is more (hunger once the reserve is gone). A need presses at the larger of its level and 0.7 × that projection. While the running skill is one dopamine expects to relieve it, it presses a third less. Rewards are always paid on the real level. | `lookAhead` | `ahead.ts` |
-| Body clock | One phase for the day (0 at sunrise), `dusk` rising over the last three minutes of the day and `dawn` over the last three of the night. A need of the night (rest) presses half as hard by day; one of the day (stocking up, curiosity) half as hard by night. | `clock` | `clock.ts` |
-| Stress | Rises over about a minute toward the largest of alarm, how close a threat is, `pain` and poor `vitals`, and fades over about five. Under stress the needs that can wait (stocking up, curiosity) press down to half. | `stress` | `stress.ts` |
-| Competition | Danger silences the rest, as before. The top drive is the need pressing hardest by its weight, and is sticky (a rival must beat it by 0.1, or it must fall under 0.2). A need of the body (not safety, not a provision) above 0.8 is desperate. The top drive pressing with nothing learned that relieves it is unmet. | `desperate`, `unmet` | `compete.ts` |
-
-**What it shares, and who reads it.**
-
-| Shared | Meaning | Read by |
+| Sub-module | Setting | Formula & behaviour |
 |---|---|---|
-| `ws.needs.readings` | Every need: `level`, `pressing`, `rank`, `weight`, and `projected` and `target` where they apply | Dopamine (rewards on `level`, wants on `pressing`), serotonin (the outlook), noradrenaline (alarm, search), the arbiter (the hold), the progress check |
-| `ws.needs.top` | The top drive: name, kind, score, since when | The planner's line; a change of kind asks for a new plan (at most once in 30 s, never while danger presses) (`drives.tellPlanner`) |
-| `ws.needs.clock` | Phase, night, how far through the night, `dusk`, `dawn` | The reticular formation (`sleepy` comes on over dusk and lifts over dawn), targets, `night_light`, the planner's line |
-| `stress` (signal) | Slow stress, 0 to 1 | Serotonin: counts in the outlook like a need, by what the danger of the moment does not already account for (`patience.stress`). The reticular formation: less sleepy, by what is not tiredness itself (`arousal.stress`). The planner's line. |
-| `desperate` (signal) | How far past 0.8 the worst need of the body is | The arbiter: the brake on costly skills is up to half weaker. The defence circuit: the flight distance is up to a quarter shorter. Hard reflexes, the medulla's hard rules and `last_stand` do not read it. |
-| `unmet` (signal) | The top drive's score while nothing learned relieves it | Noradrenaline's search (an input beside `getting_nowhere`) |
+| Body need (`needs.ts`) | `body` | Adds `illness` from `sick` in `0.05` increments. |
+| Context targets (`targets.ts`) | `targets` | Multiplies base targets via `TARGET_ADJUSTMENTS`: `food_stock × 1.5` when `health < 10`; `food_stock` and `torches` up to `× 1.5` across dusk/night; `torches × 1.5` underground (`y < 50`). |
+| Learned targets (`targets.ts`) | `learnTargets` | Running out of `food_stock` or `torches` while its served need (`food_bar` / `night_light`) presses `> 0.5` raises target by `+0.25×` (capped at `3×` base), decaying over a 3-game-day (`60 min`) time constant in `data/<bot>/targets.json`. |
+| Anticipation (`ahead.ts`) | `lookAhead` | Projects 60 s ahead from 60 s slope or `coming` callback (`night_light` dusk); `pressing` uses `max(level, 0.7 × projected)`, reduced by `1/3` while the running skill has positive `skill=>need` relief in `scorebook`. Dopamine rewards always use raw `level`. |
+| Circadian clock (`clock.ts`, `encode-state.ts`) | `clock` | Tracks 20-minute (`24,000`-tick) game day from sunrise (`tick 23,000`) to sunset (`tick 13,000`), with 3-minute `dusk` and `dawn` ramps. Underground (`skyLight == 0`), `encodeTime` runs on an entrained circadian clock estimated from the last sky-lit reading unless carrying a `clock` item. Halves `"day"` needs at night and `"night"` needs (`affiliation`) by day. |
+| Slow stress (`stress.ts`) | `stress` | Rises (`~1 min` tau) toward `max(alarm, danger, hurt, sick, amygdala.readers.stress × fear)` and decays (`~5 min` tau). Compresses `spare` needs (provisions, `affiliation`, `novelty`) down to `0.5×`. |
+| Drive competition (`compete.ts`) | `desperate`, `unmet`, `tellPlanner` | `danger > 0` silences rank-0 `pressing`. Sticky `top` drive requires a `+0.1` margin to overtake (or current `< 0.2`). Body needs `> 0.8` emit `desperate`; `top` pressing with no positive `scorebook` relief emits `unmet`. |
 
-With `hypothalamus` left out (`--regions`), each reader works the plain reading out from the
-state (`needsNow` in `needs.ts`): the seven needs the bot is born with at their base targets,
-with none of the parts above. With every strength at 0 the result is the same.
+### Outputs & readers
 
-**Stress and alarm.** Alarm is fast and follows the vital needs; stress is slow and fed by
-alarm among other things. They are kept apart: stress takes the largest of its sources, not
-their sum; it does not raise reflex gains, lower a defence threshold or wake a sleeper; and
-where both reach the same thing (the outlook, sleep) only the part of stress the fast signal
-does not already carry is counted.
+- **`ws.needs`:** `readings`, `inner`, `top` (kind change triggers `replan` at most once per 30 s when safe via `drives.tellPlanner`), `clock`, `stress`, `desperate`, `unmet`.
+- **Signals:**
+  - `stress` (`0..1`): darkens `serotonin` outlook by the residual above current danger (`patience.stress`), damps `reticular` `sleepy` (`1 − arousal.stress × stress`), feeds `insula` (`tense`) and `cingulate` (`cost`).
+  - `desperate` (`0..1` above body-need `0.8`): eases `basal-ganglia` `restraint` up to `50%`, lifts `held-back` veto (`1 − desperate`), shortens `defence` flight distance up to `25%`.
+  - `unmet` (`0..1`): drives `noradrenaline` `search`.
+- **Checks:** Trace enforces `< 2 ms` (`slow` logged otherwise). `pnpm drives-check`, `pnpm replay-needs`, and `HYPOTHALAMUS` in `pnpm brain-report`.
 
-**Trace.** Each tick: for every need its level, pressing, projection, target and why it was
-silenced or eased; the top drive; stress with its load and what set it; the clock; anything
-learned; and the slowest tick so far (it must stay under 2 ms: `slow` is logged on any tick that
-does not). `pnpm brain-report` adds the time each drive was on top, the time each need spent
-above 0.5, how often looking ahead acted first, stress by minute, and targets learned.
-`pnpm drives-check` runs the live scenes; `pnpm replay-needs` replays recorded runs through the
-regions that read the needs and checks they say what they said.
+---
 
 ## The thalamus: what the deciding layers are told
 
-The brain keeps the **full state** for its own work: the reflexes, the medulla, the colliculus,
-the defence circuit, the hypothalamus, the dials and memory all read `ws.state`. The thalamus
-(`thalamus` region, `packages/region-thalamus`; Minecraft side in
-`packages/minecraft/src/brain/thalamus.ts` and `thalamus-channels.ts`; per bot in `bots.json`
-under `thalamus`) builds a separate **view** of it for each deciding layer, instinct and the
-planner, and stores it in the workspace. They read `ws.view("instinct")` and
-`ws.view("prefrontal")`. A view only selects and shortens: it never changes a value or makes
-one up. The thalamus runs every tick, never calls a model, and is listed just before instinct
-so that instinct reads this tick's view (the planner, which starts before the tick's other
-regions, reads a view at most one tick old). Left out with `--regions`, both read the full state.
+Non-decider regions read `ws.state` (capped at `NEARBY_CAP = 32` per nearby list in `encode-state.ts`). `createThalamusRegion` (`packages/region-thalamus/`, `packages/minecraft-brain/src/thalamus.ts`, `thalamus-channels.ts`; `bots.json` block `thalamus`) runs just before `sensory`, `striatum`, `motor`, and `instinct` to build filtered, character-budgeted `State` projections (`ws.view("instinct")` and `ws.view("prefrontal")`) plus unbudgeted `ws.view("sensory")`. Views only filter, summarise, and attach interoceptive/social lines — they never fabricate values.
 
-The encoder no longer cuts the state by the attention budget. It keeps the nearest 32 of each
-kind of nearby thing (`NEARBY_CAP`), a safety cap against a crowd, and the whole brain reads
-those.
+### Field of view and channels
 
-**With the gate off** (`gate: 0`) a view is the nearest few of each kind of thing (the attention
-budget: 5 to 15 by focus, 10 at rest), then the field of view. This is what the deciders were
-told before there was a thalamus.
+- **Field of view (`thalamus.fieldOfView`, default `1`):** On by default: restricts views to items that are `seen` (`±110°` horizontal FOV, unobstructed by opaque blocks; glass is transparent), `heard`, or within `2` blocks. Recently seen items persist for `10 s` tagged with `lastSeen: { msAgo, at }`.
+- **Gate off (`thalamus.gate == 0`):** Passes the nearest `5..15` items per list (`attention.budget(focus)`) plus optional `fieldOfView`.
+- **Seven channels (`thalamus-channels.ts`):**
 
-**The field of view** (`fieldOfView`, off by default; `brain/field-of-view.ts`). With it on, the
-deciding layers are told only about things that are seen, heard (a sound from where they
-stand, which is how the footsteps stand-in reports an unseen hostile) or within 2 blocks. A
-thing seen lately stays known for 10 seconds after it leaves view, marked
-`lastSeen: { msAgo, at }`. The bot `Wary` in `bots.json` has it on.
+  | Channel | Items | Base priority |
+  |---|---|---|
+  | `threats` | Hostile mobs or entities sized up by `defence` | `0.45` |
+  | `players` | Nearby players | `0.35` |
+  | `changes` | Unlisted sudden events (projectiles, block placements/breaks) | `0.35` |
+  | `things` | Chests, ripe crops, bells | `0.30` |
+  | `hazards` | Lava, fire, steep drops, blocks known to hurt | `0.30` |
+  | `sounds` | Entries in `nearby.heard` | `0.30` |
+  | `creatures` | Passive/neutral mobs | `0.25` |
 
-**Channels and forms** (`thalamus-channels.ts`). The Minecraft side splits the state into
-channels, each a list of items:
+  Each item renders in one of three forms: **`full`** (complete state entry + defence assessment + news tag), **`brief`** (`id`, `kind`, `dist`, `bearing`, plus `hostile`/`reachable` on mobs), or **`counted`** (omitted, tallied in `told.heldBack`, shown to the planner as `"Not shown: N more ..."`). Self state, inventory, time, memory feeling, current skill, and defence choice always pass whole, dressed via `dress` with `withFeeling` (`self.feels`), `withLanguage` (`data.language` when `language.readers.thalamus > 0`), and `withSocial` (`data.social` when `tpj.readers.thalamus > 0`).
 
-| Channel | Its items | Base |
-|---|---|---|
-| `threats` | Mobs that are hostile or that the defence circuit has sized up | 0.45 |
-| `players` | Other players | 0.35 |
-| `changes` | Things that just changed and are on no list: a projectile, a block placed or broken | 0.35 |
-| `things` | Chests, ripe crops, bells | 0.3 |
-| `hazards` | Lava, fire, drops, blocks known to hurt | 0.3 |
-| `sounds` | What was heard | 0.3 |
-| `creatures` | Every other mob | 0.25 |
+### Priority, gating, budget, and burst
 
-Each item has three forms: **full** (as the state has it, with how the defence sized it up and
-that it is news), **brief** (id, kind, distance and bearing; a mob keeps `hostile` and
-`reachable`, which its shape needs), and **counted** (left out, and added to a count). The
-body, what it carries, the time, the feeling of the place, the running skill and the defence's
-choice are not channels: they are always passed whole. The Minecraft side also gives each
-form's cost (its size as JSON) and puts the kept forms back together as a state of the same
-shape, so Jev's questions and the planner's text are built as before. What was held back is in
-the view as `told: { heldBack: { creatures: 3, ... }, new: [...] }`, and the planner's text says
-"Not shown: 3 more creatures".
+- **Modulators (`priority.ts`, `WEIGHTS`):** Added to channel base:
+  - `attended` spotlight (`+0.5 × spotlight`), running skill target (`+0.5 × spotlight`)
+  - Defence threat `seen` (`+0.35 × threats`), `coming` / `on_it` (`+0.6 × threats`), amygdala `fearOf` (`+0.6 × harm × amygdala.readers.thalamus`)
+  - Cortical `ask` / `goal.detail` (`+0.3 × detail`), dopamine `ws.wants[kind]` (`+0.3 × want × wants`)
+  - `goal.watchFor` or `ws.frontopolar.watchFor` (`+0.25`)
+  - Fresh/changed or sensory `unexpected` (`+0.20`), nearness `0..16` blocks (`+0.15`), colliculus habituation `usedTo` (`−0.25`).
+- **Channel gate (`gate.ts`):** A channel opens (allowing `full` items) when it contains `ws.attended`, the running skill's target, a threat in view, a wanted kind, a `watchFor` kind, or a `goal.detail` match; closed channels cap items at `brief` or `counted`.
+- **Budget & shape (`budget.ts`, `fill.ts`):** JSON character budgets default to `limits.instinct = 1500` (enlarged up to `+30%` by cingulate `control` via `cingulate.readers.view`) and `limits.prefrontal = 4000`.
+  - `shape`: `focus` sets the fraction of budget allocated to `full` items (high focus = narrow deep `full` + `counted`; low focus = wide `brief`).
+  - `size`: `arousal < 0.3` shrinks budget to `1/3` (full from `0.5`); `arousal > 0.9` restricts output to top 3 items; paused readers skip view construction.
+  - **Protected items (never omitted):** `self`, `ws.attended`, running skill target, threats `coming`/`on_it`, closing entities, and hazards `<= 3` blocks; visible threats are always at least `brief`.
+- **Breakthrough `burst` (`burst.ts`):** Fresh items in a closed channel pass once in `brief` (`told.new`, demoting the lowest `full` item if needed), deduplicated per source or `(soundKind, place)` with a `60 s` quiet reset (`QUIET_MS`). When `burst` coincides with `orienting >= 0.6`, `thalamus` sets signal `burst = 1`, bypassing `instinct` and `prefrontal` rate gates that tick.
+- **Cortical `ask` (`asks.ts`):** Reads `ws.cortex[area].ask` (`goal.detail`, up to 5 kinds/ids; unmatched entries expire after `60 s`).
+- **Settings (`thalamus` in `bots.json`):** `fieldOfView` (`1`; legacy `colliculus.fieldOfView` aliases here), `gate`, `spotlight`, `wants`, `threats`, `burst`, `shape`, `size`, `detail` (all `1`), `limits: { instinct: 1500, prefrontal: 4000 }`.
+- **Checks:** `pnpm thalamus-check`, `pnpm replay-views <logs>`, and `THALAMUS` in `pnpm brain-report` (including blind-spot analysis).
 
-**Priority** (`priority.ts`). Each item starts from its channel's base (the driver: the message
-itself) and is raised or lowered by modulators, each with a weight in one table (`WEIGHTS`):
-
-| Modulator | Weight | Strength in `bots.json` |
-|---|---|---|
-| It is the attended thing (from the colliculus) | +0.5 | `spotlight` |
-| It is the running skill's target | +0.5 | `spotlight` |
-| A threat the defence calls "seen" / "coming" or "on it" | +0.35 / +0.6 | `threats` |
-| The planner asked for it (`detail`) | +0.3 | `detail` |
-| It is wanted (dopamine's want for its kind, 0 to 1) | up to +0.3 | `wants` |
-| Its kind is in the goal's `watchFor` | +0.25 | |
-| It is new or just changed | +0.2 | |
-| It is near (1 at the bot, 0 at 16 blocks) | up to +0.15 | |
-| It has been got used to (the colliculus's habituation) | down to −0.25 | |
-
-**The gate** (`gate.ts`). Each channel is open or turned down. It is open when it holds the
-attended thing, the running skill's target, a threat in view, a wanted thing, or something the
-goal asks for (`watchFor` or `detail`). Items of a turned-down channel can be brief or counted,
-never full.
-
-**The budget and the fill** (`budget.ts`, `fill.ts`). Each reader has a size limit in characters
-of JSON (`limits`: 1,500 for instinct, 4,000 for the planner). In order of priority each item
-gets its full form while there is room, then brief, then it is counted.
-- *Focus sets the shape* (`shape`): the share of the room that may go to full forms is the focus
-  level. High focus: few things in full, the rest counted. Low focus: many things, in brief.
-- *Arousal sets the size* (`size`): below 0.3 the limit is a third; it is whole from 0.5. Above
-  0.9 the limit stays but only the top three items get any form. While the deciding layers are
-  paused (asleep), no view is built.
-- *Never held back*, whatever the budget: the body, the attended thing, the running skill's
-  target, any threat "coming" or "on it", anything coming at the body, and any hazard within 3
-  blocks. If these alone pass the limit they are passed anyway and the trace says by how much.
-  A threat in view (any hostile in the threats channel) is never only counted: it gets its
-  brief form at the least, so Jev is always offered it as a target.
-
-**The burst** (`burst.ts`, `burst`). When something new appears or changes in a turned-down
-channel it is passed once, marked as new (`told.new`), in brief form even if the budget is full
-(the lowest full item gives way to brief). After that it stays only if it earns its place by
-priority. News is told once for each source: the item itself, or, for an item with a rough
-`place` (a sound: each one heard has its own id), its kind at that place. A source bursts again
-only after it has been quiet for a minute (`QUIET_MS`), so a mob that groans every few seconds
-is one piece of news. A burst while the colliculus's `orienting` is 0.6 or more sets the `burst` signal for
-the tick, which lets the deciding layers run at once (the same urgent path an alarm interrupt
-uses).
-
-**The planner talks back** (`asks.ts`, `detail`). The thalamus reads each area's `ask` port (`ws.cortex`); the prefrontal cortex's ask is its goal's `detail`. A goal may carry `detail`: up to five kinds or
-ids the planner wants to be told about in full. They open their channel and are raised. One
-that matches nothing for a minute is dropped. The planner's prompt says that what it is shown
-is a selection and that it can ask.
-
-| Signal | Meaning | Read by |
-|---|---|---|
-| `burst` | 1 on a tick when strong news burst through a turned-down channel | The rate gate: instinct and the planner are not held back that tick |
-
-**The sensory area's view.** A reader named in `whole` (the sensory area) is told everything
-the body can know of: the full state, less what the field of view leaves out when that is on,
-with no gate and no budget. And a thing the sensory area calls unexpected counts as new
-(`unexpected` on the thalamus), exactly as one that just appeared does.
-
-**In the trace** (`thalamus`): `fullSize`, `fixed` (what is always passed whole), `focus`,
-`arousal`, `asks`, and for each reader `limit`, `spent`, `size`, `over`, each channel (`open` and
-why, and how many items in full, brief and counted), the items given a form (with priority and
-which modulators moved them), `bursts`, `gaveWay` and `heldBack`; and the region's own time,
-`ms` and `worstMs` (the tick log's time for a region includes those queued before it). `pnpm brain-report` has a
-THALAMUS section: view sizes over time, Jev's request size and answer time, what opened
-channels, bursts, and blind spots (hurt by, or a skill failed on, something instinct was told of
-only in brief or as a count in the 5 seconds before). `pnpm thalamus-check [--runs 3]` runs the
-live scenes; `pnpm replay-views <logs>` checks, on recorded runs, that with the gate off the
-deciders are told what they were told when the run was made.
+---
 
 ## The colliculus: where is it, and how sudden
 
-The colliculus (`colliculus` region, `packages/region-brainstem/src/colliculus-region.ts`;
-Minecraft side in `packages/minecraft/src/brain/colliculus.ts`, `colliculus-percepts.ts` and
-`glance.ts`; per bot in `bots.json` under `colliculus`) keeps one map of the space around the
-bot, scores every place on it, picks one winner and turns the head to it, before the rest of
-the brain has worked out what the thing is. It runs every tick, never calls a model, and can be
-left out with `--regions` (then nothing turns the head, and `attended` stays null).
+`createColliculusRegion` (`packages/region-brainstem/src/colliculus-region.ts` + 9 pure files; Minecraft side in `packages/minecraft-brain/src/colliculus.ts`, `colliculus-percepts.ts`, `glance.ts`; `bots.json` block `colliculus`) maintains a 2D egocentric spatial map, selects a single winner (`ws.attended`), shares `looming` and `orienting`, and proposes `look_at` on the `head` channel.
 
-Each part of it is one small file in `region-brainstem/src`:
+### Perceptual inputs (`schemaVersion: 19`, `encode/perceive.ts`, `senses.ts`)
 
-| File | What it holds | Its strength in `bots.json` |
-|---|---|---|
-| `salience.ts` | How striking a thing is, from six physical features | `sight`, `hearing`, `looming` |
-| `darkness.ts` | A thing in the dark stands out less (one table) | `darkness` |
-| `field.ts` | Up and down: the upper, lower and level fields | `elevation` |
-| `priority.ts` | The boost for a kind that is watched or wanted | `topDown`, `wants` |
-| `fixation.ts` | The brake: the gaze held on what the running skill is aimed at | `fixation` |
-| `lean.ts` | Sky and ground: avoid, freeze or approach, from physical facts | `fields` |
-| `orienting.ts` | The fast "something happened" signal | `event` |
-| `worth.ts` | Whether a look was worth it | `followUp` |
-| `habituation.ts` | Getting used to what brings nothing | `habituation` |
+- **Spatial fields on mobs, players, and listed blocks:** `bearing` (`{ side: "ahead" \| "left" \| "right" \| "behind", angle }` in degrees, left `+`), `seen` (`±110°` horizontal, `±30°` fovea), `closing` & `speed` (own movement in blocks/s, discounting the bot's own walking), `elevation` (degrees from eye height `1.6 m`), `height`, and `light` (`0..15`).
+- **`nearby.sudden`:** `appeared`, `started_moving`, `changed` (block placed/broken/toggled `<= 8` blocks), `looming` (`closing >= 4` blocks/s or incoming projectile).
+- **`nearby.heard` & `nearby.spoken`:** Last `2 s` of reliable 1.21.11 sound categories (`explosion`, `thunder`, `hurt`, `door`, `shot`, generic `sound` with `{ type, bearing, dist, position, loudness }`), `unseenHostileHeard` (`presence` within `8` blocks as a footsteps stand-in), and `nearby.spoken` (player chat heard only within `<= 24` blocks earshot, kept for `12 s` and paired with speaker `pointingAt`).
+- **`time` (`encode-state.ts`):** `isNight`, `lightLevel`, `blockLight`, `dayTick`, and `nightProgress`. Underground (`skyLight == 0`), `dayTick` and `isNight` run on an entrained circadian clock from the last sky-lit reading unless carrying a `clock`.
+- **`self.gaze`:** Nearest seen target within `12°` of centre (or `null`), compass `yaw`, and `pitch`.
 
-With `elevation`, `wants`, `fixation`, `fields`, `event`, `darkness` and `followUp` all at 0 the
-colliculus is the flat map it was before (`COLLICULUS_AS_BEFORE`).
+### Salience, priority, fields, and habituation
 
-**What the eyes and ears deliver** (state schema 19; `encode/perceive.ts`, `senses.ts`):
+- **Pure physical salience (`salience.ts` — identity/kind/hostile fields are excluded by test):**
+  `salience = w.suddenness·suddenness + w.motion·motion + w.looming·looming + w.nearness·nearness + w.loudness·loudness + w.touch·touch`
+  Default `colliculus.weights`: `suddenness: 0.5`, `motion: 0.3` (`0.6×` inside `±30°` fovea, full at `4` blocks/s), `looming: 1` (`0.5` at `4` blocks/s, `1` at `8` blocks/s or incoming projectile), `nearness: 0.25` (`1 → 0` over `16` blocks), `loudness: 0.6`, `touch: 3` (hurt within `0.7 s` or push origin). Default `threshold = 0.45`.
+- **Darkness (`darkness.ts`, `colliculus.darkness`):** Scales visual features by local `light` (at light `0`: `nearness × 0.2`, `suddenness × 0.5`, `motion × 0.7`, `looming × 0.8`; sound and touch unscaled).
+- **2D fields (`field.ts`, `colliculus.elevation`):** Classifies `elevation > +20°` as `upper`, `< −20°` as `lower`, else `level`.
+- **Top-down priority (`priority.ts`, `topDown`, `wants`):** Adds up to `+0.4 × max(watched, ws.wants[kind])`, where `watched = 1` for kinds in `ws.goal.watchFor`, `ws.frontopolar.watchFor` (`frontopolar.readers.colliculus > 0`), or `ws.language.latest.referent` (`language.readers.colliculus > 0`). Never outranks pressing physical inputs (`touch` or `looming >= 0.5`). Threshold drops with `alarm` (up to `−0.25`), `arousal`, and `wary` (`−0.1`), and rises during `demanding` skills (`+0.3`). Asleep, only `touch` and `loudness >= 0.5` pass.
+- **Task fixation (`fixation.ts`, `colliculus.fixation`):** Fixates the running skill's target (non-`look_at`), adding `+0.3` threshold brake against non-pressing rivals (combined `demanding` + `fixation` raise capped at `+0.4`).
+- **Physical `lean` (`lean.ts`, `colliculus.fields`, `defence.lean`):**
+  - `avoid` (`upper` field & `looming >= 0.5`): `defence` flee chooses `take_cover` (run under roof) when threat is not yet `on_it` (`leanFromState` also checks on the reflex tick).
+  - `freeze` (`upper` field, crossing `>= 1` block/s, closing `<= 0.5` block/s): `defence` holds still (`hold_still`) when nothing is `coming`.
+  - `approach` (not `upper`, `height <= 1`, moving `<= 2` blocks/s, `dist <= 6`, not closing, no safety need pressing): holds gaze up to `3 s` and adds a one-line curiosity hint for `instinct`.
+- **Habituation & follow-up worth (`habituation.ts`, `worth.ts`):** Unrewarded/inconsequential looks multiply salience by `0.8×` per item and `(kind, 8-block place)` (`ws.damped`), recovering over `~60 s` or immediately on novel action; attended items have a `3 s` refractory period unless looming/touching. If hurt, reward, targeting skill start, need shift `>= 0.1`, or defence mode shift occurs during or within `2 s` after attendance, damping is released.
 
-| Field | What it says |
-|---|---|
-| `bearing` (on each nearby mob, player and listed block) | Which way it lies from where the head faces: `side` (ahead, left, right, behind) and `angle` in degrees, positive to the left |
-| `seen` | Within the field of view (110 degrees either side; 30 is the sharp middle) with nothing opaque in the way. Glass does not block sight. |
-| `closing`, `speed` | How fast it is coming nearer by its own movement, and how fast it is moving at all, in blocks per second. Walking up to a still thing does not make it close in. |
-| `nearby.sudden` | Things that just changed in view: `appeared`, `started_moving`, `changed` (a block placed, broken, opened or shut within 8 blocks) or `looming` (closing at 4 blocks a second or more, or a projectile heading this way) |
-| `nearby.heard` | Sounds in the last 2 seconds: `{ type, bearing, dist, position, loudness }`. It replaces `nearby.loud`. |
-| `self.gaze` | What the head is pointed at: the nearest seen thing within 12 degrees of straight ahead (or null), the compass heading in degrees, and `pitch` (degrees up) |
-| `elevation`, `height`, `light` (on each nearby mob, player and listed block) | Degrees above or below eye level, from the eyes to the thing's middle; how tall it is in blocks; the light where it stands, 0 to 15. Things in `nearby.sudden` carry `elevation` too. |
+### Motor output, signals, and scanning
 
-`seen` still goes by the sideways angle only: the bot sees what is overhead without looking up.
+- **Winner & `look_at`:** Highest-priority item above threshold becomes `ws.attended` (held `1..2 s`, max 1 shift/s) and proposes `look_at` (`urgency = 0.35..0.7`), running on the `head` channel alongside body skills. Never interrupts hard reflexes or `demanding` skills except on touch/looming.
+- **Signals:** `looming` (`0..1`, raises `alarm` up to `0.6` and promotes unseen/ranged threats to `coming` in `defence`) and `orienting` (`0..1` salience of non-self-caused new winners, decaying within `0.5 s`; read by `dopamine` `focus.eventLearning`, `acetylcholine` `focus.orienting`, `reticular` `arousal.orienting`, and `thalamus` `burst`).
+- **Idle scanning (`glance.ts`, `colliculus.scanning`):** Faces travel direction while moving; when still/idle, glances every `4 s` toward the least-recently-viewed compass sector, with every 4th glance checking sky (outdoors) or ceiling/floor (indoors) when `elevation > 0`.
+- **Settings (`colliculus` in `bots.json`):** `weights`, `threshold` (`0.45`), `sight`, `hearing`, `looming`, `topDown`, `habituation`, `scanning`, `elevation`, `wants`, `fixation`, `fields`, `event`, `darkness`, `followUp` (all `1`; setting the last 7 to `0` reproduces `COLLICULUS_AS_BEFORE`).
+- **Checks:** Trace enforces `< 2 ms` (`worstMs`). `pnpm colliculus-check`; `COLLICULUS` in `pnpm brain-report`.
 
-*What can be heard.* On 1.21.11 Mineflayer names sounds wrongly (a cow's hurt arrives as
-"coral_block.step"), so nothing is told apart by its sound name. What arrives reliably is used:
-`explosion` (with its centre), `thunder` (a lightning bolt appearing), `hurt` (something nearby
-hurt), `door` (a door, gate or trapdoor opening or shutting), `shot` (a projectile appearing),
-and `sound` (anything else: only where it came from and how loud). Left out: which creature made
-a sound, footsteps as such, chest lids and note blocks. As a **stand-in** for footsteps and
-growls, a hostile within 8 blocks that is not seen is heard faintly, as `presence`, with its
-bearing. That is the one place where what a thing is leaks into the senses, and it is one
-function: `unseenHostileHeard` in `encode/perceive.ts`.
-
-**The map.** Everything seen, heard and felt is scored by physical features only:
-
-    salience = suddenness + motion + looming + nearness + loudness + touch   (each weighted)
-
-| Feature | From | Default weight |
-|---|---|---|
-| suddenness | Just appeared, started moving or changed; a sound that was not there last tick | 0.5 |
-| motion | Its speed (full at 4 blocks a second); in the sharp middle of the view it counts 0.6 as much | 0.3 |
-| looming | Closing at 4 blocks a second is 0.5, at 8 is 1; a projectile heading this way is 1 | 1 |
-| nearness | 1 at the bot, 0 at 16 blocks | 0.25 |
-| loudness | How loud a sound is here | 0.6 |
-| touch | Whatever hurt the bot in the last 0.7 s, or where a push came from | 3 |
-
-The weights are one table in `bots.json` (`colliculus.weights`). With the default threshold
-(0.45) a still thing never wins by being near; something that appears, starts to move, changes,
-comes fast or is loud does, and touch beats everything. **What a thing is never enters**: the
-arithmetic (`salience.ts`) takes the six features and nothing else, the Minecraft side builds
-them from physical facts only (`featuresOf`), and tests fail if a kind, type or hostile field
-reaches either.
-
-**Two dimensions** (`elevation`; `field.ts`). Every thing on the map has an angle and an
-elevation in degrees. More than 20 degrees up is the `upper` field, more than 20 down the
-`lower`, else `level`. (A pig two blocks off on flat ground is in the lower field: the eyes are
-1.6 blocks up.) `attended` carries `angle`, `elevation` and `field`; the trace gives the `jump`
-the head would make.
-
-**Sight in the dark** (`darkness`; `darkness.ts`). What is seen is scaled by the light where the
-thing stands. In complete darkness nearness keeps 0.2 of its weight, suddenness 0.5, motion 0.7
-and looming 0.8: a still thing is lost first, a moving one last. Sound and touch are not scaled.
-
-**Priority: salience plus what the bot wants** (`topDown`, `wants`; `priority.ts`). Salience
-stays physical. A kind gets up to 0.4 added, × the larger of "watched" (the goal's `watchFor`
-names it: 1) and "wanted" (how much dopamine wants that kind right now, 0 to 1, from its cues).
-So a bot short of food has its eye drawn to what it has learned gives food, with no goal
-asking. Wanting is worked out once, by dopamine, and handed over (`wants.ts` in `run-bot`). A
-want never wins against a pressing thing (touch, or looming of 0.5 or more).
-The threshold falls with alarm (by up to 0.25) and arousal, and rises by 0.3 during a skill that
-marks itself `demanding`. Asleep, only touch and sounds of loudness 0.5 or more get through.
-
-**Holding the gaze on the task** (`fixation`; `fixation.ts`). While the running skill is aimed at
-a thing (it has a target, and is not the look itself), that thing is fixated: anything else
-must beat the threshold by a further 0.3 to win, unless it is pressing. The fixated thing itself
-is never looked at again or got used to. With a demanding skill the two raises never exceed 0.4
-in all. The trace says when the brake stopped a winner (`brake`).
-
-**Sky and ground** (`fields`; `lean.ts`). From where a thing is and how it moves, never from what
-it is, the winner may carry a `lean` on `attended`:
-
-| Lean | When (the table in `lean.ts`) | What is done with it |
-|---|---|---|
-| `avoid` | In the upper field and looming (0.5 or more) | The defence circuit, when it flees and the threat is not yet on the bot, runs for a roof (`take_cover`) instead of running in the open |
-| `freeze` | In the upper field, crossing at 1 block a second or more, coming nearer no faster than 0.5 | With nothing coming, the defence circuit holds still and watches (`hold_still`) |
-| `approach` | Not in the upper field, no taller than 1 block, moving but no faster than 2 blocks a second, within 6 blocks, not coming at the bot, and no need for safety pressing | The look is held up to 3 seconds, and Jev is told in one line that it may be worth a closer look |
-| none | Anything else | As before |
-
-The lean follows a held thing from tick to tick. It is advice: the two defence lines are in
-`brain/defence.ts` (`defence.lean` in `bots.json`), the defence's own choice comes first, and a
-lean never overrides a threat that is on the bot. Because the reflexes run before the
-colliculus, the flee rule also asks the same table about its own threat (`leanFromState`), so
-the first tick of a dive is not lost.
-
-**Habituation** (`habituation`, `followUp`; `worth.ts`). A look was worth it if, while the thing
-was attended or within 2 seconds after, the body was hurt or rewarded, a skill was started that
-targets it, a need moved by 0.1 or more, or the defence circuit changed mode because of it. A
-thing that was worth the look is not got used to and gets back what it had lost; each release is
-logged with why. A thing that wins a look and brings nothing counts 0.8 as much next time, per thing and per kind-at-place (to 8 blocks). What was lost
-comes back over about a minute, and at once if the thing does something new (starts moving,
-comes fast, changes). The thing just looked at cannot win again for 3 seconds unless it looms or
-touches.
-
-**One winner.** The most striking thing above the threshold becomes `attended` in the
-workspace. It is held for at least 1 second and let go after 2 unless it is still the most
-striking. At most one new look per second.
-
-**What it does about it.**
-- *Turns to it*: proposes `look_at` at the winner, urgency 0.35 to 0.7 by salience. Beside a
-  skill that leaves the head free the look runs alongside (see "Different body parts at the same
-  time"). With nothing running it takes over at full urgency, unless a reflex, a startle or a
-  loaded response spoke that tick. Otherwise it competes in the arbiter.
-- *Never interrupts* a hard reflex's skill or a demanding skill, except for touch and looming.
-- *Wakes the brain*: a new sound or a new sudden thing triggers a tick at once
-  (`isSignificantChange`).
-- *Looming*: shares a `looming` signal (0 to 1). It raises alarm as it starts (`brain/alarm.ts`,
-  0.6 at full), and the defence circuit treats a looming thing as coming whatever its
-  distance: the thing itself if that is a threat, else the nearest threat in sight (most likely
-  what threw it). There is no list of which mobs shoot. (The defence circuit reads looming from
-  the state, so it holds with `colliculus.looming` at 0 too.)
-- *The fast "something happened" signal* (`event`; `orienting.ts`): `orienting` is the new
-  winner's strength (its salience, up to 1) and fades to 0 within half a second. Something the
-  bot caused itself is looked at but sends none: a block it just broke or placed, a creature it
-  struck (as for the startle), and anything at the target of its running or just-ended skill
-  (the lid of the chest it opened). It is not a
-  reward and raises no alarm. Its readers, each with its own strength:
-
-  | Reader | What it does | Strength |
-  |---|---|---|
-  | Dopamine | A run that ends within 2 seconds of it is learned from at no less than that share of the usual step (`noticed`); it pays nothing | `focus.eventLearning` |
-  | Acetylcholine | One of 0.5 or more raises focus for 5 seconds, fading (`justNoticed`) | `focus.orienting` |
-  | The reticular formation | Novelty for 2 seconds (it used to read `attended.since`) | `arousal.orienting` |
-
-**When nothing stands out** (`scanning`). Travelling, the head looks where the body is going.
-Standing or idling, every 4 seconds it glances toward the compass direction looked at longest
-ago, so things behind get seen. With `elevation` on, every fourth glance goes up or down: the
-sky when outdoors; under a roof, the ceiling and the floor ahead in turn (`glance.ts`). The
-`idle` skill no longer looks around itself.
-
-**Seeing only what is in view** is now the thalamus's (`thalamus.fieldOfView`, below).
-
-**In the trace** (`colliculus`): `threshold`, `top` (the three most striking things, each with
-its parts, angle, elevation, field, light, and its boost and where that came from), `winner`
-(why, its field, the jump, its lean, what kind of boost drew it), `look` (target, urgency, and
-`how`: alongside, takes over or competes), `brake` (what the held gaze stopped), `fixated`,
-`released` (was the look worth it, and why), `worthAfter`, `orienting`, `scan`, `damped` and
-`worstMs` (the map should stay under 2 ms). `pnpm brain-report` has a COLLICULUS section: looks
-per minute, what drew them, the median time from event to head turned, how the looks ran, what
-was habituated to, "blindsided" events, and for the two-dimensional map: looks by field, leans
-and what the defence circuit did with them, winners stopped by the brake, looks drawn by a
-want, and how often a look was worth it. `pnpm colliculus-check [--runs 3]` runs the live
-scenes (the map's own are in `scripts/colliculus-map-scenes.ts`).
+---
 
 ## Balance and posture
 
-The vestibular part of the brainstem: the bot's sense of balance, and the adjustments that keep
-it steady. It builds on `hold_ground`, `edge_guard` and the checks in `safety.ts`. The code is in
-`packages/minecraft/src/posture/` and `encode/balance.ts`; each bot's settings are the `posture`
-block in `bots.json` (`brain/posture.ts`).
+The vestibular/postural subsystem (`packages/minecraft/src/posture/`, `encode/balance.ts`, `packages/minecraft-brain/src/posture.ts`; `bots.json` block `posture`) tracks footing stability, vetoes self-endangering block/step actions before execution, holds protective sneak stance, steers falls, and learns surface physics.
 
-**The sense of balance** (state schema 14 on, read fresh every tick):
+### Balance encoding (`schemaVersion: 19`)
 
-| Field | What it says |
+- **`self.support`:** `{ on, kind, edges }`, where `kind` is `solid` (`1.0`), `slow` (`0.8`), `riding` (`0.8`), `loose` (`0.7`), `slippery` (`0.6`), `liquid` (`0.6` still, `0.4` flowing), `climbing` (`0.5`), or `none` (airborne: `0.9` hop, `0.4` safe fall, `0` damaging fall). `edges` counts cardinal neighbours with drops `>= 3` blocks, multiplying `self.balance` by `0.85` (1 edge), `0.5` (2 edges), `0.4` (3 edges), or `0.3` (4 edges).
+- **`self.velocity`**, **`self.landing`** (`{ blocks, onto, hurts, steer }` while airborne), and **`self.displaced`** (`true` for 1 tick on `> 8`-block position jump or dimension change).
+
+### Pre-action `postureCheck` (`posture/check.ts`, `posture/rules.ts`, `< 2 ms` budget)
+
+Called before `break_block`, `place_block`, `step`, `jump`, `dig_out`, and pathfinder dig/place rules (`posture.check: 0` disables for experiments). Refusals fail the primitive cleanly (so `canRun` stays true and `scorebook` learns the cost), appending `"stand to the side"` when stepping 1 block laterally makes the action safe:
+
+| Action | Refusal condition |
 |---|---|
-| `self.support` | What holds the bot up: `on` (the block), `kind`, and `edges` (how many of the four sides open onto a drop of 3 or more) |
-| `kind` | `solid`; `loose` (falls when unsupported); `slippery`; `slow`; `liquid`; `climbing` (ladder, vine, scaffolding); `riding`; `none` (in the air) |
-| `self.velocity` | Blocks per second on each axis, and `onGround` |
-| `self.landing` | Only in the air: how far down the fall ends (`blocks`), onto what (`onto`, a block name or "void"), whether it would cost health (`hurts`), and a better landing within 2 blocks if there is one (`steer`) |
-| `self.displaced` | True for one tick when the position jumped more than 8 blocks in one tick, or the dimension changed |
-| `self.balance` | One number, 0 to 1 |
+| `break` | Adjacent lava/water would flood in; block underfoot opens a `>= 3`-block or hazardous drop (1-block pillar-down steps are allowed); loose overhead/head-level block (`sand`, `gravel`, etc.) would collapse onto the bot; breaking active ladder/vine or its anchor; breaking support under a `loose` block stood upon; route-planning dig touches liquid or loose overburden. |
+| `place` | Placing a `loose` block where it would fall into the bot's space. |
+| `step` / `jump` | No safe standing support or insufficient headroom (`±1` block vertical included). |
 
-Balance is 1 on flat solid ground. By kind: loose 0.7, slippery 0.6, slow 0.8, liquid 0.6 (0.4
-if it flows), climbing 0.5, riding 0.8; in the air 0.9 for a hop, 0.4 for a fall that will not
-hurt, 0 for one that will. Edges multiply it: one edge (a cliff top) × 0.85, two (a ledge, a
-one-wide bridge) × 0.5, three × 0.4, four × 0.3.
+- **Protective sneak `stance` (`posture.stance`):** Automatically holds sneak during leg-free primitives (`break_block`, `place_block`, `hit`, `use_item`, `eat`, `look_at`) within 1 block of a `>= 3`-block drop or hurtful block, releasing instantly on completion/abort (`changes.stance`). Skipped in air/water, while travelling, and on `standing` primitives (`open`, `use_on`, `craft`) where sneaking blocks container interaction.
+- **`unsteady` signal:** `(1 − self.balance) × posture.unsteady` adds `+0.7 × unsteady` to `locomotion` `caution`, enforcing careful pathing and edge-sneaking even under high `alarm`.
+- **Surface learning (`posture/surfaces.ts`, `posture/learn.ts`, `data/<bot>/surfaces.json`, `posture.learnSurfaces`):**
+  - *Loose:* Starts from `posture.innateLoose` (`sand`, `red_sand`, `gravel`, all 16 `*_concrete_powder`). Breaking a block whose overhead neighbour drops (`changes.cameDown`, with no player `<= 8` blocks or explosion `<= 3 s`) increments its count; `2` incidents mark it `loose`.
+  - *Slippery & slow:* Starts empty. Level straight stretches under `0.7×` expected gait speed (`gait.ts`) count as `slow`; over `1.3×` expected speed or `> 1`-block post-stop slide count as `slippery`; `3` sightings (`SIGHTINGS_TO_LEARN`) mark it known.
+- **Displacement (`self.displaced`, `posture.displaced`):** Stops active journey, clears locomotion stuck/avoid marks (`locomotion.forget()`), triggers `noradrenaline` `replan`, resets perceptual tracking, and suppresses `hold_ground`.
+- **Checks:** `pnpm posture-check`; `POSTURE` in `pnpm brain-report`.
 
-**Check before acting** (`posture/check.ts`, rules in `posture/rules.ts`). One function,
-`postureCheck`, answers "would this leave me unsteady or hurt?" before every change to blocks or
-to where the bot stands: `break_block`, `place_block`, `step`, `jump`, `dig_out`, and the digging
-and placing in the pathing rules. It only reads the world. It refuses:
-
-| Change | Refused when | Reason given |
-|---|---|---|
-| Break | Lava or water touches the block | "would let lava in" |
-| Break | It is the block underfoot and the drop is 3 or more, or onto lava, water or something that hurts | "would drop me 3 blocks or more" |
-| Break | A loose block above it would come to rest in the body's space, or it is at head height right beside the bot | "would bring the gravel down on me" / "beside my head" |
-| Break | It is the ladder or vine being climbed, or the block that hangs from | "would break the ladder I am climbing" |
-| Break | The bot stands on a loose block and this is what that block rests on | "would take away what the sand under me rests on" |
-| Break (planning a route) | Liquid touches it, or anything loose sits above it | "would bring the gravel above it down" |
-| Place | A loose block set where it would fall onto the bot | "would bring the sand down on me" |
-| Step, moving jump | Nowhere safe to stand there, one block up or down included | "nothing to stand on there" / "not enough headroom there" |
-
-- The refusal is the primitive's failure reason, so the skill event carries it and the scorebook
-  learns the action cost something. For that reason `canRun` no longer hides an unsafe step or
-  dig: it can be tried, and fails with the reason.
-- **Adjust before refusing.** If the same change would be safe from one step to the side (still
-  within reach), the reason says so: "unsafe from here (...): stand to the side". The check never
-  moves the bot.
-- A solid pillar may be dug down one block at a time (each dig drops the bot one block); only a
-  drop of 3 or more is refused. Already buried, digging the block the head is in is allowed.
-- It is measured: the slowest check is in the trace (`worstCheckMs`, limit 2 ms). The same
-  refusal three times in a minute is logged loudly: the layer above is not learning from it.
-- `posture.check: 0` switches it off entirely. That is for experiments only.
-
-**Stance.** While a primitive that leaves the legs free runs (break, place, hit, use, eat, a
-look) and the bot is within one block of a drop of 3 or more or of something that hurts, sneak is
-held for the length of the action and let go after (`changes.stance`). It is done once, in the
-shared primitive wrapper, from each primitive's declared parts. It lets go the moment the action
-is stopped, so a hard reflex is never slowed by sneaking. Not held: while travelling, in the air
-or in water, or for `open`, `use_on` and `craft` (marked `standing`), because the game does not
-open a block for a sneaking player.
-
-**Unsteady.** The brainstem shares `unsteady` = (1 − balance) × `posture.unsteady`. Locomotion's
-caution adds 0.7 × unsteady, so on a ledge or a one-wide bridge the bot uses the careful rules
-and sneaks whatever its focus, and even when frightened. A hook for the focus dial to read it is
-marked `HOOK(focus-unsteady)` in `brain/posture.ts`; it is not wired.
-
-**Falling.** `falling_right` (above) runs `air_steer`. The air gives little push, and a landing
-can be one block wide, so it pushes only while the body would otherwise come down short. The
-balance sense never offers lava, fire, the void or anything known to hurt as a landing, nor one
-behind a wall. Every fall of 1.5 blocks or more is noted on landing (blocks, damage, whether it
-steered) in the trace and, when `air_steer` ran, in its skill event's `changes`. A fall that hurt
-marks the spot where the bot left the ground as one to avoid for 5 minutes, the same way a spot
-that hurt to touch is.
-
-**Learning how surfaces behave** (`posture/surfaces.ts`, `posture/learn.ts`; saved in
-`data/<name>/surfaces.json`):
-- *Loose.* The bot is born knowing only `posture.innateLoose` (by default sand, red sand, gravel
-  and the concrete powders). When it breaks a block and the snapshot shows the solid block above
-  it left its place (`changes.cameDown`), and that block is found where the dug block was or just
-  below a moment later, that block type's count goes up. Twice, in separate incidents, makes it
-  known loose. Nothing is learned with another player within 8 blocks or an explosion in the
-  last 3 seconds.
-- *Slippery and slow* have no starting list. On a straight, level stretch of a walked journey
-  the pace is compared with what the legs should manage (from `gait.ts`, weighed by how much of
-  the stretch was sprinted): under 0.7 of it is slow, over 1.3 slippery. Sliding more than a
-  block after the legs stop also counts as slippery. Three sightings make it known.
-- The balance sense and the check ask what is known through a per-bot lookup
-  (`setKnownSurfaces`), the way `pain.ts` feeds `safety.ts`. Each thing learned is logged.
-
-**Being moved somewhere else.** When `displaced` is set: the journey stops and the locomotion
-controller forgets its stuck and avoid marks (`locomotion.forget()`); noradrenaline raises
-`replan` so the planner looks again; the senses forget what they were tracking, so everything in
-view appears afresh and the colliculus can turn to it;
-and `hold_ground` does not. A death and respawn far away goes the same way.
-
-**In the trace** (`brainstem.posture`): `support`, `balance`, `landing` while falling,
-`refusals` (action, place, reason), `repeated`, `stance`, `falls`, `learned`, `displaced` and
-`worstCheckMs`. `pnpm brain-report` has a POSTURE section: actions refused and why, time spent
-unsteady, stance holds, falls (height, damage, whether steering helped), displacements, surfaces
-learned and the slowest check.
+---
 
 ## The spinal motor layer: primitives
 
-The primitives (`packages/minecraft/src/primitives/`) are the small set of movements everything
-else is built from, and the **single doorway** to the bot's body.
+Primitives (`packages/minecraft/src/primitives/`) are the 19 atomic `Skill`s (`primitive: true`) — plus `doSpeak` in `primitives/speak.ts` — through which **all** bodily actions execute:
 
-| Part | Primitives |
+| Body part (`parts`) | Primitives (`19`) |
 |---|---|
-| Head | `look_at`, `turn` |
-| Legs | `step`, `step_toward`, `jump`, `sneak`, `brace`, `pick_up` |
-| Hands | `equip`, `drop_item`, `use_item`, `use_on`, `hit`, `break_block`, `place_block`, `open`, `move_item`, `close`, `craft` |
+| `head` | `look_at`, `turn` (plus `doSpeak` helper used by `speak` and `share_food`) |
+| `legs` | `step`, `step_toward`, `jump`, `sneak`, `brace`, `pick_up` |
+| `hands` | `equip`, `drop_item`, `use_item`, `use_on`, `hit`, `break_block` (`long: true`), `place_block`, `open`, `move_item`, `close`, `craft` |
 
-- **One doorway.** Each primitive file exports the skill and a plain function that does the
-  movement (`doHit`, `doEquip`, `doLookAt`, ...). Every skill and helper acts only through those
-  functions. Travel is the other doorway: the locomotion controller (below) owns the pathfinder
-  and the keys held for a journey. `pnpm test` and `pnpm skill-check` fail if any file outside
-  `primitives/` and `locomotion/` calls the bot's action methods, or if any file outside
-  `locomotion/` touches the pathfinder or holds movement keys for travel.
-- **Safe to try at random.** A primitive that cannot run refuses, or fails with a reason. It
-  respects `protected.ts` (no breaking the base) and the posture check (no stepping into lava or
-  off a drop, no digging that would drop or bury the bot: see Balance and posture). It lets go of keys and items when it ends or is stopped. `break_block` is the one long
-  primitive (`long: true`); stopped, it reports how far it got.
-- **Targets that need no names.** Besides `nearest:<name>`, `pos:x,y,z`, `entity:<id>` and
-  `player:<name>`: `ahead` (what the bot is looking at, within reach), `dir:forward|back|left|right|up|down`
-  (the neighbouring block, relative to where it faces), `held` (the item in hand) and
-  `item:<name>` (for `equip`, `craft`, `drop_item`; `item:<name>:in` or `:out` for `move_item`).
-- **Report back.** Every primitive run is wrapped in one before-and-after snapshot
-  (`primitive.ts`, `snapshot.ts`). The skill event that ends the run carries `changes`, listing
-  only what changed: `moved`, `turned`, `gained`, `lost`, `held`, `targetBlockWas` and
-  `targetBlock`, `targetChanged` (the same block in another state: a lever thrown), `health`,
-  `food`, `targetHurt`, `targetGone`, `opened`, `closed`, `drops`, `sneaking`. Each primitive declares in one line what it expects when it works
-  (`expects: ["targetBlock=air"]`), and `changes.asExpected` says whether that happened (by the written list, or by what the cerebellum has learned the movement does in this situation: see The cerebellum). Each run
-  is also noted in the body's movement log (`movements.ts`), which the cerebellum reads. A
-  movement made inside a longer skill (a hit in `attack`, a dig in `dig_out`, a bite in `eat`)
-  raises no skill event, so the skill wraps the call in `watched()` (`primitives/watch.ts`) and
-  it is noted the same way, without holding the skill up.
-- **A container stays open only for container work.** `open` leaves the container open for
-  `move_item` and `close`. Any other primitive closes it first.
-- **Different body parts at the same time.** A skill names the parts it uses (`parts`); one that
-  names none uses all three. One head-only primitive (a look) may run alongside a running skill:
-  always beside one that uses no part at all (`idle`, whose `parts` is the empty list), and with
-  `--same-time` (off by default) beside any that leaves the head free: walking (`go_to`,
-  `return_to_base`, `flee`) and eating. The main action always wins. While walking, the
-  look is held for a second: the head turns to the target and the legs keep their direction by
-  pressing other keys, so the bot looks one way and walks another. `gaze.ts` decides where to
-  look and which keys that takes; the locomotion controller knows whether the bot is walking
-  plainly and which way, and presses them. The colliculus's look uses this.
-- **Learned skills** are chains of abilities kept as data, never code (the bot saves its own: see
-  "Skills the bot saves for itself"). A chain may use anything that is not reflex-only. The runner
-  (`packages/core/src/chain.ts`) runs the steps in order, stops at the first failure, and returns
-  each step's result and changes. Any chain in `data/<bot>/learned-skills.json`
-  (`[{ "name", "description", "steps": [{ "primitive", "target" }] }]`) is loaded at start as a
-  skill. None ship with the bot.
+- **Single-doorway invariant (enforced by `pnpm test` and `pnpm skill-check`):** No file outside `primitives/` and `locomotion/` may call Mineflayer action methods, touch `bot.pathfinder`, or hold movement keys. Higher-level skills compose `do*` functions (`doHit`, `doEquip`, `doLookAt`, `doDrop`, `doSpeak`, ...) wrapped in `watched()` (`primitives/watch.ts`) so inner movements are logged to `movements.ts` for the cerebellum.
+- **Target grammar (`target.ts`, `resolve-target.ts`):** `nearest:<name>` (requires unobstructed line-of-sight or touch `<= 2.5` blocks, within `16` blocks for blocks and `24` blocks for entities), `pos:x,y,z`, `entity:<id>`, `player:<name>`, `ahead`, `dir:forward|back|left|right|up|down`, `held`, and `item:<name>` (`:in` / `:out` on `move_item`).
+- **Snapshots & expectations (`primitive.ts`, `snapshot.ts`):** Every run computes `SkillEvent.changes` and sets `changes.asExpected` against its static `expects` list or trusted cerebellar situation expectations (`setLearnedExpectations`). `open` keeps containers open only for `move_item` and `close`; any other primitive closes open windows first.
+- **Concurrent channels:** Skills declare `parts` (`[]` on `idle`, `["head"]` on `look_at` and `speak`, `["legs", "hands"]` on `gather_at_hearth`, `["legs", "hands", "head"]` on `share_food`). With `selection.channels > 0` (default `1`), `body` and `head` run independent contests; while walking straight, `gaze.ts` and `locomotion` counter-rotate movement keys so the head looks sideways while legs hold course. At `selection.channels == 0`, head-only `look_at` runs alongside `idle` (and alongside head-free skills when `--same-time` is passed).
+- **Menu visibility & chains:** Primitives are available to reflexes and `--primitives` engine runs (`escape_hazard`, `surface`, `withdraw`, `dig_out`, `recoil`, `steady`, `air_steer`, `flinch`, `freeze`, `hold_still`, `take_cover`, `recuperate` are `reflexOnly`). Self-saved chains in `data/<bot>/learned-skills.json` load at startup via `createChainSkill` (`packages/core/src/chain.ts`).
+- **Checks:** `pnpm skill-check` (`primitive-check.ts`) and `pnpm skill-check:skills`.
 
-Reflexes can always use primitives. They are off Jev's menu unless the bot runs with
-`--primitives`. `escape_hazard` and `surface` are reflex-only and never on the menu.
-
-If the bot dies soon after a soft defence reflex was held back or outvoted with a threat coming
-or on it, the run prints `!! DIED WITH DEFENCE OVERRULED` with the gain and what won, and the
-tick's log line carries `defenceOverruledBeforeDeath`.
+---
 
 ## Locomotion: one controller owns all travel
 
-The spinal cord produces the rhythm of walking by itself; the brain only sends "go", "faster",
-"stop". The locomotion controller (`packages/minecraft/src/locomotion/`, one per bot, on
-`MinecraftCtx.locomotion`) is that circuit. Every skill that travels asks it; nothing else touches
-the pathfinder.
+`createLocomotion` (`packages/minecraft/src/locomotion/`, exposed on `MinecraftCtx.locomotion`; drive mapping in `packages/minecraft-brain/src/locomotion.ts`; `bots.json` block `locomotion`) owns all pathfinding and travel key-states.
 
-**Commands.** Each travel command returns a result (done, failed with a reason, or interrupted),
-takes an abort signal, and always leaves the body still with no keys held. One journey at a time:
-a new command replaces the current one.
+### Commands and patterns
 
-| Command | Does |
-|---|---|
-| `goTo(place, { range, see, urgent, until })` | Travel to within range of a place. `see`: end where the block can be seen (for a chest). `urgent`: a dash to safety. |
-| `follow(entity, { range, once })` | Keep within range of something that moves; `once` ends the first time it is in range. |
-| `awayFrom(threat, { distance, prefer, until })` | Get that far from it, leaning toward a preferred place (home) when that is not toward the threat. |
-| `stop()` | End travel now and release every key. |
-| `setDrive({ speed, caution })` | Faster, slower, more or less careful. Takes effect at once, also mid-journey. |
-| `status()` | `{ moving, pattern, gait, stuck, progress, recoveries }` |
+- **Commands (single active journey, abort-safe, releases all keys on exit):**
+  - `goTo(place, { range, see, urgent, until })`
+  - `follow(entity, { range, once })`
+  - `awayFrom(threat, { distance, prefer, until })`
+  - `stop()`, `setDrive({ speed, caution })`, `status()` (`{ moving, pattern, gait, stuck, progress, recoveries, behind }`).
+- **Patterns (`patterns.ts`):**
+  - `walk`: Mineflayer pathfinder using *Normal* rules (may dig) or *Careful* rules (no digging/placing; used within `16` blocks of base or when `caution > 0.6`), respecting `safety.ts`, `protected.ts`, and `postureCheck` (never parkours or breaks doors).
+  - `swim`: Direct key steering while afloat, switching back to `walk` on land.
+  - `dash`: Direct straight-line key steering on land for `urgent` escapes (`escape_hazard`, `surface`).
 
-**Patterns** (one small file each, chosen from what the body senses; each switch is logged):
-- `walk`: the pathfinder, with one of two rule sets. *Normal* may dig its way through. *Careful*
-  does no digging and no placing; it is used within 16 blocks of home and when caution is above
-  0.6. Neither ever parkours, digs a door, or breaks what `safety.ts` or `protected.ts` forbids.
-- `swim`: held-key steering, used while the bot is afloat (the pathfinder plans badly in liquid).
-  It switches back to walking when the feet are out of the water.
-- `dash`: the same straight-line steering on land, for an urgent journey (`escape_hazard`, `surface`).
-- More patterns (climbing, boats) have a marked slot in `patterns.ts`. They are not built.
+### Continuous neuromodulatory drive (`driveFrom`)
 
-**Drive: faster, slower, careful.** `packages/minecraft/src/brain/locomotion.ts` maps the brain's
-signals to the drive once per tick:
-- speed = 0.4 + 0.5 × alarm + 0.3 × (dopamine − 0.5) − 0.3 × hunger
-- caution = 0.3 + 0.3 × focus, and 0 while alarm is above 0.6 (a frightened bot does not tiptoe),
-  plus 0.7 × unsteady whatever the alarm (see Balance and posture)
+Computed every tick in `packages/minecraft-brain/src/locomotion.ts` (`drowsiness = clamp((0.5 − arousal) / 0.35, 0, 1)`):
+- `speed = clamp(0.4 + 0.5·speedFromAlarm·alarm + 0.3·speedFromDopamine·(dopamine − 0.5) − 0.3·max(speedFromAlarm, speedFromDopamine)·hunger − 0.15·slowWhenDrowsy·drowsiness, 0, 1)`
+- `caution = clamp((speedFromAlarm > 0 && alarm > 0.6 ? 0 : 0.3 + 0.3·cautionFromFocus·focus + 0.15·wary) + 0.7·unsteady, 0, 1)`
 
-Speed sets the gait: below 0.3 a walk; up to 0.7 a jog (sprinting only once a stretch has proved
-straight); above 0.7 a sprint whenever the game allows. The bot never sprints at 6 food or less
-(the game's rule). Following something, it sprints to catch up when it falls behind. Caution above
-0.6 uses the careful rules and sneaks within one block of a drop of 3 or more (only with its
-feet on the ground: sneaking on a ladder or in water would hold it in place). Each bot's
-strengths are in `bots.json` under `locomotion` (`speedFromAlarm`, `speedFromDopamine`,
-`cautionFromFocus`); with all three at 0 the drive is fixed at speed 0.4, caution 0.3.
+With all four `locomotion` settings (`speedFromAlarm`, `speedFromDopamine`, `cautionFromFocus`, `slowWhenDrowsy`) at `0`, drive stays at `{ speed: 0.4, caution: 0.3 }`.
+- **Gaits (`gait.ts`):** `< 0.3` walk, `0.3..0.7` jog (sprints on proven straight stretches), `> 0.7` sprint (never at `food <= 6`; `follow` sprints when lagging). `caution > 0.6` activates careful pathing and ground-only sneak within 1 block of `>= 3`-block drops.
+- **Ground feel & recovery (`feel.ts`, `recover.ts`, ~4 Hz):** Under `0.5` blocks covered in `1.5 s` (scaled `0.5×..1.5×` by cerebellar `pace`) while not digging triggers up to 3 recoveries (jump → safe step-back/sidestep → replan; `urgent` journeys replan immediately), then fails with `"stuck at x,y,z"` (3 stuck failures in 1 min mark a 5-min route-avoid zone). Closed doors along the path are walked up to, opened via `use_on`, and stepped through.
+- **Telemetry & checks:** Reports `self.locomotion`, brainstem `stuck`, `SkillEvent.changes` (`distance`, `seconds`, `patternSwitches`, `recoveries`, `late`, `asExpected`), and `locomotion/stretches.ts` (`>= 3` blocks and `>= 1 s`) for cerebellar pace learning. `pnpm locomotion-check`; `LOCOMOTION` in `pnpm brain-report`.
 
-**Feeling the ground.** About four times a second while travelling:
-- *Stuck*: supposed to be moving, but less than half a block covered in 1.5 s, and not digging.
-  It tries up to three local corrections, each logged: a jump; a step back and a sidestep (only
-  onto somewhere safe to stand); dropping the route and planning again. Then it gives up and
-  returns `failed` with the reason `stuck at x,y,z`, and the layer above decides. An urgent
-  journey skips the fiddling and only plans again. Failing as stuck three times within a minute
-  at one place marks the spot, and routes avoid it for 5 minutes.
-- *A door in the way*: the pathfinder sees a door as a wall. If the bot and its goal are on
-  opposite sides of a door, the controller walks up to it, opens it with the `use_on` movement,
-  steps through, and carries on.
-- *Late*: when the route is known, the journey's time is estimated from its length and the gait,
-  or from the pace the cerebellum has learned on this ground. Past twice that, or past the
-  learned time for the ground crossed plus three spreads, the result's changes say `late: true`
-  (see The cerebellum, The readers). The stumble check's allowance goes by the learned pace too,
-  and `status().behind` says how far behind its learned pace the journey is.
-
-**What it reports.**
-- The state: `self.locomotion` is `{ moving, pattern, gait, stuck }`.
-- The brainstem shares a `stuck` signal: 1 while the legs are stuck, fading over about 5 seconds.
-  The hook for the search dial to read it is marked in `noradrenaline/search.ts`; it is not wired.
-- Each journey's skill event carries in `changes`: `distance`, `seconds`, `patternSwitches`,
-  `recoveries` (and which, in `recovered`), `late`, and `asExpected` (done and not late). This is
-  the same mechanism the primitives use.
-- The body's movement log gets one note for the journey and one for each stretch of it over one
-  kind of ground (`locomotion/stretches.ts`: at least 3 blocks and 1 second while the legs were
-  meant to be moving), with the seconds per block. The cerebellum learns the pace from these.
-- `pnpm brain-report` has a locomotion section: journeys, the share that finished, stuck events
-  and how each ended, and time in each pattern and gait.
-
-`step`, `jump` and `sneak` are single movements, not journeys, and hold their own key.
+---
 
 ## The hippocampus: where, and in what order
 
-`packages/memory` (game-free). One region, `hippocampus`, layer 0, every tick. It never
-proposes an action. It keeps three things: memories of events, a map, and the order things
-came in. What a cell is, and what ends an area, is the game's side:
-`packages/minecraft/src/brain/place.ts`.
+`createMemoryRegion` (`packages/memory/`, game adapters `packages/minecraft-brain/src/memories.ts`, `place.ts`, `map-routes.ts`; `bots.json` block `memory`) runs at layer 0 every tick with no proposals or model calls, maintaining episodic/semantic `memories.json`, topological `map.json`, event sequences, and trajectory replay.
 
-**Memories** (`memory.ts`, `memory-region.ts`). A trigger (`brain/memories.ts`) fires on a
-moment worth keeping; the memory has a kind, a place, what was involved, an outcome and a
-strength that fades. Alarm in the minute after stamps it stronger. At rest it consolidates,
-one step a tick: prune, merge, generalise (a fact from 3 agreeing memories).
+### Episodic memory, consolidation, and sequences
 
-**The map** (`map.ts`). Learned by moving about; no reward is needed.
+- **Encoding (`memory.ts`, `memories.ts`):** Triggers record notable events (`{ id, time, kind, summary, involved, outcome, place, strength, strengthAt }`), stamped stronger by `max(alarm, amygdala.readers.memory × matters)` and `focus.memoryWrite`, decaying with `halfLifeDays` (default `2` game days = `40 min`).
+- **Event order (`order > 0`, `leads-to.ts`, `trail.ts`):** Links consecutive memories `< 2 min` apart, prevents merging opposite-valence outcomes, and keeps a 10-minute cell trail.
+- **Rest consolidation (1 phase/tick while `alarm < 0.2` and (`focus < LOW_FOCUS` or `inward` / `quiet`)):** `prune` → `merge` → `generalise` (semantic `Fact` from `focus.factSupport = 3` agreeing memories) → `sequence` (`"leads to"` `Fact` after 3 repeated event transitions) → `replay`.
 
-| Part | What it is | File |
-|---|---|---|
-| Cell | A cube of 8 blocks, per dimension. Kept: the last spot stood on, visits, time spent, what was seen (kinds and counts, halving every 2 game days if not seen again) | `map.ts`; the cube: `CELL_BLOCKS` in `brain/place.ts` |
-| Way | Two cells walked between, the quickest crossing, how often, and what lay between (a door, a climb) | `map.ts` |
-| Area | Cells joined by plain ways and sharing a setting ("open" under the sky; "covered" where the sky's light is low, or a roof and walls are close round the body). An area keeps its name as the map grows | `map-areas.ts` |
-| Familiarity | 0 to 1 per cell: half after 4 visits (half a minute spent counts as a visit) | `map.ts` |
-| What is usual | Per cell and part of the day: how many times the bot has looked about (once on coming in, once every 30 s it stays) and on how many of those each kind was in view; when each kind was first seen; each change the first time it is seen. Read by the sensory area (`usual`, `looksIn`, `firstSeenIn`, `changeFirst`) | `map.ts` |
-| Route | The quickest known way between two cells, only along ways walked. A cell that led to harm counts as two minutes longer, so another way is taken when there is one | `map-route.ts` |
+### Topological map and trajectory replay (`map.ts`, `map-areas.ts`, `map-route.ts`, `map-replay.ts`)
 
-Each tick the region puts the bot on the map and shares `ws.place` and the signal
-`unfamiliar` (1 − familiarity). Reader: dopamine's curiosity. An area known less than half
-counts as something new, once (`newPlace` in `brain/cues.ts`, beside `noticedIn`).
+| Element | Specification |
+|---|---|
+| `Cell` | `8×8×8` block cube (`CELL_BLOCKS = 8`) per dimension storing last stood spot, visit count (`30 s` stay = 1 visit), dwell time, seen kind counts (halving every 2 game days), and day/night `looks` & `had` frequencies (`LOOK_EVERY_MS = 30 s`) plus first-seen kinds/changes for `sensory`. |
+| `Way` & `Area` | Walked cell-to-cell links (`ms`, count, door/climb `barrier`). `map-areas.ts` groups barrier-free cells sharing `"open"` or `"covered"` setting into persistent named areas (`a1`, `a2`, ...). |
+| `Familiarity` | `0..1` per cell (`0.5` after 4 visits); publishes `ws.place = { cell, area, familiarity }` and signal `unfamiliar = 1 − familiarity` (read by `dopamine` novelty and `cingulate` `chance`). |
+| `Replay` | **Backward** after outcomes `>= 0.2` (discounts `0.7^k` across the last `BACK = 8` cells, marking death at the death cell rather than respawn); **Rest** forward replay (`+0.5` walk weight along recent ways); **Pre-journey** forward route preview (`wayTo` warning line for `prefrontal` + feared-cell avoid circles and waypoints for `locomotion`, active for `>= 3`-cell routes within `DETOUR = 1.5×` straight-line distance). |
 
-**The order of events** (`memory.ts`, `leads-to.ts`, `trail.ts`).
-- Each memory links to the one before it when they are under two minutes apart.
-- Two memories are one only when they are of the same kind, involve the same things and
-  their outcomes have the same sign. A good and a bad meeting are kept apart.
-- The region keeps the last ten minutes of cells, in order.
-- At rest a fourth step, `sequence`, writes a "leads to" fact when one kind of event has
-  followed another three times ("creeper (danger) is often followed by ...").
+- **Settings (`memory` in `bots.json`):** `halfLifeDays` (`2`), `map` (`1`), `order` (`1`), `replay` (`1`), `waypoints` (`1`) (`NO_MAP` sets the last four to `0`).
+- **Checks:** `pnpm map-check` (`wander`, `route`, `replay`).
 
-**Replay** (`map-replay.ts`). Replay pays nothing and is not a new experience.
-
-| When | What is played | What it leaves |
-|---|---|---|
-| After a memory with an outcome of 0.2 or more, good or bad | The recent cells, backward | Each cell on the way gets "led to good" or "led to harm": the outcome's size at the spot, 0.7 of that one cell back, and so on for 8 cells. A death is marked where the bot died, not where it woke up |
-| At rest (a fifth consolidation step, `replay`) | The cells since the last rest, in order | Each way gone over counts as half a walk, so routes prefer it |
-| Before a journey | The route, forward | For the planner: one line beside a known place ("the way passes where this happened: ..."). For locomotion: the feared cells as avoid areas, and the known spots to pass |
-
-**Journeys on the map** (`brain/map-routes.ts`, `locomotion`). The pathfinder takes one goal at
-a time, so known spots are walked as legs: `goTo` asks `routeHint` once as a journey starts,
-heads for each spot in turn, and drops the spots left when it is within 12 blocks of the end
-or a leg has no route. Spots are given only for a way of three cells or more, and only when
-the way by them is no more than one and a half times the straight line (`DETOUR`): a known way
-that is a long way round is no help. A feared cell is not ringed when its circle would shut in
-the start, the end or a spot to pass.
-
-**Settings** (`bots.json`, under `memory`; each 0 to 1, and at 0 that part is off):
-
-| Setting | At 0 | Above 0 |
-|---|---|---|
-| `map` | No map is kept, `ws.place` stays null, `unfamiliar` is not shared | How fast a cell becomes familiar |
-| `order` | No links between memories, good and bad may merge, no "leads to" facts | On |
-| `replay` | No marks, nothing gone round, the planner told nothing | How strongly a cell is marked |
-| `waypoints` | Locomotion is given no spots | On |
-
-**Reports.** The region's trace carries `place` each tick (cell, area, familiarity, map size,
-time taken and the slowest tick, how many journeys used the map), `replays`, and
-`consolidation`. `pnpm map-check` runs three live scenes: `wander` (a ground with a house and a
-tunnel, then to a chest out of sight), `route` (two ways between two corners, a death on one,
-and the way then given) and `replay` (a trip that ends in being fed).
+---
 
 ## The amygdala: what predicts harm, and what predicts good
 
-`packages/region-amygdala` (game-free; per bot in `bots.json` under `amygdala`). One region,
-`amygdala`, layer 0, every tick, listed after the hippocampus (it needs `ws.place`). It never proposes an action and calls no model.
-What a cue is, and what counts as an outcome, is the game's side:
-`packages/minecraft/src/brain/amygdala.ts`.
+`createAmygdalaRegion` (`packages/region-amygdala/`, `packages/minecraft-brain/src/amygdala.ts`, `player-amygdala.ts`, `alike.ts`; `bots.json` block `amygdala`) runs after `hippocampus` (using `ws.place.area`), conditioning cues in `data/<bot>/associations.json` without proposing actions or calling models.
 
-It is the one place that learns what predicts harm. The older rules (the threat record's
-danger, `hurts.json`, `bad-foods.json`, the feeling of a place from memory) are still there:
-each reader has its own strength in `amygdala.readers`, and at 0 that reader uses its old
-source. The trace still says what the old rule holds next to the amygdala (`shadow`).
+### Associations, cues, and outcomes
 
-**An association** (`association.ts`), one per cue, saved in `data/<bot>/associations.json`:
+- **Association record (`association.ts`):** `{ harm: -0.5..1, good: 0..1, sure: 0..1, safe: Record<area, 0..1>, born?: number, met: 0..20 }`. `sure` halves every 5 game days unused (unsure cues scale toward `born` or `0.4×`); per-area `safe` halves every 3 game days (cross-area safety transfers at `1/3`). Effective local harm is `harm × (1 − safeHere)`.
+- **Seven cue types (`CUE_READERS`):**
+  - `kind:<mob|block|player:name>`: in view or just struck (`salience = 1` if attended/struck, else `0.3..0.6` by proximity).
+  - `block:<name>`: touched or nearby hazard (`0.15`; `direct` — blamed only when damage names it; unseen/untouched proximity is `apart`).
+  - `food:<name>`: eaten within `60 s` (`0.8` fading; blamed only for gut illness).
+  - `area:<id>`: current `ws.place.area` (`0.2`).
+  - `time:<day|dusk|night|dawn>`: current phase (`0.1`).
+  - `sound:<type>`: heard within `1 s` (`0.6 × loudness`).
+  - `sign:<event>`: active hippocampal `"leads to"` precursor (`0.5`, `amygdala.signs`).
+  - **Inborn priors (`inbornFears`):** `defence.innateThreats` (`0.5`), `reflexes.innateHurts` (`0.8`), `medulla.innateBadFoods` (`0.8`). Unmet `kind:*` cues initialise at `0.5 × similarity × nearestKnown` via physical traits (`alike.ts`, `amygdala.spread`).
+- **Outcomes (`playerOutcomes`):** Health loss (`feltSize = sqrt(lost / 20)`: `1 HP → 0.22`, `5 HP → 0.5`, `20 HP → 1`), death (`1.0`, full-step learning), gut illness onset (`0.5 × sickness`), and non-danger need drops `>= 0.1/tick` (good). Excludes `selfCaused`, `OWN_DOING` (`fall`, `fly_into_wall`, `drown`, `starve`), single-hit player accidents (`createPlayerHits`), and hippocampal replay; publishes `ws.setSurprise("harm", ...)`.
+- **Rescorla–Wagner learning (`learn.ts`, `presence.ts`):** Cues from the last `5 s` split `outcome − combinedPrediction` (`amygdala.surprise`) by salience share (pointed-at cue takes `1.0`, bystanders `0.25`; non-pointed bystander shares divide by `1 + 0.5 × met` latent inhibition). Learning rate scales `0.3×..1.0×` with outcome size and multiplies by cingulate `rateScale` (`cingulate.readers.learning`). `harm` never erases directly; harmless `>= 20 s` exposures increment `safe[area]` (`+10%` toward `1`, `amygdala.safeHere`), whereas neutral cues present alongside feared cues (`>= 0.2`) without harm move negative (`-0.5..0`) as conditioned safety inhibitors.
 
-| Field | What it is |
-|---|---|
-| `harm` | How strongly the cue predicts harm, from -0.5 (a sign of safety) to 1 |
-| `good` | How strongly it predicts good, 0 to 1 |
-| `sure` | How sure, 0 to 1. Halves every 5 game days without evidence. An unsure value is acted on at 0.4 of its size, falling back toward what the cue was born with |
-| `safe` | "Safe here": per area, how fully its harm has been found not to come there. Halves every 3 game days |
-| `born` | What the bot is born believing of it (an inborn fear), if anything |
-| `met` | How many times it has been around with no harm following (up to 20). Something long familiar and harmless is slow to be blamed |
+### Signals and gated readers (`amygdala.readers`, `KNOWN_HARM = 0.12`)
 
-What a cue predicts here and now is `harm × (1 − safe here)`. A "safe" learned in another area
-counts a third.
+Publishes `fear` (max local cue harm minus safety inhibitors, `0..1`), `appeal` (max cue good, `0..1`), `matters` (`max(fear, appeal)`), `attended.harm`, and per-threat `harm`.
 
-**Cues** (`brain/amygdala.ts`, `CUE_READERS`). A cue is a name with a type before the colon.
-
-| Cue | When it is offered | How much it stands out |
+| Reader (`amygdala.readers.<key>`) | Active (`> 0`) | Fallback at `0` (or `--regions` without `amygdala`) |
 |---|---|---|
-| `kind:zombie`, `kind:player:<name>`, `kind:chest` | The thing is in view (or has just struck the bot) | 1 if attended to or it just struck; else 0.3 to 0.6 by nearness |
-| `block:cactus` | The body touches it, or it is a hazard close by (a hazard only seen close by is `apart`: no harm then says nothing about touching it). A block is `direct`: it is blamed for a hurt only when the hurt points at it | 0.15 |
-| `food:bread` | Just eaten; it stays around for a minute and is blamed only for what comes through the gut | 0.8, fading |
-| `area:a3` | The area the hippocampus says the bot is in | 0.2 |
-| `time:night` | Always: day, dusk, night or dawn | 0.1 |
-| `sound:explosion` | Heard in the last second | 0.6 × loudness |
-| `sign:danger\|creeper` | An event just remembered that a "leads to" fact starts from | 0.5 |
+| `defence` | Threat `danger` & learned threat status (`harm >= 0.12` or innate) | `threats.json` (`beatable`, `shoots`, `kills` always stay in `threats.json`) |
+| `wary` | Feared `area` or `sign` sets unseen `possible` danger | Bad memory within `24` blocks |
+| `alarm` | Adds `0.5 × fear` (`FEAR_ALARM`) to `noradrenaline` needs | No pre-harm fear alarm |
+| `memory` | Stamps memory strength with `max(alarm, matters)` | `alarm` alone |
+| `thalamus` | Boosts item priority by `+0.6 × harm` | `0` |
+| `stress` | Feeds `fear` into hypothalamic `stress` load | `0` |
+| `focus` | Feeds `appeal` (`promising`) into `acetylcholine` | `0` |
+| `blocks` | Harmful blocks = `innateHurts` ∪ (`block:*` `harm >= 0.12`) | `hurts.json` (`pain.ts`) |
+| `foods` | Bad foods = `innateBadFoods` ∪ (`food:*` `harm >= 0.12`) | `bad-foods.json` (`gut.ts`) |
 
-Inborn fears are a cue's starting point: `defence.innateThreats` (0.5, as the threat record
-starts), `reflexes.innateHurts` (0.8) and `medulla.innateBadFoods` (0.8). The listed ones are
-held from the first tick, met or not (`inbornFears`); with `innateThreats: "game"` a kind is
-known when first met.
+Hard survival reflexes (`in_lava_or_fire`, `drowning`, `last_stand`, `buried`, `falling_right`) and hard medulla limits never read `amygdala`. On first boot, `moveOldLearning` backs up legacy `threats.json`/`hurts.json`/`bad-foods.json` into `data/<bot>/before-amygdala/` and seeds `associations.json`.
 
-**Outcomes** (`playerOutcomes`).
+- **Settings (`amygdala` in `bots.json`):** `learn`, `surprise`, `safeHere`, `spread`, `signs`, and all 9 `readers` (default `1`).
+- **Checks:** `pnpm amygdala-check`, `pnpm shadow-check [minutes]`, `pnpm shadow-report <log>`, and `AMYGDALA` in `pnpm brain-report`.
 
-| Outcome | Size |
-|---|---|
-| Health lost | Its felt size: the square root of the share of full health (1 health is 0.22, 5 is 0.5, 20 is 1), so that a small hurt is still plainly a hurt (`feltSize`). It points at the attacker, or at the block the game names |
-| Death | 1, and it teaches in one go |
-| An illness starting | Half the effect's sickness, through the gut |
-| A need dropping by 0.1 or more in a tick (not a need about danger) | The drop |
-
-Not outcomes: a hurt the bot caused itself (`selfCaused`), a hurt of the body's own doing
-whatever is around (`OWN_DOING`: a fall, flying into a wall, drowning, starving), and a first
-hit from a player (the two-hit rule, shared with the threat record: `createPlayerHits`).
-Replay in the hippocampus is not an outcome either: only the body's own health, illness and
-needs are read.
-
-**Learning** (`learn.ts`, pure).
-- The cues of the last 5 seconds share one surprise: the outcome less what they predicted
-  together. Each moves by rate × its share × the surprise. So a cue that adds nothing to what
-  was already predicted learns nothing.
-- Shares go by how much each cue stands out. A cue the outcome points at counts in full; the
-  others then count a quarter.
-- A cue long familiar and harmless is slow to be blamed for a harm that points at nothing: its
-  share is divided by 1 + half its harmless meetings (`met`). So the ground and the time of
-  day give way to whatever is new (the cave it has just walked into). A harm that points
-  straight at a cue ignores this, and the cue is familiar no longer.
-- The rate grows with the outcome: 0.3 of full for the smallest, all of it for the largest.
-- Harm is never erased, and a hurt never lowers it (a small hit from a feared thing changes
-  nothing). A feared cue that was around with no harm (`presence.ts`: it left, or
-  a minute passed) moves "safe here" a tenth of the way to 1, less for a meeting under 20
-  seconds. Harm in that area takes the safety away again.
-- A cue that is not feared, around with no harm while the other cues predict 0.2 or more, goes
-  below zero: a sign of safety. It moves by its share of how much everything around stands
-  out, so the ground underfoot gets there very slowly.
-- Good fades a little when nothing good follows.
-
-**Spreading** (`spread.ts`, `brain/alike.ts`). A cue never met starts with half of what the
-most similar known cue of its type predicts, times how alike they are. Likeness is from
-physical facts (size, the game's word for how it moves, whether it shoots, the game's hostile
-flag). Only kinds of creature can be compared so far.
-
-**What it shares** (`signals.ts`), each 0 to 1, of the cues that are here now:
-
-| Signal | What it is |
-|---|---|
-| `fear` | The strongest harm any cue around predicts here and now, less any signs of safety around (cues below zero) |
-| `appeal` | The strongest good any cue around predicts |
-| `matters` | The larger of the two |
-
-It also tells the thing attended to how much harm it predicts (`attended.harm`), and the
-threat sense writes the same for each threat it sizes up (`harm`, beside `danger`).
-
-**Who reads it.** Each is one line where the reader is put together (`apps/run-bot/src/brain.ts`,
-`amygdala.ts` and `loop-mode.ts`), with its own strength in `amygdala.readers`:
-
-| Reader (`readers.` name) | What it takes | At 0 |
-|---|---|---|
-| The defence circuit (`defence`) | A kind's `danger` is the harm its cue predicts here. A kind is a threat if it is born one or predicts 0.12 or more (`KNOWN_HARM`). What is known about fighting it (beatable, shoots, kills) stays the threat record's | The threat record's danger and learned threats |
-| Possible danger (`wary`) | A feared area, or a sign of harm happening now, makes danger "possible" with nothing in view, which sets `wary` | A bad memory within 24 blocks |
-| Noradrenaline (`alarm`) | Fear counts beside the vital needs, at half its size (`FEAR_ALARM`): alarm rises before any harm | Fear does not move alarm |
-| The hippocampus (`memory`) | A fresh memory's strength is the larger of alarm and `matters` | Alarm alone |
-| The thalamus (`thalamus`) | A feared thing's priority rises by 0.6 × its harm (`WEIGHTS.feared`), as much as a threat coming, so it is passed in full | Fear does not count |
-| The hypothalamus (`stress`) | Fear is one more load on the body: lasting fear builds stress | It is not |
-| Acetylcholine (`focus`) | `appeal` is a focus input ("promising") | It is not |
-| Safety checks, pathing, the about-to-touch reflex (`blocks`) | A block is known to hurt if it is on the inborn list, or its cue predicts 0.12 or more here | `hurts.json` |
-| Food helpers, the medulla's eating urge (`foods`) | A food is bad if its cue predicts 0.12 or more | `bad-foods.json` |
-
-The threat sense, the safety checks and the food helpers are asked when the state is made,
-before any region runs, so they read what the amygdala held at the end of the last tick. A cue
-it has not met yet is rated as it would begin (born with, or like a similar kind). With the
-amygdala left out of the brain (`--regions`), every reader goes back to its old source.
-
-**What never reads it.** The hard reflexes (in lava or fire, drowning, last stand, cornered
-fight, buried, falling right) and the medulla's hard rules. The inborn hurts stay fixed for the
-safety checks, because the about-to-touch reflex is built on them. A kind born never-to-fight
-stays so. `last_stand` goes by the game's hostile flag.
-
-**Moving the old files over** (`brain/amygdala-move.ts`, `moveOldLearning`). On the first start,
-`threats.json`, `hurts.json` and `bad-foods.json` are copied to `data/<bot>/before-amygdala/`
-and laid over the associations: a threat predicts its recorded danger, a block or food the old
-rule knew predicts 0.5. The folder marks it done. The old files stay and keep being written.
-
-**The log.** Each tick the trace carries `fear`, `appeal`, the cues that predict anything, what
-was `learned` and why (with `rated`: what the cue the harm pointed at was rated before, and
-`spared`: how many cues around were not blamed), `returned` (a fear that came back, and why),
-and `shadow`: for whatever is around, the old rule's answer and the amygdala's. `pnpm
-brain-report` sums these up with the map. `pnpm amygdala-check` runs six live scenes (a feared
-place, a warning, unlearning, a tag-along, a shelter, a similar kind). `pnpm shadow-check
-[minutes]` plays the whole brain by the base with nothing scripted; `pnpm shadow-report <log>`
-prints the comparison with the old rules for any log.
+---
 
 ## The cerebellum: what each movement comes to
 
-The cerebellum (`packages/region-cerebellum`, game-free; a `cerebellum` region, layer 0, every
-tick) learns, for each movement the body makes, what that movement comes to in that situation:
-how long it takes, how far it carries, which changes follow. It learns from **error, not reward**:
-a reward says good or bad, an error says how far off and which way. It never chooses, blocks or
-starts an action, and it calls no model.
+`createCerebellumRegion` (`packages/region-cerebellum/`, `packages/minecraft-brain/src/cerebellum.ts`, `cerebellum-readers.ts`; `bots.json` block `cerebellum`) runs right after `reflex`, learning forward models in `data/<bot>/models.json` from signed prediction errors without choosing, blocking, or starting actions.
 
-It was built in two steps: first it learned in shadow, then its readers were switched over. Each
-reader has a strength from 0 to 1 in the bot's `cerebellum` block; at 0 that reader goes by the
-bot's fixed rule exactly as before (see The readers, below).
+### Movements, hierarchical keys, and error learning
 
-**What a movement reports.** The Minecraft side (`packages/minecraft/src/brain/cerebellum.ts`)
-hands the region each movement that ended since the last tick, as three things:
+- **Inputs (`movements.ts`, `watched()`, `SkillEvent`s):**
+  - Kinds: `primitive` (`hit`, `break_block`, ...), `journey` (`goTo`, `follow`, `awayFrom`), `pace` (`walk`, `swim`, `dash` stretches `>= 3` blocks & `>= 1 s`), `skill` (`eat`, `attack`, ...), and hippocampal `timing` (`leadsTo` delays).
+  - Hierarchical physical keys (specific → general, all updated together; `predict.ts` falls back until `seen >= trusted` = `5` runs):
+    - Hands/head: `<targetBlock>|<tool>` → `<targetBlock>` → `any`
+    - Legs: `<block>|<stance>` → `<surfaceKind>|<stance>` → `any`
+    - Travel: `<gait>|<block>|<slope>` → `<gait>|<surfaceKind>|<slope>` → `<gait>` → `any`
+    - Whole skill: `any`.
+  - Measures (`MEASURE_BOUNDS`: `seconds` in `[0, 600]`, `secondsPerBlock` in `[0.05, 20]`): `seconds` (finished primitives/skills/timings), `secondsPerBlock` (stretches/journeys), `recoveries` (journeys), `moved` (leg primitives), plus observed `changes` frequencies (`>= 0.9` = `expectedAt`).
+  - **Exclusions:** Interrupted, reflex-cut-short, abandoned/timed-out, or health-losing runs teach nothing (already-completed stretches before a journey interruption still teach `pace`; failed primitives update change frequencies but not `seconds`).
+- **Update rule (`learn.ts`):** `error = actual − predicted`; `value += rate × error` and `spread += rate × (|error| − spread)` where `rate = max(settledRate, 1 / seen)` (`settledRate = 0.1`, scaled by cingulate `rateScale`). Unused > `1` game day (`20 min`), `seen` halves every `3` game days (`60 min`) so tool/body changes relearn rapidly.
 
-| | |
-|---|---|
-| Kind and name | `primitive` (`hit`, `break_block`, ...), `journey` (`goTo`, `follow`, `awayFrom`), `pace` (one stretch of a journey over one kind of ground: `walk`, `swim`, `dash`), `skill` (`eat`, `attack`, ...) |
-| Situation | A list of short keys from specific to general, physical only. Hands and head: `stone\|wooden_pickaxe` → `stone` → any (what it was aimed at, what was in the hand). The head alone: what it was aimed at → any. Legs: `soul_sand\|sneak` → `slow\|sneak` → any (the block underfoot, how such a block behaves, in water, sneaking, a slowed or quickened body). Travel: `jog\|ice\|up` → `jog\|slippery\|up` → `jog` → any (gait, ground, climbing or dropping, in water, sneaking, a slowed or quickened body). A skill: any. |
-| Measures | `seconds` for a primitive or a whole skill that finished (not for a journey or a stretch: their time goes by how far they went); `secondsPerBlock` for a stretch and a journey; `recoveries` for a journey; `moved` for a movement of the legs; and for every movement the list of changes it caused (`moved`, `targetBlock=air`, `targetHurt`, `food+`). |
+### Readers and `mismatch` (`playerCerebellum`, `toward` interpolation)
 
-Where they come from:
-- Primitives and journeys: **the body's movement log** (`packages/minecraft/src/movements.ts`),
-  written by the primitive wrapper, by `watched()` for a movement inside a longer skill, and by
-  the locomotion controller. A skill event alone would miss these: only the outermost skill
-  raises one.
-- Whole skills: the skill events in the workspace, timed from `started` to the end.
+| Reader (`cerebellum.<key>`) | Active (`1`) | Fixed rule (`0` or `--regions` without `cerebellum`) |
+|---|---|---|
+| `estimates` | Journey ETA = `distance × learnedPace(startGround)` | `distance / fixedGaitSpeed` |
+| `late` | `late: true` past `Σ stretchLearnedTime + 3·spread` (min `4 s`) | Past `2 × estimate` |
+| `pace` | Scales stumble-check distance allowance by `clamp(fixedPace / learnedPace, 0.5, 1.5)` | `0.5` blocks per `1.5 s` |
+| `giveUp` | Serotonin give-up base = `clamp(usualTime + 3·spread, 30 s, 6 min)` | `2 min` for all skills |
+| `mismatch` | Publishes `mismatch` (`0..1`: `0` at `<= 1` spread, `0.5` at `3` spreads `LARGE_MISMATCH`, `1` at `5` spreads, min spread `0.1 × predicted`, decaying in `1 s`; missing expected changes cap `< 0.5`; specific-situation models & lagging journeys `status().behind` only) | `0` (`mismatch` read by `acetylcholine`, `noradrenaline` `+0.2` alarm at `>= 0.5`, `cingulate`, and `striatum` habit yield at `>= 0.5`) |
+| `expectations` | Fills empty `expects` with `>= 90%` changes; overrides written `expects` in specific situations when a written change occurs `< 50%` | Static `expects` list |
+| `timing` | Marks hippocampal `leadsTo` threat `"due"` from `delay − 3·spread − 2 s` to `delay + 3·spread`, promoting visible reachable threats to `coming` in `defence` | Never `due` |
 
-**What teaches nothing.** A movement that was interrupted, a skill cut short by a reflex, given
-up on or timed out, and any movement during which the body lost health. One exception: a stretch
-already walked still tells the pace when the journey is interrupted afterwards. A failed
-movement teaches its changes (what did not follow) but not its time.
+- **Settings (`cerebellum` in `bots.json`):** `learn` (`1`), `trusted` (`5`), `settledRate` (`0.1`), `forgetAfterMs` (`1,200,000`), `forgetHalfLifeMs` (`3,600,000`), `expectedAt` (`0.9`), and reader strengths `estimates`, `late`, `pace`, `giveUp`, `mismatch`, `expectations`, `timing` (all `1`).
+- **Checks:** `pnpm cerebellum-check`, `pnpm cerebellum-shadow [minutes]`, `pnpm cerebellum-report <log> [models.json]`, and `CEREBELLUM` in `pnpm brain-report`.
 
-**Learning by error** (`learn.ts`, pure; the same runs give the same models). For each movement
-in each situation, each measure keeps `{ value, spread, seen, at }`:
-- error = actual − predicted; the value moves by rate × error, so the sign carries through; the
-  spread moves toward the size of the error the same way.
-- The rate is 1 over the count while the model is new and settles at 0.1.
-- Forgetting: nothing is lost for one game day unused; after that the count halves every three
-  game days, so a new tool or a changed body is relearned quickly.
-- Each measure is kept inside stated bounds (`MEASURE_BOUNDS`: seconds 0 to 600, seconds per
-  block 0.05 to 20), so one strange run cannot teach a strange number.
-- Changes: how often each change followed. One that follows nine times in ten is a learned
-  expectation. Older runs fade at the same settled rate, so a change that stops following stops
-  being expected.
-Every key in the list learns from the run. Saved in `data/<bot>/models.json`.
-
-**Trust and falling back** (`predict.ts`). A model is used once it stands on five runs. A
-specific key with too few uses the more general one; with none, nothing is predicted and the
-bot's fixed rule stands.
-
-**The log.** Each tick with a movement, the region's trace lists it under `runs`: the movement,
-its key, each measure's `predicted`, `spread`, `from` (the key the prediction came from),
-`actual` and signed `error`, the `changes`, the `expected` changes and any `missing`, and
-`today`: what the bot goes by now (the written `expects` and `asExpected`, the journey's
-estimate and `late`, the gait's fixed speed, the 2-minute clock). `worstMs` is the slowest tick.
-
-**The readers.** The region is listed straight after the reflexes, so what it shares is read the
-same tick. Its numbers reach their readers through `playerCerebellum`
-(`packages/minecraft/src/brain/cerebellum-readers.ts`), one function per reader. Every reader
-uses a trusted model only, moves the fixed number toward the learned one by its strength
-(`toward` in `readers.ts`), and is back on the fixed rule at strength 0 or with the region left
-out (`--regions`).
-
-| Strength | Reader | What it takes | The fixed rule (strength 0) |
-|---|---|---|---|
-| `estimates` | The locomotion controller (`locomotion/learned-pace.ts`) | The journey's estimate: its length × the learned pace on the ground it starts on | Length ÷ the gait's fixed speed |
-| `late` | The locomotion controller | Late once past the learned time for the ground actually crossed (each stretch at its own pace) plus three spreads, and never under 4 s. Ground with no trusted model is priced by the fixed rule | Past twice the estimate |
-| `pace` | The stumble check (`feel.ts`, one line in `controller.ts`) | Its allowance of ground covered is scaled by fixed pace ÷ learned pace here, between ½ and 1½ | 0.5 blocks in 1.5 s everywhere |
-| `giveUp` | Serotonin's give-up clock (`baseOf` in `persistence.ts`) | The clock's base: the skill's usual time plus three spreads, kept between ¼ and 3× of two minutes (30 s to 6 min). Patience and the chance of payoff scale it as before | Two minutes for every skill |
-| `mismatch` | Focus, alarm, the striatum | The `mismatch` signal (below) | No signal |
-| `expectations` | The primitives' `asExpected` (`setLearnedExpectations` in `movements.ts`) | An empty written list is filled by the changes that follow nine times in ten. A written list is replaced only in one particular situation (never by the any-situation model) where a written change follows less than half the time; the run's `today.used` says which list was used and why | The written list |
-| `timing` | The defence (`due` in the threat sense) | Harm that usually follows a sign about now makes the thing it comes from "coming" while it is in view and can reach the bot | Never due |
-
-**The `mismatch` signal** (`mismatch.ts`): "that went wrong", at once.
-
-| Signal | 0 means | 1 means | Read by |
-|---|---|---|---|
-| `mismatch` | Movements are coming out as predicted | A movement just came out five spreads or more from its prediction | Focus (an input beside `surprised()`), noradrenaline (a rise of at most 0.2 in alarm, only for 0.5 and above), the striatum (0.5 and above is notable: a habit gives way) |
-
-- The size goes by spreads off: one spread is nothing, three is 0.5 ("large"), five is 1. One
-  spread is never taken as under a tenth of the predicted value.
-- A change that nearly always follows and did not this time is a mismatch too, but never a
-  large one (under 0.5): one miss is weak evidence, and a drop can simply be seen late.
-- Slower and faster both count (a new tool is a mismatch until its own model is trusted).
-- Only a prediction made for a particular situation counts. A guess from the any-situation model
-  being off is not something gone wrong.
-- A run that was cut short raises nothing. It fades to nothing within a second.
-- It is also raised while a journey is well behind its learned pace (`status().behind` of the
-  locomotion controller: seconds over the learned time for the ground covered, in spreads).
-- It never touches the scorebook: what a skill is worth is dopamine's to learn.
-
-**Timing** (`timing.ts`). Each "leads to" fact of the hippocampus is a pair: a sign, and what
-follows it. The delay between them is learned like any movement (kind `timing`, measure
-`seconds`), from the events the bot remembers (`memory.latest()`, `memory.leadsTo()`). While a
-sign is waited on and its delay is trusted, what follows is "due" from 2 s before its earliest
-usual time (the delay less three spreads) to its latest. No signal is shared for this: the
-threat sense runs before the regions each tick, so the defence asks directly, and the region's
-trace lists what is due under `due`.
-
-**Guardrails.** The cerebellum never chooses, blocks or starts an action. The hard reflexes, the
-medulla's hard rules and `last_stand` never read it. Readers use trusted models only, every
-learned number is bounded, and only the bot's own movements that were not interrupted teach it.
-It is deterministic and calls no model.
-
-**Settings** (`cerebellum` in bots.json; checked in `bot-config.ts`): `learn`, `estimates`,
-`late`, `pace`, `giveUp`, `mismatch`, `expectations`, `timing`, each 0 to 1 (default 1).
-
-**Checks.** `pnpm cerebellum-check` runs the live scenes on the test server: `practice` (in
-shadow: each kind of movement several times, then the shadow report), `pace`, `late`, `giveup`,
-`mismatch`, `newtool` and `expectations` (the readers on; each prints what was predicted, what
-happened, the error over the tries and who read it). `pnpm cerebellum-shadow [minutes]` plays
-the whole brain by the base in shadow. `pnpm cerebellum-report <log> [data/<bot>/models.json]`
-prints the shadow report and the readers' report for any log, and with the models the table of
-what each movement does. `pnpm brain-report` has the same under CEREBELLUM. `LIVE_OUTPUT=<file>`
-before any live check keeps what the bot printed.
+---
 
 ## The insula: how the bot feels
 
-Most of the brain does things. The insula watches the body from within and says, in one place,
-how it feels. `createInsulaRegion` (`packages/region-insula`), layer 0, every tick, listed after
-the hypothalamus and the amygdala and before the thalamus. It proposes nothing and calls no
-model. It only **restates readings the body already has**: it never makes up a state.
+`createInsulaRegion` (`packages/region-insula/`, `packages/minecraft-brain/src/insula.ts`; `bots.json` block `insula`) runs after `hypothalamus` and `amygdala` and before `thalamus`, restating existing bodily/affective signals into `ws.feeling` with no proposals and no model calls.
 
-**The feeling** is written to the workspace as data (`ws.feeling`), like the needs:
+### Interoceptive state (`ws.feeling`)
 
-| Part | What it is | File |
-|---|---|---|
-| `feelings` | Named feelings with a strength each (0 to 1), strongest first, each with the reading it comes from. A feeling appears when its reading reaches 0.25 and goes only when it falls under 0.15, so the list does not flicker | `felt.ts` |
-| `comfort` | How good the body's state is overall, 0 to 1: `1 − the strongest feeling − 0.25 × the sum of the rest` | `felt.ts` |
-| `mood` | −1 to 1: half comfort (recentred) and half the surprises dopamine felt, both averaged over about five minutes. This is the mood dopamine used to work out and only log | `mood.ts` |
-| `uneasy` | `{ level, about }`: the body changed in a way nothing explains (below) | `unease.ts` |
-| `line` | All of it as words: "very hungry, a little hurting, uneasy". Under 0.45 "a little", from 0.7 "very"; "at ease" when nothing is felt; "in low spirits" or "in good spirits" when mood is beyond ±0.3 | `line.ts` |
+- **Six named feelings (`FEELINGS` in `packages/minecraft-brain/src/insula.ts`):**
 
-**The table from reading to word** is the Minecraft side's (`FEELINGS` in
-`packages/minecraft/src/brain/insula.ts`). Each row uses the signal a region already shares, and
-the body's own number where that region is left out.
+  | Feeling word | Source signal / fallback |
+  |---|---|
+  | `hungry` | `medulla`'s `hunger` (fallback `1 − self.food / 20`) |
+  | `hurting` | `max(hurt, 0.5 × sore)` (fallback `1 − self.health / 20`) |
+  | `sick` | `medulla`'s `sick` |
+  | `short of breath` | `medulla`'s `air` (fallback `1 − self.air / 20`) |
+  | `afraid` | `amygdala`'s `fear` |
+  | `tense` | `max(stress, (arousal − 0.7) / 0.3)` |
 
-| Word | From |
-|---|---|
-| hungry | The medulla's `hunger` |
-| hurting | The stronger of `hurt` (health lost), `pain` (the fresh sting) and half of `sore` |
-| tired | `tired` |
-| cold | `cold` |
-| sick | `sick` |
-| short of breath | `air` |
-| afraid | The amygdala's `fear` |
-| tense | The stronger of the hypothalamus's `stress` and arousal above 0.7 |
+  Hysteresis (`felt.ts`): a feeling enters at `>= 0.25` and clears below `0.15`, sorted strongest first.
+- **`comfort` (`0..1`):** `clamp(1 − strongest − 0.25 × sumOfRest, 0, 1)`.
+- **`mood` (`-1..1`, `mood.ts`):** 5-minute exponential average blending `0.5 × recentredComfort` and `0.5 × ws.surprises.reward`.
+- **`uneasy` (`{ level, about }`, `unease.ts`):** Monitors raw `health`, `food`, and `breath` (`0..1`). A 30 s shift exceeding the 5-min drift by `> 0.08` (`MARGIN`, full `1` at `+0.28`) with no known cause in `playerExplains` (visible/attributed hit `<= 3 s`, fall/fire/buried/drowning/starving/poison/wither/healing for `health`; hunger effect or `eat`/`consume` `<= 5 s` / saturation for `food`; water/inBlock/recovery for `breath`) raises `uneasy` (read by `cingulate`).
+- **`line` (`line.ts`):** `"a little <word>"` (`< 0.45`), `"<word>"` (`0.45..0.7`), `"very <word>"` (`>= 0.7`), `"at ease"` when empty, plus `"in low spirits"` / `"in good spirits"` when `|mood| > 0.3`, and `"uneasy"`.
+- **Thalamic dressing (`insula.tell`):** `0` = raw numbers only; `0.5` (default) = both `self.feels` (`"Feels: ..."`) and numbers; `1` = `self.feels` alone, stripping `RESTATED` (`health`, `food`, `air`, `healing`) and numeric drives from decider views.
+- **Settings (`insula` in `bots.json`):** `feeling` (`1`), `uneasy` (`1`), `mood` (`1`), `tell` (`0.5`).
+- **Checks:** `pnpm monitor-check [line feeling]`; `INSULA` in `pnpm brain-report`.
 
-**The body doing something unexpected** (`unease.ts`). The insula watches three raw readings,
-each 0 to 1: health, food and breath (`playerBody`). For each it keeps what the reading has
-been doing lately (its drift, over about five minutes) and how far it has moved in the last 30
-seconds. A move more than 0.08 beyond the drift, with no known cause, is unease: the level
-grows to 1 at 0.2 beyond that, and the reading is named. A known cause explains a change and
-raises nothing (`playerExplains`): for health, a hit that could be seen, a fall, fire,
-drowning, starving, an illness, and any healing; for food, the hunger effect on the way down and
-a meal on the way up; for breath, water. A cause still explains a change that shows up to 2
-seconds after it ended.
-
-**Telling the deciders.** The thalamus gives every view it builds a last word (`dress`), and
-the feeling goes there with the body, which is always passed whole: `self.feels` in Jev's view,
-and "Feels: ..." as the first line about the body in the planner's situation. The `tell`
-setting chooses what they are told:
-
-| `insula.tell` | Jev and the planner are told |
-|---|---|
-| 0 | The numbers alone, as before |
-| between (0.5 by default) | The feeling line and the numbers |
-| 1 | The line alone: health, food, saturation, air, freezing, time awake and healing are left out of the views, and the planner is not given the needs as numbers |
-
-Only the views change. The brain's own regions always read the full state.
-
-**Settings** (`insula` in `bots.json`, each 0 to 1): `feeling` (above 0: the feeling is read),
-`uneasy` (how strongly an unexplained change is felt), `mood` (above 0: mood is kept), `tell`.
-With `feeling` at 0 there is no insula.
-
-**In the trace** (`insula`): `feelings` (each with `from`), `comfort`, `mood`, `uneasy`, `line`.
-`pnpm brain-report` has an INSULA section: time in each feeling, comfort and mood, what it was
-uneasy about, and how often the line changed. Live: `pnpm monitor-check [line feeling]`.
+---
 
 ## The cingulate: is there trouble, and is more effort worth it
 
-The second region that watches. `createCingulateRegion` (`packages/region-cingulate`), layer 0,
-every tick, listed after the cerebellum, the sensory and motor areas and the insula, and before
-instinct. It proposes no action and calls no model. It supplies one reading, one verdict and a
-few numbers, written to the workspace as data (`ws.trouble`).
+`createCingulateRegion` (`packages/region-cingulate/`, `packages/minecraft-brain/src/cingulate.ts`; `bots.json` block `cingulate`) runs after `cerebellum`, `sensory`, `motor`, and `insula` and before `instinct`, publishing `ws.trouble` and signal `inward`.
 
-Its one signal is `inward` (below). Its **readers** take `ws.trouble` straight from the workspace, each by its
-own strength in `cingulate.readers` (0 to 1). At 0 a reader keeps the rule it had before the
-cingulate; with every reader at 0 the cingulate is in shadow and the brain behaves as if it
-were not there. The wiring is in one place: `reads(reader)` in `apps/run-bot/src/brain.ts`
-(and, for the give-up clock and the habits, `apps/run-bot/src/loop-mode.ts`).
+### Trouble deduplication, expected value of control, and verdicts
 
-| Reader (`readers.`) | What it does with the reading | The rule it replaces (used at 0) |
+- **Ten trouble sources (`troubleSources` + `leave`):** `conflict` (running skill/target), `mismatch` (running skill/target), `unexpected` (surprise ids/kinds), `stuck step` (running skill/target), `bad surprise` (general), `hurt` (fresh upward jumps in `hurt`, `tau = 3.3 s`, `"body"`), `uneasy` (`"body"`), `replan` (general), `stuck` (running skill/target), and `slow progress` (`leave`, running activity). Sources rising within `1 s` on overlapping `about` targets merge as **faces** of one `TroubleEvent` (`strength = max(faces)`); overall `level = 1 − Π(1 − event.strength)`.
+- **Expected value of control (`control.ts`):**
+  `control = clamp(trouble × stake × chance − cost, 0, 1)`
+  - `stake`: `max(max_n(pressing_n × min(1, weight_n)), goal.priority, max(0, scorebook.expected))`, reduced up to `−20%` by negative `ws.feeling.mood` (`cingulate.mood`).
+  - `chance`: `0.3 + 0.7 × max(conflict, 1 − min(1, runs / 5), unfamiliar)`, multiplied by `0.2×` when a hard reflex (`reflex >= 1`) or strong upkeep urge (`urge >= 0.5`) is already handling it.
+  - `cost`: `0.6 × (callsPerMin / callBudget)³ + 0.2 × max(0, 1 − 2·arousal) + 0.2 × max(0, 2·stress − 1)` (`instinct` call = `1`, `prefrontal` plan or review = `15`, default `callBudget = 200`/min).
+- **Verdict (`verdictOf`):** `"carry on"` if `callsPerMin >= callBudget`; else `"try harder"` if `control >= 0.5` (`TRY_HARDER_AT`); else `"leave it"` if `leave >= 0.8` or (`trouble >= 0.4` for `15 s` with `control < 0.1`); else `"carry on"`.
+- **Foraging `leave` (`leave.ts`):** After `20 s` on a non-rest activity (excludes `asleep` and `parts.length == 0` `idle`), compares current progress rate (`reward + 0.5·steps + 0.02·blocks`/min) against the 10-minute background average; `> 30%` below background ramps `leave` to `1` (`80%` below) over `60 s`.
+- **Environmental volatility (`changeable.ts`):** Compares 2-minute vs 30-minute surprise rate across `dopamine` (`surprise`), `cerebellum` (`mismatch`), `sensory` (`unexpected`), and `amygdala` (`ws.surprises.harm`); rises above `1.5×` baseline (`+0.2`/min).
+- **Looking inward (`inward.ts`, `cingulate.inward > 0`):** Sets signal `inward = 1` (and stamps `ws.trouble.inward`) whenever `quiet == 1`, `trouble < 0.1` (`INWARD_UNDER`), and `verdict == "carry on"`. Triggers `hippocampus` consolidation/replay and one background `Planner.review` per spell (`>= 10 min` apart, `REVIEW_EVERY_MS`, updating `notes.json` over `notableMemories` of the last 20-min game day + `ws.feeling.line`).
+
+### Eight gated readers (`cingulate.readers`, default `1`)
+
+| Reader | Active (`> 0`) | Fallback at `0` |
 |---|---|---|
-| `planner` | The planner is woken when the verdict is "try harder" and control is above 0.7 (`WAKE_ABOVE`), once for each event, at least 5 s after the plan before, and told what the trouble is (`troubleNote`: every face of the event, and for a stuck step or a surprise the reporter's own words). Trouble of 0.4 or more that is not worth a wake is told with the next plan in its turn (the trace says `told`, not `woken`), even if it has passed by then, for up to 30 s (`TOLD_WITHIN_MS`). A new plan being wanted (`replan`) with no other face is not told: it says nothing the planner does not know | The four reasons in the planner's gate (`replan`, the thalamus's burst, a stuck step, a strong surprise) and the two notes (stuck step, surprise) |
-| `gate` | The reticular gate lets the deciders through at full rate while control is 0.5 or more | A direct read of `conflict` |
-| `view` | Instinct's view grows by up to 30% with control (`VIEW_GROWS`, the thalamus's `enlarge`) | Nothing: the view kept its size |
-| `focus` | Acetylcholine has one input, `control` | Its three inputs `near_tie`, `mismatch` and `unexpected` (orienting and the rest are kept) |
-| `alarm` | Noradrenaline's needs list has an entry `control`, worth a fifth of control at most (`CONTROL_ALARM`) | The `mismatch` entry in that list |
-| `patience` | Serotonin's give-up clock: `leave` takes up to half off the limit (`LEAVE_SHORTENS`), and a verdict of "leave it" ends the run with the reason "not worth more effort", once the bot has kept at it for 15 seconds without progress (`leaveAfterMs`: the verdict is about what has been kept at, not what has just begun); not for rest or sleep | Nothing: the clock alone |
-| `habit` | A habit gives way while trouble is 0.3 or more (`HABIT_YIELDS_AT`) | Nothing. (The striatum's own read of `mismatch` is kept beside it: the cingulate's reading is a tick old when the striatum runs) |
-| `learning` | The scorebook's step, the cerebellum's `settledRate` and the amygdala's learning rate are each multiplied by `0.5 + changeable` (`rateScale`), inside the bounds each package sets (`STEP_BOUNDS`, `SETTLED_RATE_BOUNDS`, a rate of 1 for the amygdala) | The settings alone |
+| `planner` | Wakes `prefrontal` when `verdict == "try harder"` and `control > 0.7` (`WAKE_ABOVE`, `>= 5 s` gap) with `troubleNote`; queues `trouble >= 0.4` (`<= 30 s`, `TOLD_WITHIN_MS`) for next scheduled plan (`replan` wake always stays active) | Direct wake on `replan`, `burst`, `stuckStep`, or `strongSurprise` |
+| `gate` | Opens `reticular` decider rate gate to `1` while `control >= 0.5` | Direct read of `conflict` |
+| `view` | Enlarges `ws.view("instinct")` budget up to `1 + 0.3 × control` (`VIEW_GROWS`) | Fixed `1500` limit |
+| `focus` | Single `control` input to `acetylcholine` | Separate `near_tie`, `mismatch`, and `unexpected` inputs |
+| `alarm` | Adds `0.2 × control` (`CONTROL_ALARM`) to `noradrenaline` needs | Large `mismatch` (`>= 0.5`) adds `0.2 × mismatch` |
+| `patience` | Shortens serotonin give-up limit by up to `50%` (`LEAVE_SHORTENS × leave`); `"leave it"` abandons non-rest skills after `15 s` without progress (`"not worth more effort"`) | Patience clock alone |
+| `habit` | `striatum` habits yield when `trouble >= 0.3` (`HABIT_YIELDS_AT`, alongside `mismatch`) | No trouble check |
+| `learning` | Scales `dopamine` step, `cerebellum` `settledRate`, and `amygdala` rate by `rateScale` (`0.5 + changeable` within package bounds) | Fixed configured rates |
 
-**Left alone on purpose:** noradrenaline's `interrupt` for danger, the thalamus's burst (it
-still interrupts the tick; it only no longer wakes the planner by itself), everything a reflex
-reads, the medulla's hard rules and `last_stand`. None of them reads the insula or the
-cingulate. The planner's `wake` on `replan` is also kept (a forced retreat, a move by the
-server and a goal that is not paying must be answered whatever the stake); `replan` is a source
-of trouble as well, so the planner is told about it once.
+- **Settings (`cingulate` in `bots.json`):** `gather`, `control`, `leave`, `changeable`, `mood`, `inward` (all `1`), `callBudget` (`200`), and `readers` (all `1`; `SHADOW_CINGULATE` sets `inward` and `readers` to `0`).
+- **Checks:** `pnpm monitor-check` (`one`, `worth`, `spent`, `harm`, `feeling`, `leave`, `changeable`, `inward`, `shadow`, `switched`); `CINGULATE` in `pnpm brain-report`.
 
-**One reading of trouble** (`trouble.ts`). Each source gives a strength (0 to 1) and what it
-concerns. The sources are one list, `troubleSources` in `apps/run-bot/src/cingulate.ts`:
-
-| Source | From | Concerns |
-|---|---|---|
-| `conflict` | The basal ganglia's `conflict` (a near tie being waited on) | The running skill and its target |
-| `mismatch` | The cerebellum's `mismatch` | The running skill and its target |
-| `unexpected` | The sensory area's `unexpected` | The things and kinds its surprises name |
-| `stuck step` | The motor area's report that the goal's step is stuck | The running skill and its target |
-| `bad surprise` | Dopamine's `bad_surprise` (a skill ended worse than expected) | Nothing in particular |
-| `pain` | `pain` | The body |
-| `uneasy` | The insula's `uneasy` | The body |
-| `replan` | Noradrenaline's `replan` (moved by the server, what it wants most changed, a goal that is not paying) | Nothing in particular |
-| `stuck` | The brainstem's `stuck` (the legs are stuck): its first reader | The running skill and its target |
-| `slow progress` | The cingulate's own `leave` (below) | The running activity |
-
-One event counts once. A source that rises within a second of an event's latest sign, and
-concerns the same thing (or says nothing of what it concerns), is one more **face** of that
-event. An event is as strong as its strongest face now; a face goes when its source does, and
-the event when its last face has. The level is the one event's strength, or for several events
-`1 − Π(1 − strength)`, so two events are more trouble than one and never more than 1.
-
-**Is more effort worth it?** (`control.ts`, plain numbers in and out.)
-
-`control = trouble × stake × chance − cost`, kept between 0 and 1.
-
-| Part | What it is | From |
-|---|---|---|
-| `stake` | How much is riding on it: the most of the strongest pressing need (by the weight the hypothalamus gives it: being fully short of torches counts a quarter of being fully hungry), the goal's priority and what the running skill is worth here. A low mood takes up to 20% off (`cingulate.mood`) | `ws.needs`, `ws.goal`, the scorebook, `ws.feeling.mood` |
-| `chance` | How likely more thought is to help: `0.3 + 0.7 ×` the most of how close the options are (`conflict`), how little the running skill is known (under 5 runs) and how unfamiliar the place is. Cut to a fifth while a hard reflex or a strong urge is already dealing with it | `conflict`, the scorebook, `unfamiliar`, `reflex`, `urge` |
-| `cost` | What has been spent: `0.6 × (calls ÷ budget)³`, plus `0.2 ×` tiredness, plus `0.2 ×` stress above half. A call of Jev counts 1, a plan 15; the budget is `cingulate.callBudget` a minute (200) | A counter round the engine and the planner (`createCallCounter`) |
-
-**The verdict**, one each tick (`verdictOf`):
-
-| Verdict | When |
-|---|---|
-| carry on | The call budget is spent (always, and the trace says why); or none of the below |
-| try harder | Control is 0.5 or more |
-| leave it | `leave` is 0.8 or more; or trouble has been 0.4 or more for 15 seconds with control under 0.1 |
-
-**Stay or leave** (`leave.ts`). A rate of progress is kept for what is running: reward, plus
-0.5 for each step finished and 0.02 for each block of ground, a minute. It is compared with the
-same rate averaged over about ten minutes of everything the bot did. An activity is judged
-after 20 seconds. When it pays more than 30% under the background, `leave` rises (full at 80%
-under), growing over a minute of staying worse. Paying as well or better, or at rest, it is 0.
-Rest is `idle` (a skill that uses no part of the body) and sleep: a night in bed covers no
-ground and finishes no step, and is not to be left for that.
-
-**How changeable things are** (`changeable.ts`). Each surprise is counted as it rises: an
-outcome dopamine did not expect, a movement the cerebellum did not, a scene the sensory area
-did not, a harm or good the amygdala did not. How many a minute over the last two minutes is
-compared with the last half hour (or the life so far, while that is shorter). `changeable` is 0
-until recent surprises run 1.5 times the usual and 0.2 a minute beyond it.
-
-**Looking inward** (`inward.ts`). A mind at rest turns to what it already holds. The cingulate
-shares the signal `inward` (1 or 0) while three things hold: the reticular region's `quiet` is
-up, trouble is under 0.1 (`INWARD_UNDER`), and the verdict is "carry on". It is worked out
-afresh each tick, so any event that raises trouble ends it on that tick. `ws.trouble.inward` is
-when the spell began, which tells one spell from the next. Two things happen while it lasts:
-
-- **The hippocampus sorts memories and replays the map** (its `resting` rule in
-  `apps/run-bot/src/brain.ts`). This replaces its own reading of `quiet`; sleep still counts as
-  rest as before. The hippocampus runs before the cingulate, so it goes by last tick's signal.
-- **The planner reviews, once.** In place of one plan in its turn, it is shown its notes, the
-  strongest memories of the last game day (`notableMemories`, 20 minutes, at most five) and the
-  feeling line, and answers with notes alone (`Planner.review`; the prefrontal region's `review`
-  option). The goal and everything else stay as they are. The drowsy gate does not hold it back
-  (at rest plans are minutes apart); asleep there is none. One review for each spell, and no
-  sooner than ten minutes after the last (`REVIEW_EVERY_MS`). With no goal standing, the plan
-  comes first and the review takes the next turn. A review costs the same as a plan against the
-  call budget. A planner with no `review` (or a bot that keeps no notes) is never asked.
-
-With `cingulate.inward` at 0 there is no inward mode: no signal, no review, and the hippocampus
-goes by `quiet` as before.
-
-**Settings** (`cingulate` in `bots.json`): `gather`, `control`, `leave`, `changeable`, `mood`,
-`inward` (each 0 to 1; `inward` is off at 0 and on above it), `callBudget` (calls a minute) and `readers` (one strength for each reader in the
-table above; a reader left out keeps 1). With `gather` at 0 there is no cingulate.
-
-**In the trace** (`cingulate`): `trouble` (level and events, each with `kinds`, `about`,
-`strength`, `age`), `stake`, `chance`, `cost`, `control`, `verdict`, `why`, `calls`, `leave`
-(with the two rates), `changeable` (with the two rates), `readBy` (what each reader above
-strength 0 took this tick), `inward` (`{ since }`, while looking inward), and for comparison
-`would` and `today` (what the rules from before would do). The planner's trace says `woken` or
-`told` with the note it was given; a review's trace is `review` (`shown`, `said`, and what
-changed in the `notes`) with no `plan`.
-`pnpm brain-report` has a CINGULATE section (trouble by kind, verdicts, the planner's wakes by
-the reason given, calls a minute, give-ups by cause, who read what, inward spells and reviews,
-learning rates over time).
-Live: `pnpm monitor-check [--runs 5] [scene ...]` with `one`, `worth`, `spent`, `harm`,
-`feeling`, and when named `leave`, `changeable`, `inward` (Claude planner), `line`, and the two
-long comparisons
-`shadow --minutes 30` (every reader at 0) and `switched --minutes 30`.
+---
 
 ## The neocortex: one design for every deciding part
 
-The neocortex is one sheet built from the same small circuit. What a patch does depends on what
-it is wired to. Here that is one type, `Area` (`packages/neocortex/src/area.ts`), used for every
-deciding part of the brain. Four areas are built on it: `sensory`, `instinct`, `motor` and
-`prefrontal`. With every strength in the bot's `cortex` settings at 0, instinct and the
-prefrontal cortex do exactly what they did as plain regions, the motor area does nothing and
-there is no sensory area.
+Every cortical region implements one 5-port `Area` interface (`packages/neocortex/src/area.ts`) wired through `ws.cortex` (`areaRegions` in `area-region.ts`) along `LADDER = ["sensory", "instinct", "motor", "prefrontal"]`. Background areas (`everyMs > 0`) emit a companion `-hold` region (`prefrontal-hold`) that runs every tick with zero model calls to keep downward `feedback` (`ws.goal`) and thalamic `ask` (`goal.detail`) current.
 
-**The five ports.** Every area has the same five:
-
-| Port | Direction | What it is | In the code |
-|---|---|---|---|
-| `input` | in, from the thalamus | The view of the state built for it | `Area.input` names the view; `run` is handed `view` |
-| `feedback` | in, from the area above | What that area expects of it: the goal, and the step to attend to | `run` is handed `feedback` (`{ goal, step }`), read from `ws.cortex` |
-| `up` | out, to the area above | What it found, and any surprise | `AreaOutput.up`, written to `ws.cortex[name].up` |
-| `action` | out, toward the body | Its proposals, weighed by the basal ganglia like any others | `AreaOutput.action` |
-| `ask` | out, to the thalamus | What it wants to be sent next (kinds or ids to be told of in full) | `AreaOutput.ask`, written to `ws.cortex[name].ask` |
-
-An area also says what it tells the area **below** it (`AreaOutput.feedback`, written to
-`ws.cortex[name].feedback`): that is the lower area's `feedback` port.
-
-**Areas talk only through the workspace.** `ws.cortex` is a small record, one entry per area:
-`{ up, feedback, ask, at }`. `areaRegions(area, ladder)` (`area-region.ts`) wraps an area as a
-region: each run it reads the feedback meant for the area, runs it, writes its three outward
-ports to `ws.cortex`, and adds `ports` to the area's trace (`input`, `feedback`, `up`, `action`,
-`ask`, and `down`: what it told the area below). No area holds a reference to another.
-
-**The ladder** is one list, `LADDER` in `apps/run-bot/src/brain.ts`, lowest first: `sensory`,
-`instinct`, `motor`, `prefrontal`. An
-area's feedback is what the nearest area above it on the ladder is saying (`feedbackFor`). An
-area left out with `--regions` says nothing, so the next one's feedback passes straight through.
-
-**An area that runs in the background is two regions.** The prefrontal cortex plans every 15
-seconds, but what it holds must not go stale in between (the alarm system can replace or drop
-the goal at any tick). So `areaRegions` gives a background area a second region,
-`prefrontal-hold`, which runs every tick, makes no model call, and says again what the area
-holds, read from the workspace as it stands: the goal as its feedback, and the goal's `detail`
-as its `ask`. It is listed before the thalamus and instinct, so both read this tick's. Picking
-regions by name (`--regions`) takes the `-hold` half along with its area.
-
-**What each area does now.**
-
-| Area | Layer | Input | Feedback it reads | Up | Action | Ask |
+| Area | Layer & cadence | `input` | `feedback` in | `up` out | `action` out | `ask` out |
 |---|---|---|---|---|---|---|
-| `sensory` | 0, every tick, straight after the thalamus | `ws.view("sensory")`: everything the body can know of, with no budget | The goal's `expect` | The differences it found (`unexpected`: a list of surprises), or nothing | none | nothing |
-| `instinct` | 1, every tick | `ws.view("instinct")` | The goal, and the step to do now if the motor area leaves it one, for Jev's action question | nothing yet | Jev's top options | nothing |
-| `motor` | 1, every tick, before instinct | the full state (no view is built for it) | The goal and how many steps are done | The step under way and how it is carried (`skill`, `focus`, `words`); `stuck` with the reason | The step's skill, at the goal's priority | nothing |
-| `prefrontal` | 2, every 15 s (`prefrontal-hold` every tick), and at once on a stuck step | `ws.view("prefrontal")` | none (it is the top) | nothing | none: it only offers the goal | The goal's `detail` |
+| `sensory` | `0`, every tick | `ws.view("sensory")` (whole) | `goal.expect` | `{ unexpected: Surprise[] }` | — | — |
+| `instinct` | `1`, every tick | `ws.view("instinct")` | `{ goal, step? }` | — | Top Jev/Echo proposals | — |
+| `motor` | `1`, every tick | `ws.state` (full) | `goal`, `stepsDone` | `{ as, step, stuck? }` | Step skill at `<= 0.8` | — |
+| `prefrontal` | `2`, `15 s` (`prefrontal-hold` every tick) | `ws.view("prefrontal")` | — (top) | — | None (`ws.setGoal` only) | `goal.detail` |
 
-The goal itself still lives in `ws.goal`, where the brainstem (hold-backs, loaded responses),
-focus (`watchFor`), the thalamus (`watchFor`) and the storage skills (`wants`) read it. Only
-the two cortical readers moved to the ports: instinct takes the goal from its feedback, and the
-thalamus takes the planner's asks from the areas' `ask`. With no area above it (the prefrontal
-cortex left out), instinct reads `ws.goal` as before, so a retreat goal the alarm system sets
-still reaches Jev. With no area on record at all, the thalamus reads the goal's `detail`.
+### Checkable steps, conditions, and hold-backs
 
-**Checking that nothing changed.** `pnpm replay-cortex <logs>` plays recorded runs through the
-two deciders twice, side by side: as the plain regions and as areas, with the recorded answers
-of Jev and the planner played back. It reports whether the two sides set the same goals, asked
-the same questions and made the same proposals, and how far each matches the recording.
+- **Condition grammar (`packages/minecraft-brain/src/conditions.ts`, `createConditions`):** `carrying <count> <item>`, `within <blocks> of <pos:x,y,z | base | knownPlace | kind>`, `need <name|kind> below <0..1>` (`0` = met, `1` = desperate), `time is day`, `time is night`, `sees <kind>`, and `not <condition>`. Unparseable strings return `null` (`unread` in trace, falling back to planner-judged text steps).
+- **Motor area (`packages/region-motor/src/motor-area.ts`, `step-run.ts`):** Inspects `goal.specs[goal.stepsDone]`:
+  - Checkable `doneWhen` + valid `skill`: proposes `skill` at `min(0.8, cortex.motor × goal.priority × plannerWeight)` (`up.as = "skill"`). Calls `ws.finishStep()` the tick `doneWhen` holds (`1` step/tick).
+  - Checkable `doneWhen`, no skill: passes `{ index, text }` as `feedback.step` to `instinct` (`up.as = "focus"`).
+  - Uncheckable/missing `doneWhen`: passes `goal` unchanged (`up.as = "words"`); `prefrontal` advances `stepsDone` only past uncheckable steps (`stepsDoneAfter`).
+  - **Stuck detection & backoff:** Reports `up.stuck = { step, text, why, at }` (re-reporting no sooner than `30 s`, `REPORT_AGAIN_MS`) when `giveUpWhen` holds, the skill fails `3` times (`MOST_FAILS`, including reflex cut-shorts), ends within `1 s` `5` times running without finishing the step (`MOST_ENDS` — backed off exponentially `0.5 → 1 → 2 → 4 → 8 s` via `retryWait`), runs `> 3×` cerebellar `usualMs` (`30 s` if unlearned; `idle` is exempt), or cannot start for `3× usualMs`. Zeroed while `planner_offline` (except `NORADRENALINE`'s own `RETREAT_GOAL`) or `upper_paused`.
+- **Graded `holdBack` (`cortex.holdBack`):** `{ name, of?, strength, until? }` (`until: "step"` or seconds; preserved across replans by `heldOver`). Scales soft reflex gain by `1 − 0.7 × brainstem.holdBack × strength`.
 
-### Steps the code can check
+### The goal channel and goal stack (`packages/basal-ganglia/src/goal-channel.ts`)
 
-A step of a goal is text, and optionally a `skill`, a `target`, a `doneWhen` and a `giveUpWhen`
-(`Step` in `packages/contracts/src/brain.ts`). A plan may give a step as plain text or in full;
-the goal keeps both: `goal.steps` (the texts, as before) and `goal.specs` (the steps in full).
+Every `ws.setGoal` offer passes through five rules in order:
+1. A **protected** standing goal with a checkable `doneWhen` (`RETREAT_GOAL`: priority `1`, `doneWhen: "need safety below 0.5"`, max `10 min`; planner goals cannot set `protected`) blocks replacements (`goalKept` logged).
+2. A finished standing goal (all steps done or `doneWhen` true) yields to any offer.
+3. The same `setBy` region may always revise its own standing goal.
+4. Otherwise `offer.priority >= standing.priority − (1 − cortex.goalGate)`.
+5. **Goal stack (`cortex.stack > 0`):** Winning offers with `under: true` (detours) or `protected: true` from another region push the standing goal onto `ws.goals` (depth `1 + 2 × cortex.stack` = up to `3` goals, timeout `10 min × cortex.stack` at `1`). Offering the set-aside goal's text without `under` pops and resumes it; finishing/expiring the top goal automatically resumes the goal underneath; plain replacement drops set-aside goals. Paused goals do not enforce their own `holdBack`/`expect` directly (prospective `watchFor`/`ifThen` is handled by `frontopolar`).
 
-**Conditions** are written in a small vocabulary. The game side defines the kinds
-(`packages/minecraft/src/brain/conditions.ts`); `createConditions` in `packages/neocortex` reads
-the text and adds "not". The planner is shown the forms, an example of each and the needs'
-names in its situation (`conditionsNote`). The note also says which way a need runs (0 is met, 1 is
-desperate, so `need health below 0.3` is true while healthy): planners wrote these backwards,
-and a step with such a "give up when" was given up the tick it began.
+```
+ a goal wins the channel (rules 1 to 4)
+      │
+      ├─ it says `under`, or it is protected and from another region (RETREAT_GOAL)
+      │      └─► standing goal is SET ASIDE on ws.goals (steps, stepsDone, holdBack preserved)
+      ├─ it matches the set-aside goal's text without `under`
+      │      └─► standing goal is dropped; set-aside goal COMES BACK as it was
+      └─ anything else ─► replaces standing goal, and set-aside goals are DROPPED
 
-| Form | True when |
-|---|---|
-| `carrying <count> <item>` | The bot carries at least that many |
-| `within <blocks> of <what>` | It is that close to a spot (`pos:x,y,z`), to `base`, to a place it knows by name (`base chest`, `bed`), or to the nearest thing of a kind in the state (`chest`, `zombie`, `hostile`) |
-| `need <name> below <level>` | That need (by its name, or every need of that sort: `hunger`, `safety`) reads below the level, 0 to 1 |
-| `time is day`, `time is night` | It is |
-| `sees <kind>` | A thing of that kind is in the state |
-| `not <condition>` | The condition is false |
+ every tick: standing goal finished (doneWhen true, all steps done, or protected >= 10 min)
+             ─► set-aside goal underneath COMES BACK; goals set aside > 10 min × stack ─► DROPPED
+```
 
-A condition is only ever read from the workspace; it changes nothing. One the vocabulary cannot
-read gives `null`: the step is then left as it was before the motor area (words in Jev's
-question, judged by the planner), and the motor area's trace says `unread`.
+### Sensory area (`packages/region-sensory/src/sensory-area.ts`, `surprise.ts`)
 
-### The motor area
+Compares `ws.view("sensory")` against 5 s visual memory (`MOMENT_MS`), hippocampal cell/band regularities (`USUAL_SHARE = 0.6`, `known = 1 − 0.5^(looks / 4)` after `>= 3` looks), and up to 3 `goal.expect` rules:
+- `new` (`0.6 × areaKnown`), `missing` (`0.8 × share × cellKnown` after `2 s` in cell), `changed` (`0.5` for first-ever change not targeted by `ws.current`), `expectation` (`1.0` when `when` holds and `what` is false).
+- Holds surprises for `3 s` (`HOLD_MS`), publishes `unexpected = cortex.sensory × maxSize`, marks items fresh in `thalamus`, feeds `acetylcholine` (deducting recent `orienting` within `1.5 s` so one sudden event is not double-counted), records `>= 0.7` (`STRONG_SURPRISE`) in `hippocampus`, and feeds `cingulate` / `prefrontal` waking. Distinct from `novelty` (global rarity reward), `orienting` (raw physical suddenness), `unfamiliar` (low cell visits), `mismatch` (self-movement error), and `burst` (closed-channel news).
 
-`createMotorArea` (`packages/region-motor/src/motor-area.ts`). Every tick it reads the goal from
-its feedback and looks at the step the goal is at (`goal.specs[goal.stepsDone]`):
+### Working-memory notes and self-saved routines (`chunks.ts`)
 
-| The step | What the motor area does | `up.as` |
-|---|---|---|
-| Has a `doneWhen` it can read, and a skill | Proposes the skill (with its target) at urgency = `cortex.motor` × the goal's priority (0.8 at the most) × the planner's weight | `skill` |
-| Has a `doneWhen` it can read, no skill (or one the planner was not shown) | Passes the step down as instinct's focus: Jev's question ends "The step to do now: ..." | `focus` |
-| Has no `doneWhen`, or one it cannot read | Nothing: the goal passes down as it is, and the planner judges the step | `words` |
+- **Notes (`packages/region-prefrontal/src/notes.ts`, `data/<bot>/notes.json`, `cortex.notes`):** Up to `5` `{ key, text }` notes shown on every `PlanRequest`, updated/dropped (`dropNotes`) by accepted plans or `inward` reviews (ignored if `goalGate` rejects the plan), and auto-expired after `3` consecutive unkept plans.
+- **Self-saved skills (`packages/region-motor/src/chunks.ts`, `apps/run-bot/src/learned-skills.ts`, `cortex.chunks`):** Tracks `2..8` consecutive `done` non-`BODY_REGIONS` skill runs (`targetAsKind` generalises entities/blocks to `nearest:<kind>`, rejecting bare coordinates or players) that complete a checkable `doneWhen` step (`data/<bot>/chains.json`). At `3` completions (`TIMES_TO_CHUNK`), `Planner.nameRoutine` names the routine (fallback `<a>_then_<b>`), saving it to `data/<bot>/learned-skills.json` and registering it live via `createChainSkill` (`aimNow`, `2 s` inter-link settle). Each completion checks `doneWhen`; `3` consecutive failures (`RETIRE_AFTER`) mark it `retired` and remove it from `menuSkills`.
 
-- **Finishing.** The tick `doneWhen` is true, it calls `ws.finishStep()`: `stepsDone` goes up by
-  one and `stepDoneAt` is set, and the same tick it is already on the next step. One step a
-  tick. The planner's own count (`stepsDone` in its plan) only moves the goal past steps with
-  no readable `doneWhen` (`stepsDoneAfter` in `prefrontal-region.ts`).
-- **Its proposals are ordinary.** They go to the basal ganglia like any other, from layer 1.
-  The goal's priority starts at 0.5. The ceiling is 0.8, the same as instinct's surest choice:
-  full urgency belongs to the hard reflexes, and an urge of the body can outbid any goal.
-  One term is about them (`rest-yields`, under "The basal ganglia"): a decider's choice to do
-  nothing does not outvote a step. Anything else Jev chooses competes with the step as usual.
-- **Stuck** (`step-run.ts`). A step is stuck when its `giveUpWhen` is true; when its skill has
-  failed 3 times (`MOST_FAILS`; being cut short by a protective reflex counts, as it does for
-  the scorebook); when its skill has ended at once 5 times in a row, done or failed, with the
-  step still not finished (`MOST_ENDS`: it is going round in circles; "at once" is within a
-  second of starting, `QUICK_END_MS`, so a step that takes many real runs is not counted); when
-  its skill has run 3 times its usual time (`TIMES_USUAL`; the usual time
-  is the cerebellum's, or 30 s while it has learned none); or when its skill has not got to run
-  at all for that long (it cannot start, or something else keeps winning). A skill that only
-  rests (`idle`: it uses no part of the body) is never judged by time while it runs: a wait has
-  no usual length.
-  **A skill that ends at once is not offered again at once** (`retryWait`): after such an end
-  the step waits half a second, then one, two, four, and eight at the most, before its skill is
-  proposed again (the trace says `retryIn`). Without this a walk with no path was started on
-  every tick. While it waits, not getting to run is no sign of being stuck. It then reports
-  `up.stuck = { step, text, why, at }`, and starts its clocks again. The report stands for as
-  long as that step is the one under way, and a step that goes on being stuck is reported again
-  no sooner than 30 seconds later (`REPORT_AGAIN_MS`).
-- **The planner is woken.** The prefrontal region's `urgent` option reads the report: it plans
-  at the next tick, and the planner is told why (`PlanRequest.woken`: "Step 1 of the current
-  goal (...) is stuck: ... Plan another way."). Each report is answered once, and never sooner
-  than 5 seconds after the plan before (`URGENT_GAP_MS`). That is the rule with
-  `cingulate.readers.planner` at 0. With the cingulate read, a stuck step is one source of
-  trouble: the planner is woken at once only when more effort is worth it (a goal of high
-  priority, or a need pressing), and otherwise told with its next plan in turn, in the same
-  words. See the cingulate.
-- **Alarm.** While the planner is out of charge (`planner_offline`) its steps are worth nothing,
-  and less while its weight is down; the alarm system's own goal counts in full. Asleep, the
-  motor area does nothing.
-
-### Hold-backs with a strength and an end
-
-A plan's `holdBack` may be a name (in full, for as long as the goal, as before) or
-`{ name, strength, until }`: `strength` from 0 to 1, and `until: "step"` (it ends when the step
-under way as it was set is finished) or a number of seconds. The gain of a held-back reflex is
-scaled by `1 − brainstem.holdBack × strength × 0.7` (`reflexGain` in
-`packages/region-brainstem/src/gain.ts`), so half strength is half way between free and held
-back in full. `heldBack(goal, rule, skill, now)` gives the strength in force: 0 once it has
-ended (`lapsed`). A hold-back that the next plan says again with the same end keeps the time
-and the step it started at (`heldOver` in `prefrontal-region.ts`), so planning again does not
-start it afresh. `cortex.holdBack: 0` takes every hold-back in full for as long as the goal.
-
-### The goal channel
-
-Every goal a region offers goes through `ws.setGoal`, and the workspace asks the goal channel
-(`createGoalChannel` in `packages/basal-ganglia/src/goal-channel.ts`, given to `createWorkspace`
-as `goalGate`). It keeps the standing goal, and `setGoal` returns why, unless the offered one
-wins. The rules, in order:
-
-1. A **protected** goal stands until its own `doneWhen` is true. (One with no `doneWhen` the
-   vocabulary can read cannot be protected, and none is kept longer than 10 minutes.)
-2. A finished goal (every step done, or its `doneWhen` true) gives way to anything.
-3. A region may always revise its own goal.
-4. Otherwise the offered goal's `priority` must be at least the standing one's (less
-   `1 − cortex.goalGate`).
-5. **Set aside** (`cortex.stack`; the goal stack, below under "The prefrontal cortex"): a goal
-   that wins and asks to go above the standing one (`under`), or a protected goal from another
-   region, sets the standing goal aside instead of replacing it. It comes back when the goal
-   above is finished or given up. At `cortex.stack: 0` every goal that wins replaces the last.
-
-A goal has a `priority` (0 to 1, 0.5 unless the plan says) and may be `protected`, with a
-`doneWhen`. The forced retreat (`RETREAT_GOAL` in `conditions.ts`) is priority 1, protected,
-done when `need safety below 0.5`. The planner cannot protect its own goals. A plan the channel
-keeps out is dropped, and the prefrontal trace says `goalKept` with the reason; the planner is
-told in its next prompt that the standing goal is protected and until when.
-
-### The sensory area: what is unexpected here
-
-`createSensoryArea` (`packages/region-sensory/src/sensory-area.ts`). Every tick it makes a guess
-of what is in view and reports only where the guess was wrong.
-
-**The guess** has three parts:
-
-- *What was here a moment ago*: every kind in view within the last 5 seconds (`MOMENT_MS`).
-- *What is usual here*: from the hippocampus's map. The map counts a **look** each time the bot
-  comes into a cell and every 30 seconds it stays, by part of the day (day or night), and of
-  those looks how many had each kind in view (`looks`, `had` on a map cell; `map.usual(cell,
-  band)`). A kind in view on 60% of the looks or more is usual (`USUAL_SHARE`). The map also keeps
-  when each kind was first seen from each cell, and each change the first time it is seen.
-- *What the planner says to expect*: the goal's `expect`, up to three `{ what, when }` in the
-  conditions vocabulary ("sees chest" when "within 6 of base chest").
-
-**What it reports** (`Surprise`, in `surprise.ts`), each once:
-
-| What | When | Size |
-|---|---|---|
-| `new` | A kind in view that was never seen from any cell of this area, in an area looked about at least 3 times | 0.6 × how well the area is known |
-| `missing` | A kind that is usual from this cell at this time of day is not in view, and was not a moment ago (after 2 s in the cell) | 0.8 × its share of the looks × how well the cell is known |
-| `changed` | A thing changed (started moving, a block changed) in a way never seen before, and it is not what the running skill is aimed at | 0.5 |
-| `expectation` | An expectation's `what` is false while its `when` holds | 1 |
-
-"How well known" is `1 − 0.5^(looks ÷ 4)`. A surprise stands for 3 seconds (`HOLD_MS`) and goes
-up as `up.unexpected`. The area shares one signal, **`unexpected`** (0 to 1): `cortex.sensory` ×
-the strongest surprise standing. In a place it has hardly looked about it says nothing: that is
-what `unfamiliar` is for.
-
-**Who hears it.** Each reader is one line in `apps/run-bot/src/brain.ts`. All four are listed
-before the sensory area, so they hear it a tick late.
-
-| Reader | What it does | Where |
-|---|---|---|
-| Thalamus | The things a surprise names count as new (`fresh`), exactly as a thing that just appeared does: raised priority, and a burst if their channel is turned down | `unexpected:` on the thalamus |
-| Acetylcholine | A focus input, `unexpected`, less what a thing that stood out in the last 1.5 s already gave | `inputs` of the focus region |
-| Hippocampus | A surprise of 0.7 or more (`STRONG_SURPRISE`) is kept as a discovery: "Was surprised: ..." | `surpriseKept` in `apps/run-bot/src/surprise.ts` |
-| Prefrontal cortex | A surprise of 0.7 or more wakes the planner at once, and it is told what ("Something is not as expected: ...") | `urgent` on the prefrontal area, with the same 5-second floor as a stuck step. With `cingulate.readers.planner` above 0 the surprise is one source of the cingulate's trouble, and the cingulate decides whether it is worth a wake |
-
-**The other "something is new" signals**, and how `unexpected` sits beside each:
-
-| Signal | From | It means | Beside `unexpected` |
-|---|---|---|---|
-| `novelty` | Dopamine | A kind of thing the bot has rarely met anywhere: a small reward for meeting it | Not the same thing: `unexpected` is about this place, and pays nothing. A pig is not novel after the first few, and is still unexpected where none has been |
-| `orienting` (suddenness) | Colliculus | Something appeared, moved or changed just now, expected or not | The same event when the new thing also appears suddenly. Focus counts it once: `unexpected` gives only what `orienting` did not already give |
-| `unfamiliar` | Hippocampus | The place itself is little known | Kept apart: in a place it has not looked about 3 times the sensory area reports nothing new or missing |
-| `mismatch` | Cerebellum | The bot's own movement came out other than predicted | Another subject (the body, not the scene). A change to what the running skill is aimed at is not a surprise |
-| `burst` | Thalamus | News was passed through a turned-down channel | `unexpected` feeds it: a surprise marks its things as new, which is what makes news. It is one mark (`fresh`), not two |
-
-### Working memory: the planner's notes
-
-The planner remembers nothing from one plan to the next except what the situation shows it. So
-the prefrontal cortex keeps up to five **notes** for it (`packages/region-prefrontal/src/notes.ts`):
-a short key and one line each (the key at most 40 characters, the line 200).
-
-- **Shown every time.** Each plan request carries the notes (`PlanRequest.notes`), and the
-  prompt lists them: "Your notes (2 of 5): - ledge: cannot be reached ...".
-- **Kept, changed, dropped.** A plan's `notes` lists the notes to have next time: the same key
-  with the same text keeps one, with new text changes it, a new key adds one. `dropNotes` names
-  keys to drop at once. A note the plan leaves out is not dropped yet: its `unkept` count goes
-  up, and at three plans in a row it is dropped (`UNKEPT_PLANS`). A sixth note is refused.
-- **The goal channel gates them.** When a protected goal keeps a plan out, that plan's word on
-  the notes is not taken either: nothing is added, dropped or counted. The trace says `held`.
-- **What they are for** is in the planner's role (`CORTEX_ROLE.notes` in `engine-claude`): what
-  it has tried and how it went, what it is waiting for, what it decided and why; that they are
-  few; and to read them before planning.
-- **Reviewed at rest.** While the bot is looking inward the planner is asked once to look back
-  and change its notes alone (see "Looking inward" under the cingulate). Its word on them counts
-  exactly as a plan's does, the `unkept` count included.
-- **Saved** in `data/<bot>/notes.json` with the rest of what the bot has learned, and loaded at start.
-- `cortex.notes: 0`: none are kept, shown or asked for.
-
-### Skills the bot saves for itself
-
-With practice a sequence that works becomes one unit. The motor area notes it; the planner
-names it; from then on it is a skill like any other.
-
-**Noting the chain** (`ChainOptions` on the motor area, `packages/region-motor/src/chunks.ts`).
-While a step with a readable "done when" is under way, the motor area follows the skill events.
-Every run that ended `done` is a link, unless one of the body's own regions started it (the
-reflexes, the medulla, the brainstem, the colliculus, the reticular formation: `BODY_REGIONS`
-in `apps/run-bot/src/brain.ts`). Each skill event now says who started it (`by`). A run given
-no target is written by what it chose to aim at, when it says (`aimedAt`). The run still under way when the step finishes is the last link. Each
-link's target is written as a kind (`targetAsKind` in `conditions.ts`): a block or creature in
-the state becomes `nearest:<kind>`; a target that is already name-free (`nearest:`, `item:`,
-`dir:`) stays; a bare spot or a player cannot be written so, and the chain is then not kept.
-The same link twice running counts once. A chain needs 2 to 8 links.
-
-**Three times the same.** `createChunks` counts each chain by the kind of step it finished (the
-step's "done when") and its links. At three (`TIMES_TO_CHUNK`) it is ready. The counts are saved
-in `data/<bot>/chains.json`.
-
-**Naming.** After its next plan the prefrontal region asks the planner once, in a short
-question of its own (`Planner.nameRoutine`), to name the routine in one word and describe it in
-one line. The name is made safe (lowercase letters, digits, `_`) and must not be taken by any
-ability or learned skill, retired ones included; if it is, or the planner gives none, the name
-is made from the links (`go_to_then_take_items`).
-
-**Saved and used.** The skill is written to `data/<bot>/learned-skills.json` in the format the
-loader reads (`{ name, description, steps: [{ primitive, target }] }`, plus `doneWhen`), added
-to the executor and to the list of skills at once: it is on Jev's menu and in the planner's
-abilities from the next tick, the scorebook learns its worth, the cerebellum its time, and the
-striatum can make it a habit. It is run as one action (`createChainSkill`): its links one after
-another, stopping at the first that cannot run or fails. As each link comes up its target is
-aimed (`aimNow`: `nearest:chest` becomes that chest's spot, which every skill accepts), and a
-link that cannot run yet is waited for up to 2 seconds (`CHAIN_RUN`): what the link before
-changed, such as an item now in hand, takes a moment to show. A link that is risky makes the whole
-skill risky. It can only do what its links can.
-
-**Its test, and retiring.** A learned skill's "done when" is its test of success. Each time one
-ends, the motor area judges it on the next tick: it succeeded if it ended `done` and its "done
-when" is true. Three failures running (`RETIRE_AFTER`) retire it: it is taken off the menu and
-marked `retired` in the file, and its name stays taken. It is never deleted.
-
-`cortex.chunks: 0`: nothing is noted, named or saved; skills already in the file still load.
-
-### The prefrontal cortex: what things are worth, and a check of the plan
-
-The prefrontal cortex is one planner call, or two when a plan is sent back. Around it are four
-parts of code, each with a strength in `cortex` (0: as the brain was before):
-
-| Part | Setting | What it does |
-|---|---|---|
-| What things are worth | `worth` | The planner is shown what the bot itself has learned |
-| The plan check | `check` | A plan with a poor step is sent back once |
-| The goal stack | `stack` | A goal is set aside and comes back, instead of being wiped |
-| The veto | `veto` | A hold-back on an ability holds back the choice of it |
+### Prefrontal worth, plan check, and ability veto (`packages/region-prefrontal/`)
 
 ```
             ┌──────────── what the bot has learned ────────────┐
@@ -1912,8 +789,6 @@ parts of code, each with a strength in `cortex` (0: as the brain was before):
                         └──────────────────┘                       or replace)           ▼ abilities
                                                                               basal ganglia: `held-back`
 ```
-
-The first two come from what the bot has learned:
 
 ```
  scorebook (dopamine) ─┐                                    ┌─► trace `worth`
@@ -1929,489 +804,209 @@ The first two come from what the bot has learned:
  motor area ─► how each step ended (finished, stuck) ─► the record of steps ─► one more source (check on)
 ```
 
-- **The sources** (`WorthSources` in `packages/region-prefrontal/src/worth.ts`) are plain
-  functions: `value(skill, target)` (runs, successes, how it usually turns out here, and, aimed
-  at a thing, the runs in a row there that did not finish), `time(skill)` in seconds,
-  `feared()` (names with a harm and a good) and `harm(target)`. The module knows nothing of the
-  game or of the other packages. `apps/run-bot/src/prefrontal.ts` (`playerLearned`) fills them
-  from the real stores; what a step's target means to the scorebook is `aimOfTarget` in
-  `packages/minecraft/src/brain/learned.ts`.
-- **Only what is trusted is said.** A skill's record counts from the cerebellum's `trusted`
-  number of finished runs on (one opinion of "enough runs"; the scorebook has no sureness of its
-  own). An association counts when its sureness is at least `SURE_ENOUGH` (0.5). A time is the
-  cerebellum's own trusted prediction. Two or more runs in a row at one thing that did not
-  finish are said whatever the skill's record.
-- **The lines** (`worthLines`), most telling first: steps of the standing goal that have gone
-  badly before; what it has learned to fear and to like, among what is in the state, carried,
-  or named in the goal; particular things (a chest that has not paid); then each ability
-  ("eat: worked 9 of 10 times, about 3s, here it usually leaves you better off."). At most 8
-  lines and 600 characters, in whole lines. Nothing learned: no block.
-- **The check** (`checkPlan` in `check.ts`): for each step with a skill, the usual time, the
-  chance it works (`chanceOf`: the skill's record, or one in n + 1 after n unfinished runs in a
-  row at that thing, whichever is worse) and the learned harm of its target. A step is `poor`
-  below a chance of one in three, or at a harm the amygdala counts as feared (`POOR`). A step
-  that is only words is not judged; a plan with none has no check.
-- **The record of steps** (`packages/region-motor/src/step-record.ts`, saved as
-  `data/<bot>/steps.json`). A skill's record is not a step's: the motor area starts `go_to`
-  again and again for one step, and nearly every run ends "done". So the motor area tells how
-  each step with a skill ended, once (`stepEnded`): finished by its "done when", or reported
-  stuck by its skill (it failed three times, ran over three times its usual time, or never got
-  to run), with the time since the step began. A step given up by its own "give up when" is not
-  counted: that says nothing of the skill. Steps are filed by skill and kind of target
-  (`stepKey`, `kindOfTarget`: "go_to at a spot", "take_items at chest", "return_to_base"). The
-  record is always kept; it is read only while `cortex.check` is above 0.
-- **A plan sent back** (`cortex.check`, 0 to 1). After the planner answers, the plan is checked
-  at the setting's limits (`limitsAt`): at 1 a step is poor below a chance of one in three or at
-  a harm of the feared level; lower, a step must be worse (at 0.5: a chance below one in six, a
-  harm of 0.65). A poor plan is not set. The planner is asked once more, with the same request
-  and one line more (`sentBackNote`): which step, and why. Its second answer is set whatever it
-  is; the trace says if it is still poor. With the check on, it has three sources more:
-  - how such steps have ended (`asStep`: the chance is finished + 1 over ended + 2, and the
-    time is a finished step's);
-  - the first step's "give up when" being true already (poor at any strength above 0: the step
-    would be given up the tick it began);
-  - the known way to a step's target passing where harm came (`mapRoutes.wayTo`, which plays the
-    route forward with `previewRoute`): counted as a harm at the feared level, so it sends a plan
-    back only at full strength.
-- **Which record counts.** The most particular thing known: how such steps have ended, where
-  there is such a record; the skill's own record only where there is none. The runs in a row at
-  one thing that did not finish always count beside it.
-- **Said once.** A complaint the planner heard and answered with a plan poor in the same way
-  (the same skill and reason, whatever the target and the numbers: `complaintOf`) is not made
-  again until a plan comes without it. The trace says `skipped`.
-- **Never sent back:** a plan while a protected goal stands; a plan the planner was woken out
-  of turn for while alarm is at 0.5 or more (danger); a plan with no step in full; and a plan
-  whose first answer took over half the time a plan is allowed (60 s). A second try that fails
-  sets the first plan. So no plan waits more than one extra call, and none is lost.
-- **Cost.** The second call goes through the same counted planner, so the cingulate counts it
-  as a plan (`PLAN_COSTS`).
-- **Shown to the planner** (`cortex.worth`, 0 to 1; `shownWorth` and `worthBlock` in `worth.ts`).
-  The first lines, up to the setting's share of the caps (at 0.5: 4 lines and 300 characters),
-  go into the situation after everything else it describes and before any guidance for this
-  plan, under "What you have learned:", a dash before each. Above 0 the planner's role gains one
-  line (`CORTEX_ROLE.worth` in `engine-claude`): this is the agent's own experience, and where
-  it differs from what the planner knows of the game in general, the experience counts. At 0
-  the situation, the role and the trace are as they were.
-- **Size.** The block is at most 639 characters at full strength (`worthRoom`: the heading, 600
-  characters of lines, a dash and a line break for each of 8). The thalamus's limit
-  (`thalamus.limits.prefrontal`, 4,000) is on the view it hands over, counted as JSON before
-  the text is written: the block is not in the view and takes none of that room, and neither do
-  the note lines (memories, the reflex note, the condition vocabulary) or the planner's own
-  notes. Nothing caps the planner's text as a whole (2,300 to 4,000 characters in ordinary
-  play), so the block's own cap is what bounds what it adds.
-- **Trace.** Prefrontal: `worth` (the lines, left out when there are none), `worthShown` (how
-  many of them the planner was shown; left out when none) and `check` (`steps`, `overall`, and
-  `poor` naming the first poor step), and `sentBack` when a plan was sent back: `why`, `first`
-  (the goal and steps of the first answer), `stillPoor`, or `failed` / `skipped` when there was
-  no second answer. `plan` is always the plan that was set.
-- **The goal stack** (`cortex.stack`, 0 to 1; rule 5 of the goal channel, `createGoalStack` in
-  `packages/basal-ganglia/src/goal-channel.ts`; the workspace keeps the goals). The workspace
-  holds the standing goal and, under it, goals set aside. `ws.goal` is still the standing one;
-  `ws.goals` is all of them, the standing one first.
+- **Experience summary (`worth.ts`, `cortex.worth`):** Compiles up to `8` lines / `600` chars (`639` chars with header `"What you have learned:"`, scaled by `cortex.worth`, outside the thalamus JSON cap) from trusted `scorebook` runs (`>= cerebellum.trusted`), `amygdala` associations (`sure >= 0.5`), `cerebellum` durations, and `>= 2` consecutive unfinished runs at a target, instructing Claude (`CORTEX_ROLE.worth`) that lived experience overrides generic priors.
+- **Plan check (`check.ts`, `steps.json`, `cortex.check`):** Evaluates each skill step using `steps.json` (`(finished + 1) / (ended + 2)` per `(skill, targetKind)`), `scorebook` fallback, consecutive target failures (`1 / (n + 1)`), amygdala target `harm`, already-true step-1 `giveUpWhen`, and `mapRoutes.wayTo` harmed cells. If poor (`chance < 1/3` or feared `harm` at `cortex.check = 1`; `< 1/6` or `harm >= 0.65` at `0.5`), rejects once and re-queries with `sentBackNote` (costs `15` calls; skipped for repeated identical `complaintOf`, protected standing goals, danger wakes at `alarm >= 0.5`, text-only plans, or `> 30 s` first calls).
+- **Ability veto (`held-back` basal-ganglia term, `cortex.veto`):** Up to `2` `goal.holdBack` entries (`MOST_VETOES`) naming a menu ability (optionally `of: "<kind>"`) multiply `instinct`, `striatum`, and `motor` candidate scores by `1 − cortex.veto × strength × (1 − desperate)` (never touching reflexes or medulla urges).
+- **Settings (`cortex` in `bots.json`):** `motor`, `conditions`, `holdBack`, `goalGate`, `sensory`, `notes`, `chunks` (default `1`), and `worth`, `check`, `stack`, `veto`, `situation` (default `0`; `Player` in `bots.json` sets `worth: 1, check: 1, stack: 1, veto: 0, situation: 1`). `cortex.situation > 0` expands `describeSituation` with target ids, blocks, players, sounds, and uncapped thalamic view items.
+- **Checks:** `pnpm replay-cortex <logs>`, `pnpm cortex-check` (`plan`, `stuck`, `staystill`, `retreat`, `surprise`, `skill`, `skilljev`, `notes`, `veto`, `stack`, `check`, `worth`, `cost`, `claude`); `CORTEX` and `PREFRONTAL` in `pnpm brain-report`.
 
-  ```
-   a goal wins the channel (rules 1 to 4)
-        │
-        ├─ it says `under`, or it is protected and from another region (the forced retreat)
-        │      └─► the standing goal is SET ASIDE as it is: steps, steps done, hold-backs
-        ├─ it is the set-aside goal's text again, without `under`
-        │      └─► the standing goal is given up; the one set aside COMES BACK as it was
-        └─ anything else ─► it replaces the standing goal, and what was set aside is DROPPED
+---
 
-   every tick: the standing goal is over (its "done when" is true, its steps are all
-   finished, or it is protected and has stood ten minutes) ─► the one under it comes back
-                a goal set aside over ten minutes ─► dropped
-  ```
+## The frontopolar cortex: paused branches, alternatives and arbitration
 
-  - **Why.** A forced retreat used to wipe the planner's goal: when the bot was safe again the
-    planner started from nothing. Now the goal waits and comes back at the step it left.
-  - **The planner** may ask for a detour: a plan with `under: true`. It is shown each goal set
-    aside in a line ("Set aside: store the iron (step 2 of 4)"). A region revising its own
-    detour keeps what is under it; the standing goal said again is never set under itself.
-  - **A goal set aside is not in force.** Its hold-backs, loaded responses, watch list and
-    expectations are read from `ws.goal` like everything else, so they do not apply until it
-    comes back.
-  - **Limits by the strength.** At 1: three goals at the most (a retreat over a detour over the
-    main goal) and ten minutes set aside. At 0.5: two goals, five minutes. At 0: no goal is set
-    aside, and everything is as before. With no room, a goal that would go above replaces the
-    standing one and leaves the rest.
-  - **Log.** A tick with goals set aside has `setAside` (the goals); a tick on which one was set
-    aside, resumed or dropped has `goalEvents` (`what`, `goal`, `stepsDone`, `steps`, `why`).
-- **The veto** (`cortex.veto`, 0 to 1). A hold-back could only damp a soft reflex; what Jev,
-  a habit or the motor area chose was only ever persuaded. Now a hold-back that names an
-  **ability** (optionally `of` a kind of thing: `{ name: "attack", of: "zombie", strength: 1 }`)
-  also holds back the choice of it. It is one more no-go term in the basal ganglia, `held-back`
-  (`packages/basal-ganglia/src/terms/held-back.ts`):
+`createFrontopolarRegion` (`packages/region-frontopolar/`, `packages/minecraft-brain/src/frontopolar.ts`; `bots.json` block `frontopolar`) runs inside every tick at `layer: 1` with no model calls, writing `ws.frontopolar` and signals `explore` and `deliberate`:
 
-  ```
-  score × (1 − cortex.veto × the hold-back's strength × (1 − desperate))
-  ```
+- **Cognitive branching timekeeper (`branch.ts`, `frontopolar.branch`, `readers.stack`):**
+  - Prunes non-protected set-aside goals on `ws.goals` whose `doneWhen` (or step count) became true while paused (`ws.dropAside`, logged in `goalEvents`).
+  - Tracks non-protected detours sitting above a waiting main goal: past `DETOUR_BUDGET_MS × (0.5 + standing.priority) / max(0.25, waiting.priority)` (`90 s` base) without step progress, `overrun` ramps `0 → 1` over `60 s` (`OVERRUN_RAMP_MS`), waking `prefrontal` at `OVERRUN_WAKE = 0.6` (`>= 10 s` gap, `FRONTOPOLAR_WAKE_GAP_MS`) and calling `ws.clearGoal()` at `overrun >= 1` so the main goal resumes. Protected retreats never overrun.
+- **Prospective memory across paused branches (`prospective.ts`, `frontopolar.prospective`, `readers.colliculus`, `readers.loaded`):** During non-protected detours, keeps up to `4` (`MAX_PROSPECTIVE_WATCH`) paused-goal `watchFor` kinds active in `colliculus` and `thalamus`, holds spotted `ProspectiveCue`s for `8 s` (`PROSPECTIVE_HOLD_MS`), and proposes paused non-startle `ifThen` skills on fresh cues at cortical urgency `min(0.9, 0.72 × prospective × readers.loaded)` (`PROSPECTIVE_GAP_MS = 5 s`), yielding to layer-0 reflexes/urges via `body-first`. Silent during protected emergencies.
+- **Counterfactual alternatives (`alternative.ts`, `frontopolar.alternative`, `readers.planner`, `readers.search`):** After `12 s` (`EXPLORE_AFTER_MS`) on a non-protected course, compares current worth against resumable paused branches and `scorebook` skills (`>= 3` runs). Excess advantage above `0.2` (`ADVANTAGE_MARGIN`, span `0.45`, `tau = 5 s`) drives signal `explore` (`0..1`), feeding `noradrenaline` `search` and waking `prefrontal` at `EXPLORE_WAKE = 0.65`.
+- **Model-based vs habit arbitration (`arbitrate.ts`, `frontopolar.arbitrate`, `readers.habit`):** Updates rolling `plan` and `habit` reliabilities (`resting = 0.6`, `alpha = 0.28`, `3 min` drift) plus `0.35 × surprise` into `deliberate = clamp((plan − habit + 0.35·surprise) / 0.55, 0, 1)`. When `readers.habit × deliberate >= 0.55` (`DELIBERATE_YIELDS_AT`), `createPlayerStriatum` yields habitual control to fresh deliberation.
+- **Settings (`frontopolar` in `bots.json`):** `branch`, `prospective`, `alternative`, `arbitrate`, and `readers: { stack, planner, colliculus, loaded, habit, search }` (all `1`; `SHADOW_FRONTOPOLAR` sets all `readers` to `0`). Summarised under `FRONTOPOLAR` in `pnpm brain-report`.
 
-  - **Who it bears on:** candidates from instinct, the striatum (a habit) and the motor area.
-    Never a reflex, and never the body's own upkeep (the medulla's urges).
-  - **It gives way to a vital need.** `desperate` is the hypothalamus's signal, the same one
-    `desperate-eases-restraint` goes by: at 1 the veto is off.
-  - **At most 2 for a goal** (`MOST_VETOES` in `apps/run-bot/src/selection-inputs.ts`,
-    `vetoOf`): the first two hold-backs that name an ability. They end with the goal, or sooner
-    by their own end ("until the step is done", "for 30 seconds").
-  - **A name that is both** a reflex's skill and an ability ("eat", "attack", "flee") does both:
-    the reflex is damped as before, and the choice is held back.
-  - **Log.** The basal ganglia already say which term changed who won: the winner's reason ends
-    "decided by held-back".
-  - **The planner** is told of it only with `veto` and `holdBack` both above 0
-    (`CORTEX_ROLE.veto`, and `of` in the hold-back's schema).
-- **Report.** `pnpm brain-report <log>` has a PREFRONTAL section
-  (`scripts/prefrontal-report.ts`): how many plans had something to say, and each judged step
-  set against what became of it (failed, stuck, finished, not reached) while the plan's steps
-  stood, for steps the check thought poor and for those it did not; and the plans sent back,
-  with how the second answers' steps then went; the goals set aside, resumed and dropped; and the choices the veto changed.
+---
 
-### Settings, trace and checks
+## Language and the social brain: Broca–Wernicke, oxytocin, and the TPJ
 
-- **Settings.** `bots.json`, a `cortex` block, each 0 to 1 (`CortexSettings` in
-  `packages/neocortex/src/settings.ts`): `motor` (how much of the goal's priority a step's
-  proposal carries; 0: it carries out no step), `conditions` (above 0: conditions are read and
-  shown to the planner), `holdBack` (how far a hold-back's own strength and end count),
-  `goalGate` (the goal channel), `sensory` (how much of each surprise is shared; 0: no sensory
-  area), `notes` (above 0: the planner keeps notes), `chunks` (above 0: chains are noted and saved as
-  skills), `worth` (how much of what the bot has learned the planner is shown), `check` (how readily a poor plan is sent back), `stack` (how deep the goal stack is and how long a goal waits), `veto` (how far a hold-back on an ability holds back the choice of it). The four last default to 0; Player has `worth`, `check` and `stack` at 1 and `veto` at 0. With all at 0 the cortex is two areas that only pass the goal down.
-- **What the planner may say** follows the settings (`PlannerExtras` in `engine-claude`): steps
-  in full with `motor` and `conditions` on, graded hold-backs with `holdBack` on, a priority
-  with `motor` or `goalGate` on, expectations with `sensory` and `conditions` on, notes with `notes` on, the line on its own experience with `worth` on, `under` with `stack` on, a hold-back on an ability with `veto` on. With all off it
-  is asked exactly what it was asked before.
-- **Trace.** Every area: `ports`. Motor: `step` (the one under way), `advanced` (which step, and
-  why), `stuck`, `unread`, `skillProblem`, `cannotStart`. Prefrontal: `woken`, `goalKept`, `notes` (`kept`, `changed`, `added`, `dropped`, `lapsed`,
-  `refused`, and `now`: the keys held after the plan; or `held`), `named` (a routine, what the
-  planner called it and the name it got). Motor: `chain` (the chain a finished step is put down
-  to and how often it has been seen, or why it was not kept). Sensory: `guess` (what was here a moment ago, what is usual),
-  `unexpected` (the surprises found this tick), `unread` (an expectation it could not read).
-- **Report.** `pnpm brain-report <log>` has a CORTEX section (`scripts/cortex-report.ts`): steps
-  finished and how many ticks after their condition first held (checked again on each logged
-  state), stuck steps and causes, plans woken and kept out, Jev and planner calls a minute, the
-  surprises with who reacted, what the plans did to the notes, and the chains noted with the
-  skills learned and how often each was run.
-- **Live.** `pnpm cortex-check [--runs 5] [scene ...]`: `plan`, `stuck`, `staystill`, `retreat`,
-  `surprise`, `skill`; `skilljev` (the skill scene with Jev choosing, long); and, only when named because they call the Claude planner, `notes`, `nonotes`
-  (the same scene with notes off), `veto`, `noveto` (the goal holds back eating, Jev choosing; long, run only when named), `stack`, `nostack` (a forced retreat mid-task, the goal set aside or wiped), `check` (the notes scene with notes off and poor plans sent back; compare `nonotes`), `worth`, `noworth` (a chest that has failed the bot four times and one that would pay, with what it has learned shown or not), `cost` (ordinary play before and after, `--minutes` each) and `claude` (one run with the Claude planner). The echo planner takes a list of plans
-  (`--plan '[{...},{...}]'`) and moves to the next each time a stuck step wakes it.
+Three every-tick, model-free regions (`packages/region-language/`, `packages/neuromodulators/src/oxytocin/`, `packages/region-tpj/`, translators `packages/minecraft-brain/src/{language,tpj,needs}.ts`, and `packages/minecraft/src/skills/social.ts`) support dual-stream language, partner-specific bonding, Theory of Mind, joint attention, and dyadic shared goals (see [docs/learning/brain-regions/15-language-areas.md](learning/brain-regions/15-language-areas.md) and [docs/learning/brain-regions/14-temporoparietal-junction.md](learning/brain-regions/14-temporoparietal-junction.md)).
+
+### Language areas (`language`, `layer: 1`, `ws.language`, `data/<bot>/lexicon.json`)
+
+`createLanguageRegion` runs right before `tpj` inside every tick, writing `ws.language` and sharing signals `comprehension` and `inner_speech`:
+- **Wernicke comprehension (`wernicke.ts`, `language.wernicke`):** Parses both natural player chat and compact peer speech heard within `<= 24` blocks earshot (`EARSHOT_BLOCKS = 24`, `COMPREHENSION_WINDOW_MS = 12 s`) into `MeaningFrame`s (`speechAct` in `warn | request | offer | direct | inform | greet | affirm | negate`, `words`, `referent`, `targetId`, `direction`, `confidence`), resolving deictic speaker `pointingAt` first and falling back to learned `lexicon.resolve(word)` displaced reference (`confidence >= 0.45`) or core referents; publishes `comprehension` (`0..1`).
+- **Cross-situational grounding (`lexicon.ts`, `data/<bot>/lexicon.json`, `language.grounding`):** `createGroundedLexicon` tracks `{ word, referent, uses, lastUsedAt, associations, confidence }`. When content tokens co-occur with a perceived `pointingAtKind` or `sharedKind`, Hebbian counts update `associations[kind]` and promote the modal referent (`confidence = best / total`), expanding developmental `maxWords` from `2` (`< 5` grounded words) to `3` (`5..14`) and `4` (`15+`).
+- **Broca speech & turn-taking (`broca.ts`, `language.broca`, `readers.broca`):** Proposes head-channel `speak` (`1–4` grounded words via `lexicon.wordFor(kind)`) **only when `peersInEarshot > 0` (`<= 24` blocks)**: urgent hostile warnings (`"danger <kind> <dir>"`, `0.78`, `WARN_COOLDOWN_MS = 4 s`), conversational turn replies (`request`/`warn`/`direct`/`greet`) after `TURN_GAP_MIN_MS = 250 ms` within `TURN_WINDOW_MS = 6 s` (`0.64`), and need/surplus/watched callouts (`0.54`, `SPEECH_COOLDOWN_MS = 12 s`), staying silent while asleep or fleeing unless issuing an urgent warning.
+- **Silent inner speech (`inner-speech.ts`, `language.innerSpeech`):** Refreshes a silent `1–4` word phonological-loop phrase on `ws.language.innerSpeech` (`INNER_SPEECH_REFRESH_MS = 2 s`, `INNER_SPEECH_HOLD_MS = 6 s`) from active `ws.goal` steps, partner requests, or `ws.frontopolar.watchFor` even when alone (`peersInEarshot === 0`), publishing `inner_speech` (`0..1`).
+- **Workspace readers & settings (`language` in `bots.json`):** `tpj` reads `ws.language.comprehended` for `jointGoal`; `colliculus` adds `ws.language.latest.referent` to watched targets (`readers.colliculus`); `acetylcholine` adds `comprehension` and `inner_speech` boosts (`readers.focus`); `thalamus` attaches `withLanguage` (`readers.thalamus`); `prefrontal` wakes on partner `warn`/`request`/`direct` (`LANGUAGE_WAKE_GAP_MS = 8 s`, `readers.planner`). `DEFAULT_LANGUAGE` sets all dials to `1`; `SHADOW_LANGUAGE` zeroes `readers`; `NO_LANGUAGE` zeroes all modules.
+
+### Parochial partner bonding (`oxytocin`, `data/<bot>/bonds.json`)
+
+- **`BondStore` (`bonds.ts`):** Tracks per-individual `{ trust, familiarity, reciprocity, lastSeen }`, initialising strangers at `strangerTrust = 0.25`:
+  - Close co-presence (`<= 12` blocks) raises `trust` at `hearthRate = 0.08`/min, multiplied `2.5×` at a lit hearth (`campfire` / `soul_campfire` `<= 6` blocks or night `blockLight >= 12`) and `1.6×` during gaze/hearth synchrony; unseen bonds drift back toward `strangerTrust` at `decayPerHour = 0.05`/hr.
+  - Discrete `SocialAct`s (`playerOxytocinMoment`): completing `share_food` (`"shared"`), hearing `"share food/meat/bread"` within `6` blocks (`"received"`, `+shareBoost = 0.2`), `"helped"` (`+helpBoost = 0.25`), and player attack (`"betrayed"`, `−betrayalDrop = 0.4`).
+- **Signals & effects (`oxytocin-region.ts`, `effects.ts`):** Smooths `oxytocin` (`resting = 0.2`, `timeConstantSeconds = 10`) toward `resting + (1 − resting)·(0.7·relief + 0.3·synchrony)` and publishes `synchrony = min(1, syncPeers × (atHearth ? 0.45 : 0.3))`.
+  - `socialReliefOf(peers, atHearth)` (`1.45×` at a lit hearth) relieves the dusk/night `affiliation` need.
+  - `peerVigilanceFactor(trust, oxytocin)` scales vigilance down to `0.35×` for trusted campmates (`trust >= 0.4`) and up to `1.25×` for distrusted rivals (`trust < 0.2`).
+
+### Temporoparietal junction (`tpj`, `ws.social`)
+
+- **Joint attention (`joint-attention.ts`):** Computes `PeerView[]` (`lookingAt`, `holding`, `trust`, `familiarity`, `sharedTarget`), sets signal `joint_attention` (`1` on `sharedTarget`, `0.5` when `trustedNear > 0`, else `0`), and proposes head-channel `look_at` (`0.48 × tpj.jointAttention`, boosted `1.35×` when paired with speech) when a trusted peer within `14` blocks gazes at an unattended target.
+- **Language handoff & dyadic `jointGoal` (`joint-goal.ts`):** Reads comprehended `ws.language.comprehended` frames alongside speaker gaze/pointing (retaining compact `1..3` root `sanitizeRootUtterance` in `ws.social.heard` for `utteranceWindowMs = 12,000` when `language` is disabled) to form/renew `ws.social.jointGoal` (`{ partner, topic, target, since }`, held `jointGoalLeaseMs = 45,000`) with a trusted ally (`trust >= 0.4`, `<= 20` blocks) on actionable invitations (`hearth`/`fire`, `share`/`food`, `hunt`, `help`, `danger`, `gather`, `mine`, `build`) or hearth co-presence (`<= 8` blocks).
+- **Thalamic dressing & embodied skills:** `withSocial` attaches `{ line, sharedTarget?, jointGoal?, heard? }` onto decider views when `tpj.readers.thalamus > 0`. Embodied skills in `skills/social.ts`:
+  - `speak` (`parts: ["head"]`): speaks `1..4` grounded words via `doSpeak`.
+  - `gather_at_hearth` (`parts: ["legs", "hands"]`): walks within `3` blocks of nearest lit campfire (or `<= 20`-block campmate) and faces the fire.
+  - `share_food` (`parts: ["legs", "hands", "head"]`, requires `>= 2` safe food items): approaches campmate within `2.5` blocks, faces them, drops `1` food item, and utters `"share food"`.
+- **Settings (`oxytocin` & `tpj` in `bots.json`):** `oxytocin` (`resting`, `strangerTrust`, `hearthRate`, `shareBoost`, `helpBoost`, `betrayalDrop`, `decayPerHour`, `timeConstantSeconds`); `tpj` (`enabled: 1`, `jointAttention: 1`, `jointGoals: 1`, `utteranceWindowMs: 12000`, `jointGoalLeaseMs: 45000`, `readers: { thalamus: 1, prefrontal: 1, instinct: 1 }`; `SHADOW_TPJ` zeroes `jointAttention` and `readers`).
+
+---
 
 ## The basal ganglia: who goes ahead
 
-One place decides which proposals go ahead: `createArbiter` in `apps/run-bot/src/brain.ts`, built
-from `packages/basal-ganglia`. Every candidate is held back by default; one is released in each
-channel. The basal ganglia only choose. They never change a proposal or make one up (the
-striatum's habit proposal is a region's, like any other).
+`createArbiter` (`apps/run-bot/src/brain.ts`, built on `packages/basal-ganglia`) runs independent contests for `body` (`legs`, `hands`) and `head` (`packages/minecraft-brain/src/body-channels.ts`). Proposals never mutate; urgency-`1` candidates win their channel immediately without terms, waits, or habits; ties go to lower `layer`, then declaration order.
 
-**The score.** `score = (urgency + every go term) × every no-go term`. The highest wins; a tie
-goes to the faster layer, then to the first listed. The log has, for every candidate on every
-tick, what each term added or scaled, the go total, the no-go total and the score
-(`selection` in the tick log), and the winner's reason names the terms that decided it.
+### Scoring formula and the 12 named terms
 
-**The terms**, in the order they are listed:
+`score = (urgency + Σ go_terms) × Π nogo_terms` (logged per candidate under `selection` in `TickLog`):
 
-| Term | Kind | Applies to | What it does |
-|---|---|---|---|
-| `given-up` | gate | deciders | A skill just given up on is not started again yet |
-| `standing-choice` | keeps a candidate | deciders | The running skill's choice stands while the layer that made it is silent |
-| `learned-value` | go | all | + 0.2 × what dopamine has learned the skill is worth here |
-| `stay` | go | all | + the bonus for the running skill, while it is getting somewhere |
-| `switching` | works on `stay` | all | Searching shrinks the stay bonus, settling grows it |
-| `urge-loosens-stay` | works on `stay` | all | A bodily urge shrinks it: × (1 − urge) |
-| `hold-for-want` | no-go | deciders | While something is wanted, options that do not serve the pressing need are scaled down |
-| `restraint` | no-go | deciders | The patience brake on what has cost the bot |
-| `desperate-eases-restraint` | works on `restraint` | deciders | A desperate need takes up to half of the brake off |
-| `held-back` | no-go | instinct, habits, the motor area | A choice the goal holds back (the planner's veto) is scaled by `1 − cortex.veto × its strength`, less as a vital need presses |
-| `body-first` | no-go | deciders | A request of the body in the same contest scales rivals down (below) |
-| `rest-yields` | no-go | deciders and habits | While a step of the goal (the motor area's proposal) is in the contest, a choice to do nothing with the body (idle) is scaled by `1 − cortex.motor` |
+| # | Term | Kind | Applies to | Rule |
+|---|---|---|---|---|
+| 1 | `given-up` | gate | deciders | Drops skills still in post-abandon cooldown (`retryAfter`). |
+| 2 | `standing-choice` | keep | deciders | Retains the running skill's proposal while its deciding layer is gated/silent. |
+| 3 | `learned-value` | go | all | Adds `+0.2 × skillValue(benefit, cost, DA)` from `scorebook`. |
+| 4 | `stay` | go | all | Adds persistence stay bonus for `ws.current` while making progress. |
+| 5 | `switching` | on `stay` | all | Scales `stay` by `noradrenaline`'s `search_switching` (high search shrinks `stay`). |
+| 6 | `urge-loosens-stay` | on `stay` | all | Scales `stay` by `1 − urge` so bodily upkeep is not outvoted by inertia. |
+| 7 | `hold-for-want` | no-go | deciders | Scales down options that do not serve the pressing wanted need (`holdNow`). |
+| 8 | `restraint` | no-go | deciders | Applies `serotonin` patience brake against costly skills (`brakeFactor`). |
+| 9 | `desperate-eases-restraint` | on `restraint` | deciders | Relaxes `restraint` by up to `50%` as `desperate` rises. |
+| 10 | `held-back` | no-go | `instinct`, `striatum`, `motor` | Scales goal-vetoed abilities by `1 − cortex.veto × strength × (1 − desperate)`. |
+| 11 | `body-first` | no-go | deciders | When a non-`striatum` layer-0 proposal (`u`) rivals the same body parts (or `idle`), scales decider score by `1 − 0.25 × selection.bodyFirst × u`. |
+| 12 | `rest-yields` | no-go | deciders & `striatum` | Scales `parts: []` (`idle`) by `1 − cortex.motor` while a `motor` step is in the contest. |
 
-A term is a name, a kind, the layers it applies to and one function
-(`packages/basal-ganglia/src/term.ts`). A term that "works on" another scales that term's
-strength, not the score. The order matters only for those.
+### Channels, near-tie waiting, and striatum habits
 
-**Body first.** While a layer-0 proposal with urgency `u` is in a contest, every option of a
-deciding layer that would use the same body parts and is a different action is scaled by
-`1 − 0.25 × bodyFirst × u`. So a freeze at 0.78 beats a decider's flee at 0.79, and a weak
-reflex at 0.3 is still easily overridden. The striatum's habit does not count as the body.
+- **Channels:** A skill touching both `body` and `head` must win both contests or gets neither; `head`-only winners (`look_at`, `speak`) run concurrently via `executor.startAlongside` when `body` leaves `head` free; `parts: []` reflexes (`flinch`) bypass contests.
+- **Near-tie wait (`selection.wait`):** When top two distinct actions are within `0.05 × wait` (never for layer-0 `> 0.8` or when `threat >= 1`), keeps `ws.current`, shares `conflict` (`0..1`), requests `againInMs` (`<= 300 ms`), and settles remaining ties at `300 ms` (faster layer → already running → higher go total).
+- **Striatum habits (`packages/basal-ganglia/src/striatum.ts`, `packages/minecraft-brain/src/habits.ts`, `data/<bot>/habits.json`):**
+  - Non-`risky` choices ending `done` without `bad_surprise > 0.2` (and every `5 s` of trouble-free execution) close `15%` of the gap to `1`; failures/bad surprises halve strength; unused entries halve every `2 hr`.
+  - Above `0.8` with **nothing notable** — no `conflict`, no safety need pressing, `threat < 0.5`, `orienting < 0.5`, `cerebellum.mismatch × mismatch < 0.5`, `cingulate.readers.habit × trouble < 0.3`, `frontopolar.readers.habit × deliberate < 0.55`, predictions holding (`surprised() == 0`), and unchanged `top` drive (`selection.habit.blind: 1` ignores drive change) — `striatum` proposes the skill and sets `habit = 1` (pausing `instinct`, except for a `5 s` supervision probe where Jev disagreement cuts habit strength by `30%`).
+- **Settings (`selection` in `bots.json`):** `bodyFirst` (`1`), `wait` (`1`), `channels` (`1`), `habits` (`1`), `habit: { blind: 0 }`.
+- **Checks:** `pnpm selection-check`, `pnpm replay-selection <logs>`; `BASAL GANGLIA` in `pnpm brain-report`.
 
-**Waiting on a near tie.** A conflict is: the top two in a contest are different actions and
-their scores are within `0.05 × wait`. Then whatever is running is kept, and `conflict` (0 to 1,
-by how close) is shared. It is a source of the cingulate's trouble: the reticular gate lets the
-deciders through at full rate and focus rises when the cingulate finds more effort worth it
-(with those readers at 0, whenever `conflict` is up). If the tie is still there after 300 ms it is settled: the faster layer
-wins; on the same layer the one already running; with neither running the higher go total. The
-settlement stands while the same two stay that close. The loop is asked for a tick in time
-(`againInMs`), so a wait ends on time.
-
-**Channels.** `CHANNELS` in `apps/run-bot/src/body-channels.ts`: `body` (legs and hands) and
-`head`. A candidate is in the contest of every channel its skill's `parts` touch (no parts: the
-body's; parts not given: both). The body's winner is the action; the head's runs alongside
-through the executor's second place. A skill that uses both must win both, or it gets neither.
-A look that wins the head while the running skill needs the head (or while nothing runs) is
-the action. A reflex that uses no part of the body (a flinch) needs no contest.
-
-**Habits (the striatum).** `packages/basal-ganglia/src/striatum.ts`, a layer-0 region listed
-just before instinct, with the bot's side in `apps/run-bot/src/habits.ts`. It keeps a strength
-from 0 to 1 for each skill in each situation (the scorebook's situation key), saved in
-`data/<bot>/habits.json`.
-
-- A choice of a deciding layer (or of the habit itself) that ends "done" with no bad surprise
-  closes 15% of the gap to 1. So does every 5 s that the choice is still under way with
-  nothing gone wrong (a skill that never ends, like idling, can be a habit too). A failed
-  skill or a bad surprise halves it. Unused, it halves in two hours.
-- Above 0.8, with nothing notable, the striatum proposes the action (at the urgency Jev used to
-  give it) and shares `habit`. While `habit` is up instinct is not asked.
-- Nothing notable means: no near tie, no threat seen or worse, nothing striking just now, no
-  safety need pressing, predictions holding (the reading focus uses, from dopamine's surprise;
-  an unfamiliar place alone does not count), and the same top drive as when the habit was
-  last used (`habit.blind` 1 ignores the drive).
-- Jev is still asked at least every 5 s. If it wants something else the habit loses 30%.
-- A skill marked `risky` is never a habit.
-- A habit is aimed the way the scorebook files things: at the same fixed thing, or at whatever
-  of the same kind is in view now. With nothing to aim at it stands down.
-
-**Never touched.** A proposal at urgency 1 wins its channel at once: no term, wait or habit is
-asked. A wait never holds back a layer-0 proposal above 0.8, never lasts past 300 ms, and never
-starts while a threat is on the bot. The same inputs give the same winners (time comes from the
-state), so a run can be replayed: `pnpm replay-selection <logs>`. No model is called.
-
-**Settings** (`selection` in `bots.json`, each 0 to 1; all at 0 is the plain list of terms):
-
-| Setting | Default | What it does |
-|---|---|---|
-| `bodyFirst` | 1 | How strongly a request of the body holds back the deciders' rivals |
-| `wait` | 1 | How wide a near tie is, as a share of 0.05 |
-| `channels` | 1 | Above 0: a contest for each channel. At 0: one contest, and the older rule for what runs alongside (`--same-time`) |
-| `habits` | 1 | How fast habits form. At 0 none form and none are used |
-| `habit.blind` | 0 | How far a habit ignores a change in what the body wants most |
-
-`pnpm brain-report` prints, under BASAL GANGLIA: wins by layer, what ran alongside, how often a
-decider went ahead over the body and the reverse, near ties and how they were settled, the
-share of ticks by habit with calls saved and wrong habits, and how often each term changed the
-winner. `pnpm selection-check` runs the live scenes.
+---
 
 ## The neuromodulators
 
-Each bot's settings for these live in `bots.json`. What each bot learns and remembers is saved
-in `data/<name>/`.
+Five layer-0 regions publish global chemical signals (`0..1`) configured per bot in `bots.json` (`packages/neuromodulators/`):
 
-**Dopamine** (`dopamine` region): teaches which skills pay off, and what to want.
-- Pays the signed change in each need's level, as the hypothalamus read it: `before² − after²`,
-  so a need that falls pays and one that rises costs the same. Things that happen (a death, a
-  failed skill) are reward rules of their own (`rewards.ts`). Boredom is a need kept in its own
-  novelty memory: a new kind of thing relieves it, by half as much each time it is met.
-- Adds rewards up per skill run. When the run ends the scorebook learns from the surprise
-  (expected value, benefit and cost, per skill, situation label and thing aimed at), and what
-  relieved which need (`skill ⇒ need`). Effort that came to nothing is charged.
-- Shares DA, a slow level of recent reward. The arbiter values each skill by benefit and cost,
-  with DA setting the weights.
-- Wants: proposes heading to a thing (in view or remembered) by how hard a need presses × how
-  well going there has relieved it. While something is wanted, the arbiter holds back options
-  that would leave a pressing need unmet.
+| Region (`bots.json` block) | Shared signals | Core equations, effects, and settings |
+|---|---|---|
+| **`dopamine`** (`personality`) | `dopamine`, `reward`, `surprise`, `bad_surprise`, `novelty`, `want` (+ `ws.wants`, `ws.surprises.reward`) | Pays signed need-level relief `before² − after²` (`newLife` skips respawn jumps) plus event rules (`rewards.ts`: `died` `-1`, `skill_failed` `-0.1`, `slept_through_night` `+1` when `drives.body == 0` or `hypothalamus`/`medulla` is omitted, and `curiosity` `novelty.json` halving per encounter) minus `wastedEffort`. Updates `scorebook.json` (`expected`, `benefit`, `cost`, `skill=>need` relief) at step scaled by `focus.surpriseLearning`, `focus.eventLearning × orienting`, and cingulate `rateScale`. Tonic `dopamine` weights benefit vs cost in `learned-value`; `wanting` proposes approaching visible/remembered `scorebook` targets (`pressing × relief`). Settings: `restingDA` (`0.5`), `learningRate` (`0.1`), `noveltyBonus` (`0.5`), `wastedEffort` (`1`), `situationWorth` (`1`), `wanting` (`1`). Check: `pnpm dopamine-check`. |
+| **`serotonin`** (`patience`) | `patience` | Outlook = `1 / (1 + Σ (weight × level)²)` over `ws.needs` plus residual `stress` (`patience.stress`). `patience` drops within seconds on bad outlook and recovers with `timeConstantSeconds` (`60 s`), scaling (a) `persistence` (`stay` bonus & give-up limit, reset by reward, need drop, movement, or sleep), (b) `horizon` (`planningHorizon` guidance for `prefrontal`), and (c) `brake` (`restraint` no-go term on costly skills). Settings: `resting` (`0.5`), `timeConstantSeconds` (`60`), `persistence`, `horizon`, `brake`, `stress` (all `1`). Check: `pnpm serotonin-check`. |
+| **`noradrenaline`** (`noradrenaline`) | `alarm`, `alarm_jump`, `interrupt`, `planner_weight`, `planner_offline`, `search`, `search_switching`, `replan`, `rethink` | **Fast `alarm`:** floor = `max` vital need, `0.5 × fear` (`amygdala.readers.alarm`), and `0.2 × control` (`cingulate.readers.alarm`; or `0.2 × mismatch` at `>= 0.5`), plus jumps from sudden need spikes / `startle` (`alarmGain = 1`, `alarmDecaySeconds = 5`). Takes planner offline (`> 0.8` until `< 0.5`, setting protected `RETREAT_GOAL`), fires `interrupt` on jumps, stamps `hippocampus` (`memoryTag`), and accelerates tick rate (`500 ms → 150 ms`, `focus`). **Slow `search`:** (`searchResting = 0.3`, `tau = 60 s`) driven by `gettingNowhere`, `unmet`, and `frontopolar` `explore`; shrinks `stay` (`1.3 − search`, `switching`), widens Jev options above `0.6` (`widerOptions`), and sets `replan` / `rethink` (`tellPlanner`, plus `displaced` and `top` drive kind shifts). Check: `pnpm noradrenaline-check`. |
+| **`acetylcholine`** (`focus`) | `focus`, `cue` | Rises on failing predictions (`surprised()`), `unfamiliar` places, `orienting` (`focus.orienting`, `5 s`), `appeal` (`amygdala.readers.focus`), `comprehension` & `inner_speech` (`language.readers.focus`), and `cingulate` `control` (or `near_tie`/`mismatch`/`unexpected` at `cingulate.readers.focus == 0`); lowest asleep. Controls (a) `sensesVsMemory` (`chests.json` trusted only while `trustOf(age, trustHalfLifeMinutes=10) > focus`), (b) `attention` (`5..15` nearby budget & recalled memory count, plus thalamic `shape`), (c) `memoryWrite` initial strength, (d) `consolidation` (`factSupport = 3` at rest), (e) `cuePulse` proposals for `goal.watchFor`, and (f) `surpriseLearning` / `eventLearning`. Check: `pnpm acetylcholine-check`. |
+| **`oxytocin`** (`oxytocin`) | `oxytocin`, `synchrony` | Updates dyadic `{ trust, familiarity, reciprocity, lastSeen }` in `data/<bot>/bonds.json`, relieves `affiliation` (`socialReliefOf`), and modulates parochial vigilance (`peerVigilanceFactor`; see "Language and the social brain"). |
 
-**Serotonin** (`serotonin` region): patience.
-- The outlook is `1 / (1 + Σ (weight × level)²)` over the needs, plus stress (see the
-  hypothalamus). Patience falls to a worse outlook within seconds and climbs back slowly.
-- Patience changes three things: persistence (a stay bonus for the running skill that lasts
-  while it makes progress, and a give-up time), the planner's horizon, and a brake on options
-  learned to be costly (weaker while a need is desperate).
+Run all four core neuromodulator suites offline via `pnpm neuro-check`.
 
-**Noradrenaline** (`noradrenaline` region): alarm and search.
-- **Alarm** (fast) is never below what the vital needs press at, nor below half the amygdala's
-  `fear`; a need suddenly worse, or a startle, adds a jump; it fades within seconds once the cause has gone. It takes the planner
-  out of charge (offline above 0.8 until back under 0.5), and a jump interrupts the running skill
-  (the goal is kept).
-- **Search** (slow) rises while a need presses and the bot is getting nowhere, or knows nothing
-  that relieves it (`unmet`), and falls while things move. It makes switching easier, widens the
-  options offered, and tells the planner to rethink.
-
-**Acetylcholine** (`acetylcholine` region): focus, "trust your senses and learn this now".
-- Rises while the bot's predictions are failing and in an unfamiliar place; falls with routine;
-  lowest while asleep.
-- Focus sets how far remembered facts are trusted against the senses, how much detail and how
-  many memories are taken in, how strongly new memories start, whether memories are consolidated
-  (only at rest), and a cue pulse for things the goal said to watch for. How fast a run is
-  learned from follows the size of its own surprise.
+---
 
 ## Common changes
 
-| To... | Edit |
+| Goal | Where to edit |
 |---|---|
-| Change what the bot is born knowing hurts | `bots.json`: `reflexes.innateHurts` (an empty list makes it learn everything; `in_lava_or_fire` still works, since it reads the body, not the list) |
-| Add a withdrawal (a protective reflex) | `packages/minecraft/src/brain/protective-reflexes.ts` (write the rule, add it to `protectiveReflexes`, give it a strength in `ReflexSettings`); its skill, if new, goes in `packages/minecraft/src/skills/` as `reflexOnly` and into `REFLEX_SKILLS` |
-| Change how many incidents it takes to learn that something hurts | `INCIDENTS_TO_LEARN` in `packages/minecraft/src/pain.ts` |
-| Change which kinds of damage call for pulling away | `NOT_A_PLACE` in `protective-reflexes.ts` |
-| Change what the bot is born knowing is bad to eat | `bots.json`: `medulla.innateBadFoods` (an empty list makes it learn every one by falling ill) |
-| Add an upkeep urge | `packages/minecraft/src/brain/medulla.ts` (write the rule with `urge(...)`, add it to `medullaUrges` and `MEDULLA_URGES`, give it a strength in `MedullaSettings`) |
-| Add a vital sign | `Vitals` and a signal name in `packages/region-brainstem/src/` (`medulla-region.ts`, `signals.ts`), and its reading in `playerVitals` in `packages/minecraft/src/brain/medulla.ts` |
-| Add a cure, or change how sick an effect makes the bot | `CURES` and `SICKNESS` in `packages/minecraft/src/brain/medulla.ts` |
-| Change how many meals it takes to learn a food is bad | `MEALS_TO_LEARN` in `packages/minecraft/src/gut.ts` |
-| Change what makes something striking | `bots.json`: `colliculus.weights` (one bot), or `DEFAULT_COLLICULUS` in `packages/region-brainstem/src/colliculus-settings.ts`; how each feature is measured is `featuresOf` in `packages/minecraft/src/brain/colliculus.ts` |
-| Make a bot jumpier or calmer | `bots.json`: `colliculus.threshold` (low: jumpy; high: unbothered) |
-| Add a sound the bot can hear | `packages/minecraft/src/senses.ts`: listen for the event, call `hear("<type>", position)`, and give it a loudness in `LOUD` |
-| Replace the stand-in for footsteps | `unseenHostileHeard` in `packages/minecraft/src/encode/perceive.ts` |
-| Make the bot know only what it sees | `bots.json`: `thalamus.fieldOfView: 1` (the old `colliculus.fieldOfView` still works, with a warning) |
-| Add a channel | `CHANNEL_BASE` in `packages/minecraft/src/brain/thalamus-channels.ts`, and say which items are its own in `splitState` (and how they go back in `assemble`) |
-| Change what a decider is told | The modulators' weights: `WEIGHTS` in `region-thalamus/src/priority.ts`; what opens a channel: `gate.ts`; one bot: the strengths in `bots.json` under `thalamus` |
-| Add an area of the cortex | Write a function that returns an `Area` (`packages/neocortex/src/area.ts`: a name, a layer, `everyMs`, the view it reads, and `run`, which is handed `{ ws, view, feedback }` and returns `{ action, up, feedback, ask, trace }`); name it in `LADDER` in `apps/run-bot/src/brain.ts` in its place; add `...areaRegions(area, LADDER)` to the list of regions; if it reads a view, add its name to the thalamus's `readers` |
-| Change what an area tells the one below | `Feedback` in `packages/contracts/src/brain.ts`, and the area's `feedback` (or `hold`, for a background area) |
-| Change what counts as a surprise, or how strong | `SIZE`, `USUAL_SHARE`, `MIN_LOOKS`, `MOMENT_MS`, `HOLD_MS` in `packages/region-sensory/src/surprise.ts`; `STRONG_SURPRISE` for what the hippocampus keeps and the planner is woken by |
-| Add a reader of `unexpected` | One line where the reader is built in `apps/run-bot/src/brain.ts`, reading `level(ws, UNEXPECTED_SIGNAL)` or `surprises(ws)`; say in "The sensory area" how it avoids counting what another signal already counts |
-| Change how often the map looks about a place | `LOOK_EVERY_MS` in `packages/memory/src/map.ts`; the parts of the day are `dayOrNight` in `packages/minecraft/src/brain/place.ts` |
-| Change what the planner is told it has learned, or what the check calls poor | The caps and limits: `WORTH` in `packages/region-prefrontal/src/worth.ts`, `POOR` in `check.ts`; what counts as trusted: `SURE_ENOUGH` and `trusted` in `apps/run-bot/src/prefrontal.ts`; a new kind of learned thing: one more function in `WorthSources`, filled in `playerLearned` |
-| Change how many notes the planner keeps, or how long | `MOST_NOTES`, `UNKEPT_PLANS`, `NOTE_LENGTH` in `packages/region-prefrontal/src/notes.ts`; what it is told they are for: `CORTEX_ROLE.notes` in `packages/engine-claude/src/plan-extras.ts` |
-| Change when a chain becomes a skill | `TIMES_TO_CHUNK` and `CHAIN_LENGTH` in `packages/region-motor/src/chunks.ts`; who counts as a decider: `counts` where the motor area is built in `apps/run-bot/src/brain.ts`; how a target is written as a kind: `targetAsKind` in `packages/minecraft/src/brain/conditions.ts` |
-| Change when a learned skill is retired | `RETIRE_AFTER` in `apps/run-bot/src/learned-skills.ts` |
-| Add a feeling | Add a row to `FEELINGS` in `packages/minecraft/src/brain/insula.ts`: the word, the reading it restates and how strong that is now (0 to 1) |
-| Change what the deciders are told of the body | `insula.tell` in `bots.json` (0 the numbers, 1 the feeling line, between both); which numbers the line stands in for: `RESTATED` in `packages/minecraft/src/brain/insula.ts` |
-| Change what counts as an unexplained change | `MARGIN`, `SPAN`, `WINDOW_MS` in `packages/region-insula/src/unease.ts`; what explains one: `playerExplains` in `packages/minecraft/src/brain/insula.ts` |
-| Add a source of trouble | One entry in `troubleSources` in `apps/run-bot/src/cingulate.ts`: a name, a strength from 0 to 1, and what it concerns |
-| Make a bot think more or less | `cingulate.callBudget` in `bots.json` (the thinking it may spend in a minute); `TRY_HARDER_AT` and `COST` in `packages/region-cingulate/src/control.ts` for every bot |
-| Change when it gives up | What `leave` is: `WORSE`, `JUDGED_AFTER_MS` and the weights of progress in `packages/region-cingulate/src/leave.ts`; when the verdict is "leave it": `LEAVE_AT`, `LEAVE_IT` in `control.ts`; how far `leave` shortens the clock: `LEAVE_SHORTENS` in `packages/neuromodulators/src/serotonin/persistence.ts`; one bot: `cingulate.readers.patience` in `bots.json` (0: the clock alone) |
-| Change when the bot looks inward, or how often it reviews | `INWARD_UNDER` and `inwardNow` in `packages/region-cingulate/src/inward.ts`; `REVIEW_EVERY_MS` in `packages/region-prefrontal/src/prefrontal-region.ts`; what the review is shown: the `review` option where the planner is built in `apps/run-bot/src/brain.ts`; what it is asked: `reviewPrompt` in `packages/engine-claude/src/claude-planner.ts`; off: `cingulate.inward: 0` |
-| Add a reader of control | Give the reader a strength in `CingulateReaders` (`packages/region-cingulate/src/settings.ts`), read `reads("<name>") * control(ws)` where the region is built in `apps/run-bot/src/brain.ts` and keep its old rule for strength 0, and add it to `readBy` there so the trace says what it took |
-| Change what is at stake, or when thought is likely to help | `stake` and `chance` in `playerCingulate` (`apps/run-bot/src/cingulate.ts`) |
-| Add a condition | Write a kind in `packages/minecraft/src/brain/conditions.ts` (how it is written, and a check read from the state) and add it to the list in `playerConditions`; give an example in `conditionsNote` |
-| Change how often the planner is woken | With the cingulate read (`cingulate.readers.planner`): `WAKE_ABOVE` in `packages/region-cingulate/src/cingulate-region.ts` (control above which it is woken) and `LEAVE_IT.trouble` (trouble told with the next plan in turn). The usual time: `everyMs` of the prefrontal area (`USUAL_MS.planner` in `apps/run-bot/src/brain.ts`). By a stuck step or a strong surprise: `URGENT_GAP_MS` in `packages/region-prefrontal/src/prefrontal-region.ts` (the least time between such plans) and `MOST_FAILS`, `MOST_ENDS`, `TIMES_USUAL`, `UNLEARNED_MS` in `packages/region-motor/src/step-run.ts` (when a step counts as stuck; `RETRY_MS` is the wait before a skill that ended at once is offered again) |
-| Change what a step is worth against Jev | The plan's `priority`; `cortex.motor` in `bots.json` (one bot); `MOST_URGENCY` in `packages/region-motor/src/motor-area.ts` (the ceiling) |
-| Protect a goal | Offer it with `protected: true` and a `doneWhen` the vocabulary can read (`ws.setGoal`); the rules are in `packages/basal-ganglia/src/goal-channel.ts` |
-| Give a decider a bigger view | `bots.json`: `thalamus.limits.instinct` or `.prefrontal` (characters of JSON) |
-| Add a reader | Add its region name to `DECIDERS` in `apps/run-bot/src/brain.ts`, give it a limit in `thalamus.limits`, and have it read `ws.view("<name>")` instead of `ws.state` |
-| Change the size of a map cell | `CELL_BLOCKS` in `packages/minecraft/src/brain/place.ts` (an old `map.json` then no longer fits: delete it) |
-| Change what ends an area | `createCellReader` in `brain/place.ts`: the `setting` (open or covered) and `barrier` (door, climb) |
-| Make a bot at home sooner, or never | `bots.json`: `memory.map` (higher: familiar sooner; 0: no map) |
-| Change how far back replay reaches | `BACK` in `packages/memory/src/map-replay.ts` |
-| Change how strongly a feared cell is gone round | `HARM_MS` and `FEARED_CELL` in `packages/memory/src/map-route.ts`; the avoid areas: `AVOID` in `brain/map-routes.ts` |
-| Add a measure for the cerebellum | `measuresOf` in `packages/minecraft/src/brain/cerebellum.ts` (one line), its bounds in `MEASURE_BOUNDS`; if the body must report something new, add it to the note where the movement ends (`primitives/watch.ts`, or `noteJourney` in `locomotion/controller.ts`). Nothing in `region-cerebellum` changes |
-| Add something to a movement's situation key | Sense it in `factsNow` (`primitives/watch.ts`) or in `locomotion/stretches.ts`, add the field to `MovementFacts` (`movements.ts`), and put it in `handKeys`, `legKeys` or `travelKeys` in `brain/cerebellum.ts`, specific keys first |
-| Have a skill's inner movement noted | Wrap the call: `watched(bot, "<primitive name>", { block } or { entity }, () => doX(...), signal)` |
-| Turn one of the cerebellum's readers down or off | Its strength in the bot's `cerebellum` block in bots.json (0 = the fixed rule) |
-| Give the cerebellum's numbers a new reader | A function on `playerCerebellum` (`packages/minecraft/src/brain/cerebellum-readers.ts`) that answers with the fixed rule when untrusted, a strength in `CerebellumSettings` and `READERS` (`settings.ts`), and one line where the reader is built (`loop-mode.ts`, or `brain.ts` for a region) |
-| Change how big a mismatch is, or how long it lasts | `NOTHING`, `FULL_AFTER`, `MISMATCH_FADE_MS`, `LARGE_MISMATCH` in `packages/region-cerebellum/src/mismatch.ts`; how far it raises alarm: `MISMATCH_ALARM` in `apps/run-bot/src/brain.ts` |
-| Change when a journey is late or the bounds of the give-up clock | `SPREADS`, `LATE_FACTOR` in `locomotion/learned-pace.ts`; `LIMIT_BOUNDS` in `packages/region-cerebellum/src/readers.ts` |
-| Change how fast the cerebellum learns, trusts or forgets | `DEFAULT_CEREBELLUM` in `packages/region-cerebellum/src/settings.ts`: `settledRate`, `trusted`, `forgetAfterMs`, `forgetHalfLifeMs`, `expectedAt` |
-| Add a kind of cue for the amygdala | `packages/minecraft/src/brain/amygdala.ts`: write a reader (name it `<type>:<name>`, give it how much it stands out) and list it in `CUE_READERS`. Nothing in `region-amygdala` changes |
-| Add an outcome the amygdala learns from | `playerOutcomes` in `brain/amygdala.ts` (a size from 0 to 1, a sign, and what it points at if the game says) |
-| Make a bot more fearful, or more forgiving | In `bots.json` under `amygdala`: `learn` (how fast anything is learned), `safeHere` (how far a fear is let go where it proved harmless; 0 never), `spread` (how far a new thing starts feared like a similar one). What it is born fearing: `defence.innateThreats`, `reflexes.innateHurts`, `medulla.innateBadFoods`. The rates themselves: `LEARNING` in `packages/region-amygdala/src/learn.ts` (`slowest`, `harmless`, `familiar`); how long things last: `LIMITS` in `association.ts`; how big a hurt feels: `feltSize` in `brain/amygdala.ts` |
-| Add a reader of fear | Read the `fear` signal (or `appeal`, `matters`) where the reader is put together in `apps/run-bot/src/brain.ts`, scaled by a new strength in `AmygdalaReaders` (`packages/region-amygdala/src/settings.ts`). For a yes-or-no about one thing (a block, a food, a kind), add to `PlayerAmygdala` in `apps/run-bot/src/amygdala.ts`: the harm its cue predicts here against `KNOWN_HARM` |
-| Send one reader back to its old rule | `amygdala.readers.<name>: 0` in `bots.json` (`defence`, `wary`, `alarm`, `memory`, `thalamus`, `stress`, `focus`, `blocks`, `foods`) |
-| Change when something counts as known to bring harm | `KNOWN_HARM` in `packages/minecraft/src/defence/threat-record.ts` (a learned threat, a hurtful block, a bad food, a feared place) |
-| Change how alike two kinds of creature are | `DIFFERS` in `packages/minecraft/src/brain/alike.ts`; to compare another type of cue, add its facts in `createAlike` |
-| Add what a memory trigger records | `packages/minecraft/src/brain/memories.ts` (write the trigger, add it to `playerMemories`) |
-| Turn the gate off | `bots.json`: `thalamus.gate: 0` (views are then the nearest few of each kind, by the attention budget) |
-| Make a bot more distractible while it works | `bots.json`: lower `colliculus.fixation` (0: nothing holds its gaze); the size of the brake is `BRAKE` in `region-brainstem/src/fixation.ts` |
-| Change what counts as overhead | `FIELD_BEYOND` in `region-brainstem/src/field.ts` (degrees up and down); what a dive, a fly-over or a small thing is: the `LEAN` table in `lean.ts` |
-| Stop wants drawing the eye | `bots.json`: `colliculus.wants: 0` (a goal's watched kinds still do; `topDown: 0` stops both) |
-| Stop the defence taking the colliculus's advice | `bots.json`: `defence.lean: 0`; no leans at all: `colliculus.fields: 0` |
-| Change what darkness hides | `LOST_IN_DARK` in `region-brainstem/src/darkness.ts`; off: `colliculus.darkness: 0` |
-| Add a reason to refuse an action | `packages/minecraft/src/posture/rules.ts` (`breakReason`, `placeReason` or `moveReason`: return a plain sentence, or null) |
-| Make something new ask the check | Call `postureCheck(bot, "<action>", { kind: "break" \| "place" \| "move", ... })` before acting, and return its reason as the failure |
-| Change what the bot is born knowing about surfaces | `bots.json`: `posture.innateLoose` (an empty list makes it learn every loose block by digging under it) |
-| Change how unsteady affects caution | `CAUTION_FROM_UNSTEADY` in `packages/minecraft/src/brain/locomotion.ts`; a bot's own strength is `posture.unsteady` |
-| Change how steady each kind of footing is | `STEADY` and `BY_EDGES` in `packages/minecraft/src/encode/balance.ts` |
-| Change how many sightings it takes to learn a surface | `SIGHTINGS_TO_LEARN` in `packages/minecraft/src/posture/surfaces.ts` |
-| Change which defence goes with which situation | `chooseDefence` in `packages/region-brainstem/src/defence.ts` (and its base urgencies, `BASE`) |
-| Change the flight distance | `flightDistance` in the same file; a bot's own strength is `defence.flightDistance`, and its bravery is `brainstem.bravery` |
-| Change what counts as "noticed", or where a stage begins | `sizeUp` in `packages/minecraft/src/defence/size-up.ts` |
-| Change what the bot is born knowing about threats | `bots.json`: `defence.innateThreats` (`"game"`, or a list; empty: it learns every threat by being hurt) and `defence.innateNeverFight` |
-| Change how danger is learned | `packages/minecraft/src/defence/threat-record.ts` (the steps, what a bad loss is, how many hits from afar make a shooter) |
-| Change how often, or for how many threats, routes are checked | `packages/minecraft/src/defence/routes.ts`; what is asked of the pathfinder is `packages/minecraft/src/locomotion/route-queries.ts` |
-| Add a defence | A new mode in `chooseDefence`, a rule in `packages/minecraft/src/brain/defence.ts`, and a skill for it |
-| Turn part of the defence circuit off | `bots.json`: set its strength in `defence` to 0 (`freeze`, `avoid`, `cornered`, `flightDistance`, `learnThreats`, `analgesia`, `recuperate`, `reachCheck`) |
-| Add a hard reflex | `packages/minecraft/src/brain/reflexes.ts` (write a rule with `"hard"`, add it to `playerReflexes`). Keep these to what saves the bot's life: nothing can overrule them. |
-| Add a soft reflex | Same file, with `"soft"` and a base urgency. (The defence reflexes are the defence circuit's: see the rows above.) If its skill moves toward or away from a threat, add the skill to `LEANINGS` in `brainstem.ts`. |
-| Add something that startles | `packages/minecraft/src/brain/startle.ts` (write a detector that returns an intensity from 0 to 1 and a source, add it to `createPlayerStartles`) |
-| Make a bot jumpier | `bots.json`: `brainstem.startle` (0 never startles, 1 normal, up to 1.5 jumpy) |
-| Change how fast it gets used to things | `HABITUATION_STEP` in `packages/region-brainstem/src/startle.ts` (startle) or `STEP` in `habituation.ts` (looks); a bot's own strength is `brainstem.habituation` |
-| Change what makes a startle bigger or smaller | `POTENTIATES` and `LIMITS` in `packages/region-brainstem/src/startle.ts`; a bot's strengths are `brainstem.potentiation`, `warning`, `selfCaused` |
-| Prepare an action to go off when startled | In the goal: `ifThen: [{ when, skill, onStartle: true }]` |
-| Add a primitive | `packages/minecraft/src/primitives/`: one file that exports a `do...` function and a skill made with `primitive({ parts, expects, ... })`; add it to `primitives` in `index.ts` and a scene to `apps/run-bot/scripts/primitive-check/scenes.ts` |
-| Make a skill act on the body | Call a primitive's `do...` function. Never call the bot's action methods outside `primitives/` (the doorway rule fails the build's tests). |
-| Add a locomotion pattern | `packages/minecraft/src/locomotion/`: one small file like `swim.ts`, a name in `types.ts`, and a branch in `patterns.ts` (the slot is marked) |
-| Change what sets speed or caution | `packages/minecraft/src/brain/locomotion.ts` (`driveFrom`); a bot's strengths are in `bots.json` under `locomotion` |
-| Change the gaits | `packages/minecraft/src/locomotion/gait.ts` |
-| Change stuck detection or recovery | `packages/minecraft/src/locomotion/feel.ts` (when, and in what order) and `recover.ts` (what each correction does) |
-| Change the pathing rules | `packages/minecraft/src/locomotion/rules.ts` (normal and careful) |
-| Make a skill travel | Call `ctx.locomotion.goTo`, `follow` or `awayFrom`. Never touch `bot.pathfinder` outside `locomotion/`. |
-| Add a target format | `packages/minecraft/src/target.ts` (parse) and `resolve-target.ts` (resolve) |
-| Change what `changes` reports | `packages/minecraft/src/primitives/snapshot.ts` |
-| Add a learned skill by hand | `data/<bot>/learned-skills.json` |
-| Make a bot a heavier sleeper | `bots.json`: `arousal.wakeThreshold` (0.5 is usual; higher takes more to wake) |
-| Change when it goes to bed | `BEDTIME` and `URGENCY` in `packages/region-brainstem/src/bedtime.ts`; how sleepy night and tiredness make it is `SLEEPY` in `arousal.ts`; a bot's strengths are `arousal.bedtime` and `arousal.sleepPressure` |
-| Add something that wakes it | Nothing to list: anything that raises `startle`, `pain`, alarm, `threat` or the medulla's `urge` wakes it once it is stronger than depth × 0.6. To add a new kind, add it to `wakeDrive` in `arousal.ts` |
-| Change which skill is bed, or what counts as restful | `packages/minecraft/src/brain/reticular.ts` |
-| Change why sleep is not possible | `sleepProblem` in `packages/minecraft/src/skills/sleep.ts` |
-| Change how low arousal slows the deciding layers | `rateOf` in `arousal.ts`; the usual intervals are `USUAL_MS` in `apps/run-bot/src/brain.ts`; a bot's strength is `arousal.gate` |
-| Change a bot's bravery | `bots.json`: `brainstem.bravery` (0 timid, 1 brave) |
-| Turn part of the brainstem off | `bots.json`: set its strength in `brainstem` to 0 |
-| Add a need | `packages/minecraft/src/brain/needs.ts`: write its level with `need(...)` (or `fromBody(...)` for one of the medulla's signals) and add it to `playerNeeds` (or `bodyNeeds`). Dopamine, serotonin, noradrenaline and the arbiter follow it with no further code. |
-| Change a target, or what moves it | `FOOD_STOCK_TARGET`, `TORCH_TARGET` and the `TARGET_ADJUSTMENTS` table in the same file; how running out raises it is `LEARNING` in `packages/region-hypothalamus/src/targets.ts`; a bot's strengths are `drives.targets` and `drives.learnTargets` |
-| Make a bot prepare earlier | `AHEAD` in `packages/region-hypothalamus/src/ahead.ts` (how far ahead, and how much a projection presses); what is known to be coming is `COMING` in `needs.ts`; dusk's length is `CLOCK` in `clock.ts`; a bot's strengths are `drives.lookAhead` and `drives.clock` |
-| Make a bot more anxious | `STRESS` in `packages/region-hypothalamus/src/stress.ts` (how fast it builds and fades); a bot's strengths are `drives.stress`, `patience.stress` and `arousal.stress` |
-| Change how much a need weighs | `bots.json`: `drives.weights` (by class) or `drives.weight` (one need by name) |
-| Change when a need is desperate, or how sticky the top drive is | `COMPETE` in `packages/region-hypothalamus/src/compete.ts` |
-| Add a reward for something that happens | `packages/minecraft/src/brain/rewards.ts` (write a rule, add it to `playerRewards`) |
-| Change the scorebook's situation labels | `packages/minecraft/src/brain/situation-labels.ts` |
-| Change what the outlook or alarm follow | Nothing to list: both follow the needs. Add or change a need (above). |
-| Change what moves search | The `searchInputs` list of the noradrenaline region in `apps/run-bot/src/brain.ts` (an input is `{ name, read }`, see `search.ts`) |
-| Add or remove a focus input | `packages/minecraft/src/brain/focus.ts` (edit `playerFocus`) |
-| Change what the bot remembers | `packages/minecraft/src/brain/memories.ts` (edit `playerMemories`) |
-| Change what Jev is asked | `packages/minecraft/src/player-questions.ts` or `src/brain/instinct.ts` |
-| Change what the planner sees | `packages/minecraft/src/brain/situation.ts` |
-| Add or change a rule about who wins | A term: one small file in `packages/basal-ganglia/src/terms/`, listed in `createArbiter` in `apps/run-bot/src/brain.ts`. What the terms read is in `apps/run-bot/src/selection-inputs.ts`. Check with `pnpm replay-selection <logs>` |
-| Make reflexes stronger against the deciders | `selection.bodyFirst` in `bots.json` (0 to 1), or `BODY_FIRST` in `packages/basal-ganglia/src/terms/body-first.ts` for every bot |
-| Add a channel | One entry in `CHANNELS` in `apps/run-bot/src/body-channels.ts` (the executor has one place beside the main skill, so a third channel also needs a place there) |
-| Make a bot more a creature of habit | `selection.habits` (how fast they form) and `selection.habit.blind` in `bots.json`; the thresholds are `HABIT` in `packages/basal-ganglia/src/habits.ts` |
-| Change what counts as "nothing notable" for a habit | `notable` in `apps/run-bot/src/habits.ts` |
-| Change a bot's temperament | `bots.json` |
-| Turn a region off | Run with `--regions reflex,instinct` (no code change) |
-| Add a new region | See below |
+| Tune bot temperament or toggle features | `bots.json` (validated in `apps/run-bot/src/bot-config.ts`; override file via `FAMILIAR_BOTS_FILE`). |
+| Lesion regions at runtime | Pass `--regions reflex,medulla,instinct` on `pnpm start` (no code edit; `-hold` pairs follow their cortical `Area`). |
+| Change innate harmful blocks, bad foods, loose blocks, or threats | `bots.json`: `reflexes.innateHurts`, `medulla.innateBadFoods`, `posture.innateLoose`, `defence.innateThreats` (`"game"` or list), `defence.innateNeverFight`. |
+| Add a survival, protective, or defence reflex | Hard/soft survival: `packages/minecraft-brain/src/reflexes.ts` (`playerReflexes`, `LEANINGS` in `brainstem.ts`). Protective: `protective-reflexes.ts` + `ReflexSettings` + `REFLEX_SKILLS`. Defence mode: `chooseDefence` (`packages/region-brainstem/src/defence.ts`) + `size-up.ts` + `packages/minecraft-brain/src/defence.ts`. |
+| Add a startle detector or prepare a `StartReact` action | Detector: `createPlayerStartles` in `packages/minecraft-brain/src/startle.ts` (tuning in `region-brainstem/src/startle.ts`). Prepared action: `ifThen: [{ when, skill, onStartle: true }]` on `Goal`. |
+| Add an upkeep urge, cure, or vital sign | Urge/cure/sickness: `medullaUrges`, `CURES`, `SICKNESS`, `MedullaSettings` in `packages/minecraft-brain/src/medulla.ts`. Vital sign: `Vitals` & signal in `region-brainstem/src/medulla-region.ts` + `signals.ts` and `playerVitals` in `medulla.ts`. |
+| Change bedtime, wake sensitivity, or decider rate gating | `arousal.wakeThreshold`, `bedtime`, `sleepPressure`, `gate` in `bots.json`; formulas in `packages/region-brainstem/src/arousal.ts` (`SLEEPY_NIGHT`, `WAKE_FACTOR`, `rateOf`), `bedtime.ts`, `packages/minecraft-brain/src/reticular.ts`, and `skills/sleep.ts`. |
+| Add or tune a homeostatic need or moving target | `packages/minecraft-brain/src/needs.ts` (`playerNeeds`, `bodyNeeds`, `socialNeeds`, `TARGET_ADJUSTMENTS`). Target learning/projection/clock/stress/competition in `packages/region-hypothalamus/src/` (`targets.ts`, `ahead.ts`, `clock.ts`, `stress.ts`, `compete.ts`). |
+| Add a thalamic channel, modulator, or view reader | Channel: `CHANNEL_BASE`, `splitState`, `assemble` in `packages/minecraft-brain/src/thalamus-channels.ts`. Priority/gate: `WEIGHTS` in `region-thalamus/src/priority.ts` and `gate.ts`. Reader: `DECIDERS` in `apps/run-bot/src/brain.ts` + `thalamus.limits`. |
+| Tune colliculus salience, leans, darkness, or scanning | Weights/threshold in `bots.json` (`colliculus`); physical features in `packages/minecraft-brain/src/colliculus.ts` (`featuresOf`) and `glance.ts`; `LEAN` table in `region-brainstem/src/lean.ts`; sounds in `packages/minecraft/src/senses.ts` (`LOUD`). |
+| Add a posture check rule or surface rule | `breakReason`, `placeReason`, `moveReason` in `packages/minecraft/src/posture/rules.ts`; footing scores in `encode/balance.ts`; surface thresholds in `posture/surfaces.ts`. |
+| Add a primitive, skill, or locomotion pattern | Primitive: export `do*` + `primitive(...)` in `packages/minecraft/src/primitives/`, register in `primitives/index.ts`, add scene in `scripts/primitive-check/scenes.ts`. Skill: compose `do*` (wrapped in `watched()` for inner movements) and `ctx.locomotion` in `packages/minecraft/src/skills/`. Pattern: `packages/minecraft/src/locomotion/patterns.ts`. |
+| Change map cell size, area boundaries, or route replay | `CELL_BLOCKS` and `createCellReader` in `packages/minecraft-brain/src/place.ts` (delete stale `map.json` if `CELL_BLOCKS` changes); `BACK` in `packages/memory/src/map-replay.ts`; `HARM_MS`/`AVOID` in `map-route.ts` and `map-routes.ts`. |
+| Add an amygdala cue, outcome, or reader | `CUE_READERS` and `playerOutcomes` in `packages/minecraft-brain/src/amygdala.ts`; similarity in `alike.ts`; reader wiring in `AmygdalaReaders`, `player-amygdala.ts`, and `apps/run-bot/src/brain.ts` (`KNOWN_HARM` in `threat-record.ts`). |
+| Add a cerebellar measure, situation key, or reader | `measuresOf`, `MEASURE_BOUNDS`, and `handKeys`/`legKeys`/`travelKeys` in `packages/minecraft-brain/src/cerebellum.ts` + `MovementFacts` (`movements.ts`); reader in `cerebellum-readers.ts` + `CerebellumSettings`. |
+| Add an insula feeling or unexplained-change cause | `FEELINGS`, `RESTATED`, and `playerExplains` in `packages/minecraft-brain/src/insula.ts`; drift thresholds in `packages/region-insula/src/unease.ts`. |
+| Add a trouble source or cingulate reader | `troubleSources`, `SAID`, `stake`, `chance` in `packages/minecraft-brain/src/cingulate.ts`; thresholds in `packages/region-cingulate/src/control.ts`, `leave.ts`, `inward.ts`; readers in `CingulateReaders` and `apps/run-bot/src/brain.ts`. |
+| Add a cortical `Area`, `Condition`, or tune `worth`/`check`/chunks | `Area`: `packages/neocortex/src/area.ts`, add to `LADDER` and `areaRegions` in `apps/run-bot/src/brain.ts`. `Condition`: `packages/minecraft-brain/src/conditions.ts`. Prefrontal `worth`/`check`/notes: `packages/region-prefrontal/src/` and `engine-claude`. Chunks/retirement: `region-motor/src/chunks.ts` and `apps/run-bot/src/learned-skills.ts`. |
+| Tune frontopolar branching, prospective cues, or arbitration | `DETOUR_BUDGET_MS`, `OVERRUN_WAKE` (`branch.ts`), `PROSPECTIVE_URGENCY` (`prospective.ts`), `EXPLORE_AFTER_MS`, `EXPLORE_WAKE` (`alternative.ts`), `DELIBERATE_YIELDS_AT` (`arbitrate.ts`) in `packages/region-frontopolar/src/`, and `frontopolar` in `bots.json`. |
+| Tune language comprehension, lexical grounding, Broca speech, or inner speech | `bots.json` under `language`; `wernicke.ts`, `lexicon.ts`, `broca.ts`, `inner-speech.ts` in `packages/region-language/src/`, and `packages/minecraft-brain/src/language.ts`. |
+| Tune oxytocin bonding, joint attention, or joint goals | `bots.json` under `oxytocin` and `tpj`; `joint-attention.ts`, `joint-goal.ts` (`packages/region-tpj/src/`), `effects.ts` (`packages/neuromodulators/src/oxytocin/`), and `packages/minecraft/src/skills/social.ts`. |
+| Add or modify a basal-ganglia selection term or habit guard | Term in `packages/basal-ganglia/src/terms/`, inputs in `packages/minecraft-brain/src/selection-inputs.ts`, wired in `createArbiter` (`apps/run-bot/src/brain.ts`); habit guards in `notable` (`packages/minecraft-brain/src/habits.ts`). |
+
+---
 
 ## Adding a new region
 
-(For a deciding part of the cortex, write an `Area` instead: see "Add an area" under Common changes.)
+(For a cortical deciding module, implement `Area` from `@familiar/neocortex` and add it to `LADDER` instead.)
 
-1. Copy `packages/region-reflex` to `packages/region-<name>` and rename it in `package.json`.
-2. Write a function that returns a `Region`:
+1. Copy `packages/region-reflex` to `packages/region-<name>` and update `name` in `package.json`.
+2. Export a factory returning a `Region`:
    ```ts
    export function createMyRegion(): Region {
      return {
-       name: "amygdala",
-       layer: 1,       // speed rank: lower is faster and wins ties
-       everyMs: 0,     // 0 = every tick; e.g. 5000 = in the background every 5 s
+       name: "my-region",
+       layer: 0,       // speed rank: lower is faster and wins ties
+       everyMs: 0,     // 0 = inside every tick; > 0 = background interval in ms
        run(ws) {
-         const fear = ws.signals.in_danger?.value ?? 0;
-         ws.setSignal("fear", fear);   // share something with other regions
-         return { proposals: [], trace: { fear } };   // trace is saved in the log
+         const danger = ws.signals.threat?.value ?? 0;
+         ws.setSignal("my_signal", danger);
+         return { proposals: [], trace: { danger } };
        },
      };
    }
    ```
-3. Add the package to the root `tsconfig.json` and to `apps/run-bot` (`package.json` and `tsconfig.json`), then run `pnpm install`.
-4. Add one line to `apps/run-bot/src/brain.ts`.
+3. Reference the package in root `tsconfig.json` and `apps/run-bot` (`package.json`, `tsconfig.json`), place any Minecraft adapter in `packages/minecraft-brain/src/`, and run `pnpm install`.
+4. Add one entry to `createBrain` in `apps/run-bot/src/brain.ts`.
 
-## Running
+---
+
+## Running and live verification
+
+### Running the bot (`apps/run-bot`)
 
 ```sh
-pnpm start -- --engine jev --planner claude          # full brain
-pnpm start -- --regions reflex,instinct              # without the prefrontal cortex
-pnpm start -- --engine jev --primitives              # let Jev choose primitives too
-pnpm start -- --regions reflex,brainstem --manual    # reflexes only; type "do <skill> [target]" to drive the body by hand
-pnpm start -- --engine jev --same-time               # only with selection.channels 0: let a look run alongside a skill that leaves the head free
-pnpm start -- skill break_block --target dir:forward # run one skill or primitive and print what it changed
-pnpm start -- --plan '{"goal":"Explore","ifThen":[{"when":"creeper","skill":"flee"}]}'   # a fixed plan for the echo planner
-pnpm start -- --engine echo --choices '[{"when":"carrying 1 bread","choose":"eat"}]'      # the echo engine choosing by fixed rules (conditions), with no model
-pnpm start -- --plan '{"goal":"Fetch bread","steps":[{"text":"go to the chest","skill":"go_to","target":"nearest:chest","doneWhen":"within 3 of chest"}]}'   # a step the motor area carries out
+pnpm start -- --engine jev --planner claude          # full brain (requires TYPESAFE_API_KEY and ANTHROPIC_API_KEY in .env)
+pnpm start -- --regions reflex,instinct              # lesion run without prefrontal/subcortical extras
+pnpm start -- --engine jev --primitives              # include the 19 primitives on Jev's menu
+pnpm start -- --regions reflex,brainstem --manual    # reflexes only; drive via stdin: "do <skill> [target]" / "stop"
+pnpm start -- --engine jev --same-time               # with selection.channels 0: allow look_at alongside head-free skills
+pnpm start -- skills                                 # list all registered skills
+pnpm start -- skill break_block --target dir:forward # run a single skill/primitive (--interrupt-after s, --linger s, --wants item:n)
+pnpm start -- --plan '{"goal":"Explore","ifThen":[{"when":"creeper","skill":"flee"}]}'   # fixed plan (or JSON array) for echo planner
+pnpm start -- --engine echo --choices '[{"when":"carrying 1 bread","choose":"eat"}]'      # deterministic condition-driven echo engine
+pnpm start -- --plan '{"goal":"Fetch bread","steps":[{"text":"go to the chest","skill":"go_to","target":"nearest:chest","doneWhen":"within 3 of chest"}]}'
 ```
 
-`--planner claude` needs `ANTHROPIC_API_KEY` in `.env`. `--engine jev` needs `TYPESAFE_API_KEY`.
+All commands also accept `--host <host>` (`localhost`), `--port <port>` (`25565`), and `--name <bot>` (`Player`).
+
+### Build, unit tests, offline replays, and live server checks (`package.json`)
+
+Prefix any live check with `LIVE_OUTPUT=<file>` to capture console output.
+
+| Command | Purpose |
+|---|---|
+| `pnpm build` / `pnpm lint` / `pnpm test` | Build all packages (`tsc -b`), typecheck tests, and run Vitest unit/behaviour suites (including single-doorway rules). |
+| `pnpm region-demo [all \| <id ...>]` | **14-region 1st-person AI POV Lesion-OFF vs Intact-ON A/B test suite** with live Bossbar/Scoreboard neural HUD and optional MP4 capture (`--no-pause`, `--record [file.mp4]`, `--record-dir <dir>`, `--headless`, `--only-on`, `--third-person`, `--viewer <name>`). Scene IDs: `neuromodulators`, `reflex`, `medulla`, `brainstem`, `hypothalamus`, `colliculus`, `thalamus`, `basal-ganglia`, `amygdala`, `cerebellum`, `neocortex`, `cingulate`, `frontopolar`, `tpj`. |
+| `pnpm demo` | Interactive multi-scene showcase (`apps/run-bot/scripts/demo.ts`). |
+| `pnpm skill-check` / `pnpm skill-check:skills` | Live verification of all 19 primitives (`primitive-check.ts`) and composite skills (`skill-check.ts`). |
+| `pnpm reflex-check` / `pnpm startle-check` / `pnpm defence-check` / `pnpm reaction-check` | Live brainstem, protective withdrawal, graded startle, and PAG defence suites (`pnpm reaction-report <log>`). |
+| `pnpm medulla-check` / `pnpm posture-check` / `pnpm locomotion-check` | Live upkeep/bad-food, balance/refusal/surface-learning, and gait/stuck-recovery suites. |
+| `pnpm arousal-check` / `pnpm drives-check` / `pnpm colliculus-check` / `pnpm thalamus-check` | Live reticular sleep/wake, hypothalamic needs, 2D colliculus map, and thalamic gating/burst suites. |
+| `pnpm neuro-check` / `pnpm dopamine-check` / `pnpm serotonin-check` / `pnpm noradrenaline-check` / `pnpm acetylcholine-check` | Offline combined neuromodulator check plus per-modulator live server suites. |
+| `pnpm map-check` / `pnpm amygdala-check` / `pnpm cerebellum-check` / `pnpm selection-check` | Live hippocampal map/replay, amygdala conditioning (`pnpm shadow-check`, `pnpm shadow-report`), cerebellar forward-model (`pnpm cerebellum-shadow`, `pnpm cerebellum-report`), and basal-ganglia/striatum suites. |
+| `pnpm monitor-check` / `pnpm cortex-check` / `pnpm jev-smoke` | Live insula/cingulate (`inward`, `leave`, `changeable`), cortical (`plan`, `stuck`, `notes`, `veto`, `stack`, `check`, `worth`, `claude`), and Jev engine smoke checks. |
+| `pnpm replay-needs` / `pnpm replay-views` / `pnpm replay-cortex` / `pnpm replay-selection` | Deterministic offline log replays verifying hypothalamic readers, thalamic views, cortical areas, and basal-ganglia arbitration. |
+| `pnpm brain-report <log>` / `pnpm check-log <log>` | Comprehensive per-region telemetry summary across any `.jsonl` run log and structural log validator. |
+
+---
 
 ## Logs (for research)
 
-Each tick is one line in `logs/player-<time>.jsonl`. Each line holds every region's proposals,
-timing, errors and trace (Jev's questions and answers, the planner's situation and plan, which
-reflexes fired (kind, base urgency, gain, final urgency), startles, loaded responses, rewards and
-surprises, each dial's inputs, memories recorded), plus the winner,
-the goal and all signals. That makes it easy to ask questions like "how often did a reflex
-override instinct?"
+Every tick appends one JSON object to `logs/player-<time>.jsonl` (`TickLog`), recording the encoded `state`, every region's `proposals`, execution `ms`, errors, and `trace` (questions/answers, prompts/plans/reviews, fired reflexes with `base`/`gain`/`urgency`, startles, defence modes, vitals/urges, needs, feelings, trouble/verdicts, frontopolar readings, language readings, social/TPJ readings, cerebellar errors, amygdala updates), full basal-ganglia `selection` scores across channels, `winner`, `alongside`, `goal` / `setAside` / `goalEvents`, `signals`, `skillEvents`, and death diagnostics (`defenceBeforeDeath`, `defenceOverruledBeforeDeath`).
 
-Things we noticed that may need attention later are in [findings.md](findings.md).
+Open behavioural observations and follow-up notes are tracked in [findings.md](findings.md).

@@ -13,39 +13,6 @@
   "references": [
     {
       "path": "../contracts"
-    },
-    {
-      "path": "../memory"
-    },
-    {
-      "path": "../neuromodulators"
-    },
-    {
-      "path": "../region-brainstem"
-    },
-    {
-      "path": "../region-instinct"
-    },
-    {
-      "path": "../region-reflex"
-    },
-    {
-      "path": "../region-hypothalamus"
-    },
-    {
-      "path": "../region-amygdala"
-    },
-    {
-      "path": "../region-cerebellum"
-    },
-    {
-      "path": "../region-thalamus"
-    },
-    {
-      "path": "../neocortex"
-    },
-    {
-      "path": "../region-insula"
     }
   ]
 }

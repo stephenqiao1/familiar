@@ -25,6 +25,7 @@ export interface GoalChannelOptions {
 
 /** Whether every step of a goal that has steps is finished. */
 const stepsFinished = (goal: Goal) => goal.steps.length > 0 && goal.stepsDone >= goal.steps.length;
+const nowOf = (ws: Workspace) => (ws.state && ws.state.timestamp > 0 ? ws.state.timestamp : Date.now());
 
 /** The goal channel as the workspace asks it: why the standing goal is kept (in words), or null when the offered one replaces it. */
 export function createGoalChannel(options: GoalChannelOptions): (offered: Goal, standing: Goal, ws: Workspace) => string | null {
@@ -33,7 +34,7 @@ export function createGoalChannel(options: GoalChannelOptions): (offered: Goal, 
     if (!(strength > 0)) return null;
     const done = options.done(standing, ws);
     // A goal nobody can tell is finished cannot be protected: it would never give way.
-    if (standing.protected && done === false && Date.now() - standing.setAt < protectedMostMs) return `the goal "${standing.text}" is protected until: ${standing.doneWhen}`;
+    if (standing.protected && done === false && nowOf(ws) - standing.setAt < protectedMostMs) return `the goal "${standing.text}" is protected until: ${standing.doneWhen}`;
     if (done || stepsFinished(standing) || offered.setBy === standing.setBy) return null;
     const needed = standing.priority - (1 - strength);
     return offered.priority >= needed ? null : `its priority (${offered.priority}) is below the standing goal's (${standing.priority})`;
@@ -94,6 +95,6 @@ export function createGoalStack(options: GoalStackOptions): GoalStack {
       if (offered.setBy === standing.setBy && (under.length > 0 || offered.text === standing.text)) return "revise";
       return under.length + 2 <= depth ? "aside" : "revise";
     },
-    finished: (goal, ws) => options.done(goal, ws) === true || stepsFinished(goal) || (goal.protected && Date.now() - goal.setAt >= (options.protectedMostMs ?? PROTECTED_MOST_MS)),
+    finished: (goal, ws) => options.done(goal, ws) === true || stepsFinished(goal) || (goal.protected && nowOf(ws) - goal.setAt >= (options.protectedMostMs ?? PROTECTED_MOST_MS)),
   };
 }

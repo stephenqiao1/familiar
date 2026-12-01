@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Vec3 } from "vec3";
-import { DEFAULT_POSTURE } from "../brain/posture.js";
+import { DEFAULT_POSTURE } from "./settings.js";
 import { fakeTraveller } from "../locomotion/fake.test-helper.js";
 import { setUpPosture } from "./install.js";
 import { surfaceKind } from "./surfaces.js";

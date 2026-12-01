@@ -5,11 +5,13 @@ import { access, copyFile, mkdir, readFile, rename, writeFile } from "node:fs/pr
 import { dirname } from "node:path";
 import { parseLearnedSkills, type LearnedSkill } from "@familiar/core";
 import { createMap, createMemory, type Fact, type KnownPlace, type MapOptions, type MapStore, type Memory, type MemoryOptions, type MemoryStore, type SavedMap } from "@familiar/memory";
-import { createChestMemory, type ChestMemory, type ChestRecord, type SurfaceCounts, type ThreatEntries } from "@familiar/minecraft";
+import { createChestMemory, type ChestMemory, type ChestRecord, type SurfaceCounts } from "@familiar/minecraft";
+import type { ThreatEntries } from "@familiar/minecraft-brain";
 import { createAssociations, isAssociation, type Associations, type AssociationStore } from "@familiar/region-amygdala";
 import { createModels, isModel, type ModelStore } from "@familiar/region-cerebellum";
 import { createTargetMemory, type TargetMemory } from "@familiar/region-hypothalamus";
-import { createNoveltyMemory, createScorebook, type NoveltyMemory, type SavedScore, type Scorebook } from "@familiar/neuromodulators";
+import { createBondStore, createNoveltyMemory, createScorebook, type BondStore, type NoveltyMemory, type SavedBond, type SavedScore, type Scorebook } from "@familiar/neuromodulators";
+import { createGroundedLexicon, type GroundedLexicon, type GroundedLexiconEntry } from "@familiar/region-language";
 
 // What each bot has learned and remembers, kept between runs, one folder per bot. A missing or
 // broken file means starting fresh.
@@ -32,6 +34,8 @@ export const notesFile = (bot: string) => `data/${bot}/notes.json`;
 export const learnedSkillsFile = (bot: string) => `data/${bot}/learned-skills.json`;
 /** The chains that have finished steps, and how often each: what learned skills are made from. */
 export const chainsFile = (bot: string) => `data/${bot}/chains.json`;
+export const bondsFile = (bot: string) => `data/${bot}/bonds.json`;
+export const lexiconFile = (bot: string) => `data/${bot}/lexicon.json`;
 
 /** What the bot has learned about how much is enough: need → how many times the usual, and when. A missing file means nothing yet; a broken entry is left out. */
 export async function loadTargets(file: string): Promise<TargetMemory> {
@@ -314,4 +318,54 @@ export async function loadHabits(file: string): Promise<HabitEntries> {
 
 export async function saveHabits(habits: HabitEntries, file: string): Promise<void> {
   await writeJson(file, habits);
+}
+
+/** Parochial partner bonds (`data/<bot>/bonds.json`). A missing or unreadable file means no prior bonds. */
+export async function loadBonds(file: string): Promise<BondStore> {
+  const raw = await readJson(file);
+  const entries = raw !== null && typeof raw === "object" && !Array.isArray(raw) ? Object.entries(raw as Record<string, Partial<SavedBond>>) : [];
+  const valid = entries.filter(([, b]) => typeof b?.trust === "number" && typeof b.familiarity === "number" && typeof b.reciprocity === "number" && typeof b.lastSeen === "number") as [string, SavedBond][];
+  return createBondStore(Object.fromEntries(valid));
+}
+
+export async function saveBonds(bonds: BondStore, file: string): Promise<void> {
+  await writeJson(file, bonds.entries());
+}
+
+/** Grounded lexicon (`data/<bot>/lexicon.json`), backward-compatible with `{ word, referent, uses, lastUsedAt }`. */
+export async function loadLexicon(file: string): Promise<GroundedLexicon> {
+  const raw = await readJson(file);
+  const entries = raw !== null && typeof raw === "object" && !Array.isArray(raw) ? Object.entries(raw as Record<string, Partial<GroundedLexiconEntry>>) : [];
+  const valid = entries
+    .filter(
+      ([, e]) =>
+        typeof e?.word === "string" &&
+        (e.referent === null || e.referent === undefined || typeof e.referent === "string") &&
+        typeof e.uses === "number" &&
+        typeof e.lastUsedAt === "number",
+    )
+    .map(([k, e]) => {
+      const associations =
+        e.associations && typeof e.associations === "object" && !Array.isArray(e.associations)
+          ? (Object.fromEntries(
+              Object.entries(e.associations).filter(([, n]) => typeof n === "number" && Number.isFinite(n) && n >= 0),
+            ) as Record<string, number>)
+          : undefined;
+      return [
+        k,
+        {
+          word: e.word!,
+          referent: e.referent ?? null,
+          uses: e.uses!,
+          lastUsedAt: e.lastUsedAt!,
+          ...(associations && Object.keys(associations).length > 0 ? { associations } : {}),
+          ...(typeof e.confidence === "number" && Number.isFinite(e.confidence) ? { confidence: e.confidence } : {}),
+        },
+      ] as [string, GroundedLexiconEntry];
+    });
+  return createGroundedLexicon(Object.fromEntries(valid));
+}
+
+export async function saveLexicon(lexicon: GroundedLexicon, file: string): Promise<void> {
+  await writeJson(file, lexicon.entries());
 }

@@ -6,11 +6,13 @@ import { DEFAULT_SELECTION, NO_SELECTION, type SelectionSettings } from "@famili
 import type { Answer, Candidate, DecisionEngine, Plan, Planner, PlanRequest, Question, Skill, SkillEvent, State } from "@familiar/contracts";
 import { createChainSkill, createWorkspace } from "@familiar/core";
 import { createMap, createMemory, createPlaceKeeper, createTrail, type MapStore } from "@familiar/memory";
-import { createCellReader, createChestMemory, DEFAULT_DEFENCE, playerConditions, targetAsKind, RETREAT_GOAL, SCHEMA_VERSION, type DefenceSettings, type MinecraftStateData } from "@familiar/minecraft";
+import { createChestMemory, SCHEMA_VERSION, type MinecraftStateData } from "@familiar/minecraft";
+import { createCellReader, DEFAULT_DEFENCE, playerConditions, RETREAT_GOAL, targetAsKind, type DefenceSettings } from "@familiar/minecraft-brain";
 import { DEFAULT_CORTEX, NO_CORTEX, type CortexSettings } from "@familiar/neocortex";
 import { createNotes, type Notes } from "@familiar/region-prefrontal";
 import { DEFAULT_INSULA, NO_INSULA, type InsulaSettings } from "@familiar/region-insula";
 import { DEFAULT_CINGULATE, NO_CINGULATE, SHADOW_CINGULATE, type CingulateSettings } from "@familiar/region-cingulate";
+import { SHADOW_FRONTOPOLAR, type FrontopolarSettings } from "@familiar/region-frontopolar";
 import { createChunks } from "@familiar/region-motor";
 import { createLearnedStore } from "./learned-skills.js";
 import {
@@ -109,7 +111,7 @@ const SKILLS = [
 ];
 
 /** The whole brain on one workspace, one tick at a time. The engine prefers the running skill, else idles. */
-function bot(options: { brainstem?: Partial<BrainstemSettings>; colliculus?: Partial<ColliculusSettings>; thalamus?: Partial<ThalamusSettings>; defence?: Partial<DefenceSettings>; arousal?: Partial<ArousalSettings>; drives?: DriveSettings; only?: string[]; spread?: Record<string, number>; engineFails?: boolean; plan?: Plan; sameTime?: boolean; selection?: SelectionSettings; skills?: Skill<null>[]; amygdala?: AmygdalaOptions; cerebellum?: CerebellumOptions; cortex?: CortexSettings; plans?: (request: PlanRequest) => Plan; usualMs?: (skill: string) => number | null; map?: MapStore; notes?: Notes; insula?: InsulaSettings; cingulate?: CingulateSettings; chunks?: boolean; names?: { name: string; description: string } } = {}) {
+function bot(options: { brainstem?: Partial<BrainstemSettings>; colliculus?: Partial<ColliculusSettings>; thalamus?: Partial<ThalamusSettings>; defence?: Partial<DefenceSettings>; arousal?: Partial<ArousalSettings>; drives?: DriveSettings; only?: string[]; spread?: Record<string, number>; engineFails?: boolean; plan?: Plan; sameTime?: boolean; selection?: SelectionSettings; skills?: Skill<null>[]; amygdala?: AmygdalaOptions; cerebellum?: CerebellumOptions; cortex?: CortexSettings; plans?: (request: PlanRequest) => Plan; usualMs?: (skill: string) => number | null; map?: MapStore; notes?: Notes; insula?: InsulaSettings; cingulate?: CingulateSettings; frontopolar?: FrontopolarSettings; chunks?: boolean; names?: { name: string; description: string } } = {}) {
   // A list of its own: it grows when the bot saves a skill for itself.
   const skills = [...(options.skills ?? SKILLS)];
   const chains = createChunks();
@@ -168,8 +170,9 @@ function bot(options: { brainstem?: Partial<BrainstemSettings>; colliculus?: Par
       ...(options.usualMs ? { usualMs: options.usualMs } : {}),
       ...(options.notes ? { notes: options.notes } : {}),
       ...(options.insula ? { insula: options.insula } : {}),
-      // Unless a test says otherwise the cingulate is in shadow: these tests are about each region's own rule, and the readers have their own tests below.
+      // Unless a test says otherwise the cingulate and frontopolar cortex are in shadow: these tests are about each region's own rule, and the readers have their own tests.
       cingulate: options.cingulate ?? SHADOW_CINGULATE,
+      frontopolar: options.frontopolar ?? SHADOW_FRONTOPOLAR,
       ...(options.chunks ? { chunks: { chains, targetAsKind, learned } } : {}),
       // With a map, the hippocampus keeps the place and the sensory area reads what is usual there.
       ...(options.map ? { place: createPlaceKeeper({ map: options.map, trail: createTrail(), cellOf: cells.cellOf, barrier: cells.barrier, replay: 0 }), usual: options.map } : {}),
@@ -822,15 +825,14 @@ describe("balance and posture through the real brain", () => {
 });
 
 describe("the medulla through the real brain", () => {
-  const VITAL_SIGNS = ["air", "hunger", "pain", "hurt", "sick", "cold", "tired", "reserve", "vitals"];
+  const VITAL_SIGNS = ["air", "hunger", "hurt", "sick"];
   const WITHOUT_MEDULLA = ["reflex", "brainstem", "acetylcholine", "dopamine", "noradrenaline", "hippocampus", "instinct", "serotonin", "prefrontal"];
   const diving = (air: number) => ({ self: { inWater: true, air } });
 
-  it("shares the vital signs every tick", async () => {
+  it("shares the four vanilla-accessible vital signs every tick", async () => {
     const { tick, value } = bot();
-    await tick({ self: { health: 10, food: 5, air: 14, effects: ["poison"], sinceSleepMinutes: 2160, saturation: 0 } });
-    expect([value("hurt"), value("hunger"), value("air"), value("sick"), value("tired"), value("reserve")]).toEqual([0.5, 0.75, expect.closeTo(0.3), 1, 0.5, 0]);
-    expect(value("vitals")).toBeLessThan(0.15); // poisoned: the worst reading decides it
+    await tick({ self: { health: 10, food: 5, air: 14, effects: ["poison"] } });
+    expect([value("hurt"), value("hunger"), value("air"), value("sick")]).toEqual([0.5, 0.75, expect.closeTo(0.3), 1]);
   });
 
   it("the urge to breathe grows with the need, and surfaces the bot before the hard limit", async () => {
@@ -977,22 +979,22 @@ describe("the defence circuit through the real brain", () => {
     expect(cannot.later).toBeLessThan(0.05);
   });
 
-  it("pain is dulled while fleeing or fighting and felt afterwards; the hard reflexes still see the damage", async () => {
+  it("hurt is dulled while fleeing or fighting and felt afterwards; the hard reflexes still see the damage", async () => {
     const run = async (analgesia: number) => {
       const { tick, value } = bot({ defence: { analgesia }, brainstem: { startle: 0 } });
       await tick();
       for (let i = 0; i < 6; i++) await tick({ mobs: [closing(6)] });
       const dulled = value("analgesia")!;
       const hit = await tick({ self: { health: 12 }, mobs: [closing(6)] });
-      return { tick, value, dulled, pain: value("pain")!, hit };
+      return { tick, value, dulled, hurt: value("hurt")!, hit };
     };
     const [on, off] = [await run(1), await run(0)];
     expect(on.dulled).toBeGreaterThan(0.6);
     expect(off.dulled).toBe(0);
-    expect(off.pain).toBeGreaterThan(0.9);
-    expect(on.pain).toBeCloseTo(off.pain * (1 - on.dulled), 1);
-    // The medulla's own reading is the damage as it is.
-    expect(on.hit.traces.medulla?.vitals).toMatchObject({ pain: off.pain });
+    expect(off.hurt).toBeCloseTo(0.4);
+    expect(on.hurt).toBeCloseTo(off.hurt * (1 - on.dulled), 2);
+    // The medulla's own raw trace is the damage as it is.
+    expect(on.hit.traces.medulla?.vitals).toMatchObject({ hurt: off.hurt });
     // Once the threat is gone the analgesia fades, within about 10 seconds.
     await on.tick({ self: { health: 12 } }, null, 5000);
     expect(on.value("analgesia")).toBeLessThan(0.2);
@@ -1044,15 +1046,15 @@ describe("arousal through the real brain", () => {
     expect((await tick({ mobs: [mob("zombie", 6)] })).won).toBe("flee");
   });
 
-  it("goes to bed by itself when tired at night; not when it has just slept", async () => {
-    const tired = bot();
-    await tired.tick({ night: true, self: { sinceSleepMinutes: 1440 } });
-    const out = await tired.tick({ night: true, self: { sinceSleepMinutes: 1440 } });
-    expect(tired.value("sleepy")).toBeCloseTo(0.68, 1);
+  it("goes to bed by itself at night; not by day", async () => {
+    const nightBot = bot();
+    await nightBot.tick({ night: true });
+    const out = await nightBot.tick({ night: true });
+    expect(nightBot.value("sleepy")).toBeCloseTo(0.68, 1);
     expect(out.candidates).toContainEqual(expect.objectContaining({ region: "reticular", action: { skill: "sleep" } }));
-    const fresh = bot();
-    await fresh.tick({ night: true });
-    expect((await fresh.tick({ night: true })).candidates.some((c) => c.region === "reticular")).toBe(false);
+    const dayBot = bot();
+    await dayBot.tick({ night: false });
+    expect((await dayBot.tick({ night: false })).candidates.some((c) => c.region === "reticular")).toBe(false);
   });
 
   it("a starving sleeper is woken by the urge, before it is hurt, and eats", async () => {
@@ -1748,7 +1750,7 @@ describe("the cingulate through the real brain, in shadow", () => {
     const { traces } = await b.tick({ self: { health: 13 } });
     const trouble = b.store.trouble()!;
     expect(trouble.events).toHaveLength(1);
-    expect(trouble.events[0]!.kinds.sort()).toEqual(["pain", "replan", "uneasy"]);
+    expect(trouble.events[0]!.kinds.sort()).toEqual(["hurt", "replan", "uneasy"]);
     expect(trouble.events[0]!.about).toEqual(["body"]);
     expect(trouble.level).toBe(trouble.events[0]!.strength);
     expect(traces.cingulate).toMatchObject({ trouble: { level: expect.any(Number) }, verdict: expect.any(String), would: { wakePlanner: expect.any(Boolean) }, today: { plannerWoken: expect.any(Boolean), decidersHurried: false } });
@@ -1780,7 +1782,7 @@ describe("the cingulate's readers through the real brain", () => {
     // Health is lost three times with nothing to explain it: one event, with pain at first and unease to the end.
     for (const health of [20, 20, 20, 12, 11, 10, 10, 10]) await b.tick({ self: { health } }, "go_to", 6000);
     const woken = b.calls.requests.map((r) => r.woken).filter(Boolean);
-    expect(woken).toEqual(["There is trouble: pain and the body changed with no cause to be seen and things have changed. Plan with that in mind."]);
+    expect(woken).toEqual(["There is trouble: being hurt and the body changed with no cause to be seen and things have changed. Plan with that in mind."]);
     expect(b.store.trouble()).toMatchObject({ verdict: "try harder" });
   });
 

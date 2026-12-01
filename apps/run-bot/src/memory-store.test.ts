@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createMemory } from "@familiar/memory";
 import { createChestMemory } from "@familiar/minecraft";
 import { createAssociations } from "@familiar/region-amygdala";
-import { moveOldLearning, loadChests, loadLearnedSkills, loadMemories, loadNovelty, loadScorebook, saveChests, saveMemories, saveNovelty, saveScorebook } from "./memory-store.js";
+import { moveOldLearning, loadChests, loadLearnedSkills, loadLexicon, loadMemories, loadNovelty, loadScorebook, saveChests, saveLexicon, saveMemories, saveNovelty, saveScorebook } from "./memory-store.js";
 
 let dir: string;
 beforeEach(async () => {
@@ -100,5 +100,30 @@ describe("memory store", () => {
     const { skills, problems } = await loadLearnedSkills(file, ["turn", "step"], ["go_to"]);
     expect(skills).toEqual([{ name: "peek", description: "Turn and step.", steps: [{ primitive: "turn", target: "dir:left" }, { primitive: "step" }] }]);
     expect(problems).toEqual(['"go_to": the name is already taken']);
+  });
+
+  it("loads legacy lexicon entries and round-trips grounded associations and confidence", async () => {
+    const file = join(dir, "lexicon.json");
+    await writeFile(
+      file,
+      JSON.stringify({
+        hearth: { word: "hearth", referent: "campfire", uses: 3, lastUsedAt: 1_000 },
+        bad: { word: 42 },
+      }),
+    );
+    const loadedLegacy = await loadLexicon(file);
+    expect(loadedLegacy.entries().hearth).toMatchObject({ word: "hearth", referent: "campfire", uses: 3, lastUsedAt: 1_000 });
+    loadedLegacy.record(["gleaming"], "iron_ore", 2_000);
+    await saveLexicon(loadedLegacy, file);
+
+    const reloaded = await loadLexicon(file);
+    expect(reloaded.entries().gleaming).toEqual({
+      word: "gleaming",
+      referent: "iron_ore",
+      uses: 1,
+      lastUsedAt: 2_000,
+      associations: { iron_ore: 1 },
+      confidence: 1,
+    });
   });
 });

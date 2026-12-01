@@ -138,6 +138,17 @@ export interface Signal {
   at: number;
 }
 
+/**
+ * A surprise a region just learned from (signed, such as outcome minus expected), stamped with a
+ * monotonic count so any number of readers can notice each episode once without erasing it.
+ */
+export interface FeltSurprise {
+  value: number;
+  source: string;
+  at: number;
+  seq: number;
+}
+
 /** The one thing the agent is attending to right now. */
 export interface Attended {
   /** A target string for the thing (or the place a sound came from). */
@@ -285,6 +296,120 @@ export interface Trouble {
   inward?: number;
 }
 
+/** One deferred cue from a set-aside goal that has just appeared while another goal runs. */
+export interface ProspectiveCue {
+  kind: string;
+  id: string;
+  goal: string;
+  /** A deferred skill the paused goal had loaded (`ifThen`), if any. */
+  skill?: string;
+  at: number;
+}
+
+/** The frontopolar cortex's reading this tick: paused-branch timekeeping, prospective cues, unchosen alternatives, and habit vs plan reliability. */
+export interface Frontopolar {
+  /** 0 to 1: how far a non-protected detour is overrunning while a main goal waits underneath. */
+  overrun: number;
+  /** Set-aside goals whose own `doneWhen` has come true while paused. */
+  satisfiedAside: string[];
+  /** Kinds from set-aside goals kept under prospective watch (empty during a protected emergency). */
+  watchFor: string[];
+  /** The latest deferred cue spotted for a set-aside goal while on a detour, or null. */
+  cue: ProspectiveCue | null;
+  /** 0 to 1: counterfactual pull toward switching or exploring an unchosen alternative over the ongoing course. */
+  explore: number;
+  /** Plain-words note when a detour overrun, prospective cue or stronger alternative warrants re-planning, or null. */
+  note: string | null;
+  /** 0 to 1: how far model-based deliberation outweighs model-free habit reliability right now. */
+  deliberate: number;
+  /** Rolling reliability estimates behind `deliberate` (each 0 to 1). */
+  reliability: { plan: number; habit: number };
+}
+
+/** One nearby individual agent as the social brain (TPJ + bonding) represents them. */
+export interface PeerView {
+  /** Entity target id (e.g. "entity:42"). */
+  id: string;
+  /** Individual identity (e.g. username "Ada"). */
+  name: string;
+  /** Distance in whole blocks. */
+  dist: number;
+  /** Target id the peer's gaze points at, if visible, or null. */
+  lookingAt: string | null;
+  /** Item held in the peer's hand, or null. */
+  holding: string | null;
+  /** Parochial trust in this individual, 0 (untrusted) to 1 (bonded ally). */
+  trust: number;
+  /** How familiar this individual is from past encounters, 0 to 1. */
+  familiarity: number;
+  /** Non-null when joint attention holds (both self and this peer attend/look at the same target). */
+  sharedTarget: string | null;
+}
+
+/** One grounded root-word utterance heard from a nearby peer. */
+export interface SocialUtterance {
+  speaker: string;
+  /** 1 to 3 simple English root words (e.g. ["fire", "wood"], ["share", "food"]). */
+  words: string[];
+  /** Target id the speaker was gazing/pointing at when speaking, or null. */
+  pointingAt: string | null;
+  at: number;
+}
+
+/** A dyadic shared-intentionality commitment ("we-goal") with a trusted partner. */
+export interface JointGoal {
+  partner: string;
+  /** Short root-word topic ("hearth", "hunt", "share", "gather"). */
+  topic: string;
+  /** Shared target id, if any. */
+  target: string | null;
+  since: number;
+}
+
+/** What the temporoparietal junction (TPJ) reads of nearby minds, joint attention and speech this tick. */
+export interface Social {
+  peers: PeerView[];
+  /** Count of nearby trusted campmates. */
+  trustedNear: number;
+  /** True when standing near a lit hearth (campfire / warm light) at dusk or night, or with peers by a fire. */
+  atHearth: boolean;
+  /** Target currently under joint attention with a nearby peer, or null. */
+  sharedTarget: string | null;
+  /** Recent grounded root-word utterances heard within earshot. */
+  heard: SocialUtterance[];
+  /** Active dyadic "we-goal" commitment, or null. */
+  jointGoal: JointGoal | null;
+  /** Compact plain-words summary for deciding layers and logs. */
+  line: string;
+}
+
+/** Pragmatic communicative act of an utterance decoded by Wernicke's area or formulated by Broca's area. */
+export type SpeechAct = "warn" | "request" | "offer" | "direct" | "inform" | "greet" | "affirm" | "negate";
+
+/** Structured meaning decoded from a heard utterance (Wernicke's area + ventral semantic stream). */
+export interface MeaningFrame {
+  speaker: string;
+  speechAct: SpeechAct;
+  words: string[];
+  referent: string | null;
+  targetId: string | null;
+  direction: "north" | "south" | "east" | "west" | "here" | "behind" | null;
+  confidence: number;
+  at: number;
+}
+
+/** What Wernicke's and Broca's language areas read and formulate this tick (`ws.language`). */
+export interface LanguageReading {
+  comprehended: MeaningFrame[];
+  latest: MeaningFrame | null;
+  innerSpeech: string | null;
+  utterance: { text: string; speechAct: SpeechAct; targetPeer: string | null } | null;
+  vocabularySize: number;
+  maxWords: number;
+  note: string | null;
+  line: string;
+}
+
 /** The brain's shared memory: the only way regions communicate. */
 export interface Workspace {
   /** The latest world state. */
@@ -293,6 +418,12 @@ export interface Workspace {
   readonly current: RunningSkill | null;
   readonly goal: Goal | null;
   readonly signals: Readonly<Record<string, Signal>>;
+  /** What kinds of things are wanted in view right now (0 to 1, by kind), as dopamine worked out. */
+  readonly wants: Readonly<Record<string, number>>;
+  /** What the colliculus has got used to, and how much of its salience each key keeps (0 to 1). */
+  readonly damped: Readonly<Record<string, number>>;
+  /** Latest episode/outcome surprises by channel ("reward", "harm"), stamped with `seq` for non-destructive reading. */
+  readonly surprises: Readonly<Record<string, FeltSurprise>>;
   /** The one thing being attended to, or null. */
   readonly attended: Attended | null;
   /** The body's needs as the hypothalamus read them this tick, or null with no hypothalamus. */
@@ -303,6 +434,12 @@ export interface Workspace {
   readonly feeling: Feeling | null;
   /** The cingulate's reading of trouble this tick, or null with no cingulate. */
   readonly trouble: Trouble | null;
+  /** The frontopolar cortex's reading of paused branches, alternatives and reliability this tick, or null with no frontopolar cortex. */
+  readonly frontopolar: Frontopolar | null;
+  /** The temporoparietal junction's reading of nearby agents, joint attention and speech this tick, or null with no social brain. */
+  readonly social: Social | null;
+  /** Wernicke's and Broca's language reading (comprehension, inner speech, grounded speech production) this tick, or null with no language areas. */
+  readonly language: LanguageReading | null;
   /** What each area of the cortex last said to its neighbours, by area name: areas talk only through this. */
   readonly cortex: Readonly<Record<string, AreaPorts>>;
   /** The standing goal first (the same as `goal`), then the goals set aside under it, the latest set aside first. Empty with no goal. */
@@ -328,14 +465,28 @@ export interface Workspace {
   /** Drops the goal (e.g. when an alarm cancels the plan). A goal set aside under it comes back. */
   clearGoal(): void;
   setSignal(name: string, value: number): void;
+  /** Shares what kinds of things are wanted in view right now (0 to 1, by kind). */
+  setWants(wants: Readonly<Record<string, number>>): void;
+  /** Shares what has been got used to and how much of its salience each key keeps (0 to 1). */
+  setDamped(damped: Readonly<Record<string, number>>): void;
+  /** Records a signed surprise just learned from under `name` ("reward", "harm"). */
+  setSurprise(name: string, value: number): void;
   /** Says what is being attended to (one thing at a time), or null for nothing. */
   setAttended(attended: Attended | null): void;
   /** Shares this tick's reading of the body's needs. */
   setNeeds(needs: Needs | null): void;
   /** Writes one area's ports (the ones left out are emptied). */
   setCortex(area: string, ports: Partial<Pick<AreaPorts, "up" | "feedback" | "ask">>): void;
+  /** Drops set-aside goals for which `whyOf` returns a reason, recording each in goalEvents, and returns the dropped goal texts. */
+  dropAside(whyOf: (goal: Goal) => string | null): string[];
   /** Shares the cingulate's reading of trouble. */
   setTrouble(trouble: Trouble | null): void;
+  /** Shares the frontopolar cortex's reading. */
+  setFrontopolar(frontopolar: Frontopolar | null): void;
+  /** Shares the temporoparietal junction's reading of nearby minds and joint attention. */
+  setSocial(social: Social | null): void;
+  /** Shares Wernicke's and Broca's language reading of comprehension, inner speech and grounded speech production. */
+  setLanguage(language: LanguageReading | null): void;
   /** Shares how the agent feels. */
   setFeeling(feeling: Feeling | null): void;
   /** Shares where the agent is on its map. */
@@ -347,6 +498,30 @@ export interface RegionOutput {
   proposals: Proposal[];
   /** Anything worth keeping in the log for research (questions, answers, prompts, rules fired). */
   trace?: Record<string, unknown>;
+}
+
+/**
+ * One wired-in reaction or upkeep urge: look at the workspace, and propose an action or nothing.
+ * - hard: life-saving. Always proposed at urgency 1; never scaled, never held back.
+ * - soft: tunable. The rule gives a base urgency; the region multiplies it by a gain and caps it
+ *   below 1, so the rest of the brain can outvote it.
+ */
+export interface ReflexRule {
+  name: string;
+  kind: "hard" | "soft";
+  check(ws: Workspace): Proposal | null;
+}
+
+/** One fired rule, as logged. */
+export interface FiredReflex {
+  rule: string;
+  kind: "hard" | "soft";
+  skill: string | null;
+  /** The urgency the rule itself gave. */
+  base: number;
+  gain: number;
+  /** The urgency proposed. */
+  urgency: number;
 }
 
 /** One part of the brain. Add a region by writing one of these and listing it in the brain. */

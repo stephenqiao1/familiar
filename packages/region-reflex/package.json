@@ -12,9 +12,7 @@
     }
   },
   "dependencies": {
-    "@familiar/contracts": "workspace:*"
-  },
-  "devDependencies": {
+    "@familiar/contracts": "workspace:*",
     "@familiar/core": "workspace:*"
   }
 }

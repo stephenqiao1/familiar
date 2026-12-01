@@ -5,7 +5,8 @@ import { NO_SELECTION } from "@familiar/basal-ganglia";
 
 import type { Candidate, Planner, Skill, State } from "@familiar/contracts";
 import { createWorkspace } from "@familiar/core";
-import { needsNow, SCHEMA_VERSION, situationOf, type MinecraftStateData } from "@familiar/minecraft";
+import { SCHEMA_VERSION, type MinecraftStateData } from "@familiar/minecraft";
+import { needsNow, situationOf } from "@familiar/minecraft-brain";
 import {
   createPatienceRegion,
   createPersistence,

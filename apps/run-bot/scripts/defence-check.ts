@@ -48,7 +48,7 @@ interface Tick {
   timestamp: number;
   state: { data: { self: { position: { x: number; y: number; z: number }; health: number; deaths: number }; nearby: { mobs: { id: string; type: string; dist: number; reachable: boolean }[] } } };
   winner: { region: string; action: { skill?: string } } | null;
-  regions: { region: string; trace?: { defence?: Defence; rules?: { rule: string; skill: string | null; gain: number; urgency: number }[]; vitals?: { pain: number } } }[];
+  regions: { region: string; trace?: { defence?: Defence; rules?: { rule: string; skill: string | null; gain: number; urgency: number }[]; vitals?: { hurt: number } } }[];
   signals: Record<string, { value: number }>;
   skillEvents?: { skill: string; type: string; timestamp: number; reason?: string; changes?: Record<string, unknown> }[];
 }
@@ -365,9 +365,9 @@ const scenes: Record<string, () => Promise<Row>> = {
       rcon(`effect give ${GUARD} instant_health 1 2 true`);
       await sleep(3000);
     });
-    const struck = ticks.find((t) => t.timestamp >= hurtAt && (traceOf(t, "medulla").vitals?.pain ?? 0) > 0.3);
-    const felt = struck?.signals.pain?.value ?? 0;
-    const real = struck ? (traceOf(struck, "medulla").vitals?.pain ?? 0) : 0;
+    const struck = ticks.find((t) => t.timestamp >= hurtAt && (traceOf(t, "medulla").vitals?.hurt ?? 0) > 0.2);
+    const felt = struck?.signals.hurt?.value ?? 0;
+    const real = struck ? (traceOf(struck, "medulla").vitals?.hurt ?? 0) : 0;
     const resting = ticks.filter((t) => t.timestamp >= clearAt && (t.signals.recovering?.value ?? 0) > 0);
     const rested = started(ticks, "recuperate");
     const afterHeal = ticks.filter((t) => t.timestamp >= healedAt + 1500);

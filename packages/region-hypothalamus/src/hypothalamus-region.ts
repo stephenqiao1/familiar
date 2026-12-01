@@ -120,7 +120,7 @@ export function createHypothalamusRegion(options: HypothalamusOptions): Region {
       wasShort = short;
 
       // Stress: the slow cost of strain. A threat counts by how close it is (the vital needs).
-      const load = loadOf({ alarm: 0, pain: 0, poorVitals: 0, ...options.load?.(ws), threat: Math.max(0, ...read.filter((r) => r.rank > 0).map((r) => r.level)) });
+      const load = loadOf({ alarm: 0, hurt: 0, sick: 0, ...options.load?.(ws), threat: Math.max(0, ...read.filter((r) => r.rank > 0).map((r) => r.level)) });
       const stressed = settings.stress > 0 ? settings.stress * stress.update(load.value, now) : 0;
 
       // How hard each presses: where it is heading, the time of day, stress, and what is already under way.

@@ -28,7 +28,7 @@ export interface InstinctOptions {
  */
 export function createInstinctRegion(options: InstinctOptions): Region {
   const { name = "instinct", layer = 1, timeoutMs } = options;
-  return { name, layer, everyMs: 0, ...(timeoutMs === undefined ? {} : { timeoutMs }), run: (ws) => ask(options, ws) };
+  return { name, layer, everyMs: 0, ...(timeoutMs === undefined ? {} : { timeoutMs }), run: (ws, signal) => ask(options, ws, undefined, signal) };
 }
 
 /**
@@ -43,20 +43,20 @@ export function createInstinctArea(options: InstinctOptions): Area {
     everyMs: 0,
     ...(timeoutMs === undefined ? {} : { timeoutMs }),
     input: name,
-    async run({ ws, feedback }) {
-      const { proposals, trace } = await ask(options, ws, feedback);
+    async run({ ws, feedback }, signal) {
+      const { proposals, trace } = await ask(options, ws, feedback, signal);
       return { action: proposals, ...(trace ? { trace } : {}) };
     },
   };
 }
 
-async function ask(options: InstinctOptions, ws: Workspace, feedback?: Feedback | null): Promise<RegionOutput> {
+async function ask(options: InstinctOptions, ws: Workspace, feedback?: Feedback | null, signal?: AbortSignal): Promise<RegionOutput> {
   const { engine, questions, toProposals = (answers) => actionProposal(answers), name = "instinct" } = options;
   if (options.paused?.(ws)) return { proposals: [], trace: { paused: true } };
   const asked = questions(ws, feedback);
   const started = performance.now();
   // The engine is shown what this reader is told (the thalamus's view), not the full state.
-  const answers = await engine.decide(ws.view(name), asked);
+  const answers = await engine.decide(ws.view(name), asked, signal);
   const engineMs = engine.lastTiming?.()?.totalMs ?? performance.now() - started;
   shareSignals(ws, asked, answers);
   return { proposals: toProposals(answers, ws), trace: { engine: engine.name, engineMs, questions: asked, answers } };

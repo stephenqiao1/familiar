@@ -14,6 +14,9 @@ export function formatTick(entry: TickLog): string {
   const planned = entry.regions.find((r) => r.background && !r.error && entry.goal?.setBy === r.region);
   if (planned && entry.goal) parts.push(`new goal="${entry.goal.text}"`);
 
+  const langTrace = entry.regions.find((r) => r.region === "language")?.trace as { innerSpeech?: string } | undefined;
+  if (langTrace?.innerSpeech) parts.push(`inner="${langTrace.innerSpeech}"`);
+
   const errors = entry.regions.filter((r) => r.error).map((r) => `${r.region}: ${r.error}`);
   if (errors.length) parts.push(`! ${errors.join("; ")}`);
 

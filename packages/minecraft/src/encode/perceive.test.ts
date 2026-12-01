@@ -19,7 +19,7 @@ function world(opts: { walls?: string[]; yaw?: number } = {}) {
   const client = new EventEmitter();
   const walls = new Set(opts.walls ?? []);
   const solid = (p: Vec3) => p.y <= 62 || walls.has(`${Math.floor(p.x)},${Math.floor(p.y)},${Math.floor(p.z)}`);
-  const entities: Record<string, { id: number; name: string; type: string; position: Vec3; velocity: Vec3; height: number }> = {};
+  const entities: Record<string, { id: number; name: string; username?: string; type: string; position: Vec3; velocity: Vec3; height: number; yaw?: number }> = {};
   const me = { id: 1, position: new Vec3(0.5, 63, 0.5), yaw: opts.yaw ?? 0, onGround: true, velocity: new Vec3(0, 0, 0) };
   const block = (p: Vec3) => ({ name: solid(p) ? "stone" : "air", boundingBox: solid(p) ? "block" : "empty", light: 15, skyLight: 15, position: p.floored(), getProperties: () => ({}) });
   const state = {
@@ -44,7 +44,7 @@ function world(opts: { walls?: string[]; yaw?: number } = {}) {
     on: (name: string, fn: (...args: unknown[]) => void) => events.on(name, fn),
     _client: client,
   };
-  const add = (id: number, name: string, type: string, x: number, z: number, y = 63) => (entities[id] = { id, name, type, position: new Vec3(x + 0.5, y, z + 0.5), velocity: new Vec3(0, 0, 0), height: 1.8 });
+  const add = (id: number, name: string, type: string, x: number, z: number, y = 63): (typeof entities)[string] => (entities[id] = { id, name, type, position: new Vec3(x + 0.5, y, z + 0.5), velocity: new Vec3(0, 0, 0), height: 1.8 });
   const bot = state as unknown as Bot & EncodableBot;
   const senses = trackSenses(bot);
   /** Advances `ms`, moving each listed entity at its speed (blocks a second) along x and z. */
@@ -199,13 +199,41 @@ describe("what the ears deliver", () => {
     expect(heard[0]!.loudness).toBeGreaterThan(heard[1]!.loudness);
   });
 
-  it("the stand-in for footsteps: a hostile within 8 blocks that is not seen is heard faintly, with its bearing", () => {
-    const w = world();
-    w.add(2, "zombie", "hostile", 0, 5); // behind
-    w.add(3, "zombie", "hostile", 0, -5); // ahead, seen
+  it("the stand-in for footsteps: a hostile within 8 blocks that is not seen is heard faintly when close and unblocked or moving, never sealed silent behind stone", async () => {
+    const w = world({ walls: ["-4,63,0", "-4,64,0"] });
+    w.add(2, "zombie", "hostile", 0, 5); // behind, reachable within 5m -> heard
+    w.add(3, "zombie", "hostile", 0, -5); // ahead, seen -> not unseen presence
     w.add(4, "zombie", "hostile", 0, 14); // behind, too far
     w.add(5, "cow", "animal", 3, 5); // behind, not hostile
+    w.add(6, "zombie", "hostile", -5, 0); // sealed behind stone wall at -4,63..64,0 and silent/still -> NOT heard
+    w.add(7, "zombie", "hostile", 0, 7); // behind, 7m (> 5m) and still -> NOT heard
     expect(w.data().nearby.heard).toEqual([{ type: "presence", bearing: { side: "behind", angle: 180 }, dist: 5, position: { x: 0, y: 63, z: 5 }, loudness: 0.2 }]);
+
+    // Once the walled hostile actually moves (speed > 0.15), its footsteps carry within 8m.
+    await w.run(250);
+    await w.run(500, { 6: [0, 1] });
+    expect(w.data().nearby.heard.map((h) => h.position.x)).toContain(-5);
+  });
+
+  it("does not read peer gaze when the peer is hidden behind a wall or when a wall blocks the peer's line of sight", () => {
+    const w = world({ walls: ["0,63,-3", "0,64,-3", "4,63,-3", "4,64,-3"] });
+    // Hidden peer behind wall at (0, -5): unseen and > 2m away -> lookingAt omitted.
+    const hidden = w.add(2, "Hidden", "player", 0, -5);
+    hidden.username = "Hidden";
+    hidden.yaw = Math.PI; // facing south toward bot
+    // Visible peer at (4, 0) facing north toward a cow at (4, -6), with a wall at (4, -3) blocking peer's view.
+    const visible = w.add(3, "Ada", "player", 4, 0);
+    visible.username = "Ada";
+    visible.yaw = 0; // facing north (-z) toward entity:4 across wall
+    w.add(4, "cow", "animal", 4, -6);
+
+    const players = w.data().nearby.players;
+    expect(players.find((p) => p.id === "entity:2")?.lookingAt).toBeUndefined();
+    expect(players.find((p) => p.id === "entity:3")?.lookingAt).toBeNull();
+
+    // Turning Ada west (+PI/2) to look at the bot with clear line of sight resolves "self".
+    visible.yaw = Math.PI / 2;
+    expect(w.data().nearby.players.find((p) => p.id === "entity:3")?.lookingAt).toBe("self");
   });
 });
 

@@ -1,0 +1,36 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "dist"
+  },
+  "include": [
+    "src"
+  ],
+  "exclude": [
+    "src/**/*.test.ts",
+    "src/**/*.test-helper.ts"
+  ],
+  "references": [
+    { "path": "../basal-ganglia" },
+    { "path": "../contracts" },
+    { "path": "../memory" },
+    { "path": "../minecraft" },
+    { "path": "../neocortex" },
+    { "path": "../neuromodulators" },
+    { "path": "../region-amygdala" },
+    { "path": "../region-brainstem" },
+    { "path": "../region-cerebellum" },
+    { "path": "../region-cingulate" },
+    { "path": "../region-frontopolar" },
+    { "path": "../region-hypothalamus" },
+    { "path": "../region-instinct" },
+    { "path": "../region-insula" },
+    { "path": "../region-language" },
+    { "path": "../region-prefrontal" },
+    { "path": "../region-reflex" },
+    { "path": "../region-sensory" },
+    { "path": "../region-thalamus" },
+    { "path": "../region-tpj" }
+  ]
+}

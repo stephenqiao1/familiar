@@ -1,0 +1,379 @@
+{
+  "name": "miner-2026-11-02t19-35-08-081z-t403",
+  "role": "miner",
+  "source": {
+    "log": "logs/miner-2026-11-02T19-35-08.081Z.jsonl",
+    "tick": 403,
+    "runId": null,
+    "reason": "health dropped 15 -> 11"
+  },
+  "logged": {
+    "action": {
+      "keepGoing": true
+    },
+    "ruleFired": "danger"
+  },
+  "tick": {
+    "tick": 403,
+    "timestamp": 1793648307881,
+    "state": {
+      "schemaVersion": 2,
+      "tick": 1682,
+      "timestamp": 1793648307871,
+      "data": {
+        "time": {
+          "isNight": true,
+          "lightLevel": 15
+        },
+        "self": {
+          "health": 11,
+          "food": 20,
+          "heldItem": "dirt",
+          "bestWeapon": "stone_sword",
+          "pickaxeDurabilityPct": 53,
+          "inventoryFullPct": 25,
+          "torches": 5,
+          "foodItems": 8,
+          "distanceToBase": 20
+        },
+        "nearby": {
+          "ores": [
+            {
+              "id": "pos:112,65,-431",
+              "type": "copper_ore",
+              "dist": 7
+            },
+            {
+              "id": "pos:111,65,-432",
+              "type": "copper_ore",
+              "dist": 7
+            },
+            {
+              "id": "pos:111,65,-431",
+              "type": "copper_ore",
+              "dist": 7
+            },
+            {
+              "id": "pos:112,65,-430",
+              "type": "copper_ore",
+              "dist": 7
+            },
+            {
+              "id": "pos:111,65,-430",
+              "type": "copper_ore",
+              "dist": 7
+            },
+            {
+              "id": "pos:112,65,-429",
+              "type": "copper_ore",
+              "dist": 8
+            },
+            {
+              "id": "pos:112,64,-430",
+              "type": "copper_ore",
+              "dist": 8
+            },
+            {
+              "id": "pos:106,69,-438",
+              "type": "coal_ore",
+              "dist": 9
+            },
+            {
+              "id": "pos:106,69,-439",
+              "type": "coal_ore",
+              "dist": 10
+            },
+            {
+              "id": "pos:105,69,-438",
+              "type": "coal_ore",
+              "dist": 10
+            }
+          ],
+          "hazards": [],
+          "mobs": [
+            {
+              "id": "entity:627",
+              "type": "skeleton",
+              "dist": 2,
+              "hostile": true
+            }
+          ],
+          "nearestHostile": 2,
+          "nearestLava": null
+        },
+        "current": {
+          "skill": "attack",
+          "target": "entity:627",
+          "secondsRunning": 12
+        }
+      }
+    },
+    "observation": {
+      "observationVersion": 1,
+      "source": "lifted",
+      "tick": 1682,
+      "timestamp": 1793648307871,
+      "time": {
+        "isDay": false,
+        "lightLevel": 15
+      },
+      "self": {
+        "health": 11,
+        "food": 20,
+        "heldItem": "dirt",
+        "items": [
+          {
+            "name": "stone_sword",
+            "count": 1,
+            "durabilityUsed": 0,
+            "maxDurability": 0,
+            "food": false
+          },
+          {
+            "name": "wooden_pickaxe",
+            "count": 1,
+            "durabilityUsed": 47,
+            "maxDurability": 100,
+            "food": false
+          },
+          {
+            "name": "torch",
+            "count": 5,
+            "durabilityUsed": 0,
+            "maxDurability": 0,
+            "food": false
+          },
+          {
+            "name": "bread",
+            "count": 8,
+            "durabilityUsed": 0,
+            "maxDurability": 0,
+            "food": true
+          },
+          {
+            "name": "dirt",
+            "count": 64,
+            "durabilityUsed": 0,
+            "maxDurability": 0,
+            "food": false
+          },
+          {
+            "name": "dirt",
+            "count": 64,
+            "durabilityUsed": 0,
+            "maxDurability": 0,
+            "food": false
+          },
+          {
+            "name": "dirt",
+            "count": 64,
+            "durabilityUsed": 0,
+            "maxDurability": 0,
+            "food": false
+          },
+          {
+            "name": "dirt",
+            "count": 64,
+            "durabilityUsed": 0,
+            "maxDurability": 0,
+            "food": false
+          },
+          {
+            "name": "dirt",
+            "count": 64,
+            "durabilityUsed": 0,
+            "maxDurability": 0,
+            "food": false
+          }
+        ],
+        "distanceToBase": 20
+      },
+      "ores": [
+        {
+          "id": "pos:112,65,-431",
+          "type": "copper_ore",
+          "dist": 7
+        },
+        {
+          "id": "pos:111,65,-432",
+          "type": "copper_ore",
+          "dist": 7
+        },
+        {
+          "id": "pos:111,65,-431",
+          "type": "copper_ore",
+          "dist": 7
+        },
+        {
+          "id": "pos:112,65,-430",
+          "type": "copper_ore",
+          "dist": 7
+        },
+        {
+          "id": "pos:111,65,-430",
+          "type": "copper_ore",
+          "dist": 7
+        },
+        {
+          "id": "pos:112,65,-429",
+          "type": "copper_ore",
+          "dist": 8
+        },
+        {
+          "id": "pos:112,64,-430",
+          "type": "copper_ore",
+          "dist": 8
+        },
+        {
+          "id": "pos:106,69,-438",
+          "type": "coal_ore",
+          "dist": 9
+        },
+        {
+          "id": "pos:106,69,-439",
+          "type": "coal_ore",
+          "dist": 10
+        },
+        {
+          "id": "pos:105,69,-438",
+          "type": "coal_ore",
+          "dist": 10
+        }
+      ],
+      "hazards": [],
+      "mobs": [
+        {
+          "id": "entity:627",
+          "type": "skeleton",
+          "dist": 2,
+          "hostile": true
+        }
+      ],
+      "current": {
+        "skill": "attack",
+        "target": "entity:627",
+        "startedAt": 1793648295871
+      }
+    },
+    "questions": [
+      {
+        "kind": "choice",
+        "id": "next_action",
+        "prompt": "The player is a Minecraft miner bot. Staying alive comes first: when a hostile mob is within 16 blocks, attack it (if healthy and armed) or flee before doing anything else.\nWhich skill should the player do next?\n- return_to_base: Walk back to the base chest.\n- idle: Stand still and look around. Never finishes on its own.\n- flee: Run away from a mob (default: the nearest hostile), heading toward base when possible.\n- attack: Fight a mob (default: the nearest hostile) with the best weapon available.\n- mine_block: Mine one block (default nearest:stone) with the right tool and pick up the drops.\n- dig_tunnel: Dig a 1-wide, 2-high tunnel 16 blocks north/south/east/west (default: the way the bot faces).\n- deposit_items: Store everything in the base chest except tools, best weapon, torches and up to 16 food.",
+        "options": [
+          "return_to_base",
+          "idle",
+          "flee",
+          "attack",
+          "mine_block",
+          "dig_tunnel",
+          "deposit_items"
+        ]
+      },
+      {
+        "kind": "choice",
+        "id": "target",
+        "prompt": "Which target should the chosen skill act on? Pick \"none\" if it needs no target.",
+        "options": [
+          "entity:627",
+          "pos:112,65,-431",
+          "pos:111,65,-432",
+          "pos:111,65,-431",
+          "pos:112,65,-430",
+          "pos:111,65,-430",
+          "pos:112,65,-429",
+          "pos:112,64,-430",
+          "pos:106,69,-438",
+          "pos:106,69,-439",
+          "pos:105,69,-438",
+          "none"
+        ]
+      },
+      {
+        "kind": "noul",
+        "id": "in_danger",
+        "statement": "The player is in immediate danger."
+      },
+      {
+        "kind": "noul",
+        "id": "return_to_base",
+        "statement": "The player should head back to base now."
+      },
+      {
+        "kind": "score",
+        "id": "mining_spot_quality",
+        "prompt": "How good is the player's current spot for finding ore? 0 = hopeless, 10 = excellent.",
+        "min": 0,
+        "max": 10
+      }
+    ],
+    "answers": [
+      {
+        "kind": "choice",
+        "id": "next_action",
+        "choice": "attack",
+        "probabilities": {
+          "return_to_base": 0,
+          "idle": 0,
+          "flee": 0.12,
+          "attack": 0.88,
+          "mine_block": 0,
+          "dig_tunnel": 0,
+          "deposit_items": 0
+        },
+        "confidence": 0.86
+      },
+      {
+        "kind": "choice",
+        "id": "target",
+        "choice": "entity:627",
+        "probabilities": {
+          "entity:627": 1,
+          "pos:112,65,-431": 0,
+          "pos:111,65,-432": 0,
+          "pos:111,65,-431": 0,
+          "pos:112,65,-430": 0,
+          "pos:111,65,-430": 0,
+          "pos:112,65,-429": 0,
+          "pos:112,64,-430": 0,
+          "pos:106,69,-438": 0,
+          "pos:106,69,-439": 0,
+          "pos:105,69,-438": 0,
+          "none": 0
+        },
+        "confidence": 1
+      },
+      {
+        "kind": "noul",
+        "id": "in_danger",
+        "value": 0.91
+      },
+      {
+        "kind": "noul",
+        "id": "return_to_base",
+        "value": 0.43
+      },
+      {
+        "kind": "score",
+        "id": "mining_spot_quality",
+        "score": 8.755555555555555,
+        "confidence": 0.55
+      }
+    ],
+    "encodeMs": 10.559417000011308,
+    "engineLatencyMs": 157.26758300000802,
+    "engineSkipped": false,
+    "action": {
+      "keepGoing": true
+    },
+    "ruleFired": "danger",
+    "note": "already_running",
+    "skillEvents": [],
+    "currentBefore": {
+      "skill": "attack",
+      "target": "entity:627",
+      "startedAt": 1793648295871
+    }
+  },
+  "expect": null
+}

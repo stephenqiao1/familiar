@@ -1,5 +1,3 @@
-import type { Choice } from "@familiar/region-brainstem";
-import type { ThreatView } from "../defence/size-up.js";
 /** What a schemaVersion 19 Minecraft State carries in `data`. Distances are whole blocks. */
 export interface MinecraftStateData {
   /** `nightProgress`: at night, how far through it is, 0 (dusk) to 1 (dawn); left out by day and by a state made without a clock. `dayTick`: the game's tick of the day, 0 to 23999 (left out without a clock). `blockLight`: the light here that is not from the sky (lamps, torches), 0 to 15. */
@@ -99,10 +97,12 @@ export interface MinecraftStateData {
     hazards: Nearby[];
     /** `reachable`: in line of sight and within 3 blocks of the bot's height (a cheap stand-in for "can get to me"). */
     mobs: (Nearby & Partial<Sighted> & { hostile: boolean; reachable: boolean })[];
-    /** Chests, ripe crops and bells within 16 blocks. */
+    /** Chests, lit campfires, ripe crops and bells within 16 blocks. */
     blocks: (Nearby & Partial<Sighted>)[];
-    /** Other players within 24 blocks (`type` is "player"). */
-    players: (Nearby & Partial<Sighted>)[];
+    /** Other players within 24 blocks (`type` is "player"), with optional name, held item and gaze target. */
+    players: (Nearby & Partial<Sighted> & { name?: string; heldItem?: string | null; lookingAt?: string | null })[];
+    /** Recent spoken utterances heard from nearby players, when any occurred in the last few seconds. */
+    spoken?: { speaker: string; text: string; pointingAt: string | null; at: number }[];
     /**
      * Things that just changed in view: one that appeared, started moving, a block that changed
      * (placed, broken, a door) or something looming (closing faster than about 4 blocks a second,
@@ -134,12 +134,48 @@ export interface MinecraftStateData {
   told?: { heldBack?: Record<string, number>; new?: string[] };
 }
 
+/** How close a threat's danger is in time. */
+export type DefenceStage = "possible" | "seen" | "coming" | "on_it";
+/** The kind of defence chosen for this moment. */
+export type DefenceMode = "none" | "wary" | "avoid" | "freeze" | "flee" | "fight";
+
+/** One sized-up threat as carried in `MinecraftStateData`. */
+export interface ThreatView {
+  id: string;
+  kind: string;
+  dist: number;
+  stage: DefenceStage;
+  noticed: boolean;
+  canReach: boolean;
+  escapable: boolean;
+  danger: number;
+  beatable: boolean;
+  flightDistance: number;
+  settling?: boolean;
+  seen: boolean;
+  shoots: boolean;
+  harm?: number;
+  noticedBy: "approach" | "facing" | "hurt" | "struck" | "lately" | null;
+}
+
+/** The defence chosen for this moment, as carried in `MinecraftStateData`. */
+export interface DefenceChoice {
+  mode: DefenceMode;
+  base: number;
+  why: string;
+  target: string | null;
+  threat: number;
+  flightDistance: number | null;
+  cornered: boolean;
+  coming: number;
+}
+
 /** What the threat sense adds to the state. */
 export interface Defence {
   threats: ThreatView[];
   /** Why danger is possible with nothing seen (dark, a bad memory, something heard), or null. */
   possible: string | null;
-  choice: Choice;
+  choice: DefenceChoice;
   /** What sizing up cost this tick, and the worst tick so far, in ms. */
   costMs?: number;
   worstMs?: number;

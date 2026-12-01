@@ -24,6 +24,7 @@ import { withdraw } from "./withdraw.js";
 import { idle } from "./idle.js";
 import { returnToBase } from "./return-to-base.js";
 import { sleep } from "./sleep.js";
+import { gatherAtHearth, shareFood, speak } from "./social.js";
 import { surface } from "./surface.js";
 import { takeItems } from "./take-items.js";
 
@@ -31,7 +32,7 @@ import { takeItems } from "./take-items.js";
  * Every Minecraft skill, for registering with a skill executor: the learned-style skills, the
  * reflex-only ones, and the primitives. Use `menuSkills` for what the deciding layers may choose.
  */
-export const minecraftSkills: Skill<MinecraftCtx>[] = [goTo, returnToBase, idle, eat, consume, flee, attack, sleep, depositItems, takeItems, escapeHazard, surface, withdraw, digOut, recoil, steady, airSteer, flinch, freeze, holdStill, takeCover, recuperate, ...primitives];
+export const minecraftSkills: Skill<MinecraftCtx>[] = [goTo, returnToBase, idle, eat, consume, flee, attack, sleep, depositItems, takeItems, gatherAtHearth, shareFood, speak, escapeHazard, surface, withdraw, digOut, recoil, steady, airSteer, flinch, freeze, holdStill, takeCover, recuperate, ...primitives];
 
 /**
  * A chain step's target as the thing it means right now: "nearest:<kind>" becomes that block's

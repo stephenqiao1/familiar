@@ -54,3 +54,51 @@ describe("facing", () => {
     expect(neighbour({ position: new Vec3(0.5, 63, 0.5), yaw: 0 }, "up")).toEqual(new Vec3(0, 65, 0));
   });
 });
+
+describe("nearest targets respect sight and touch boundaries", () => {
+  it("nearest:<block> scans within 16 blocks and skips occluded blocks beyond touch while allowing touch range", () => {
+    // Wall at z = -2 blocks sight to chest at (0, 63, -5), while chest at (6, 63, 0) is in clear view; chest at (0, 63, 20) is > 16m.
+    const { bot, state } = fakeBot({
+      blocks: {
+        "0,63,-2": "stone",
+        "0,64,-2": "stone",
+        "0,63,-5": "chest",
+        "6,63,0": "chest",
+        "0,63,20": "crafting_table",
+      },
+    });
+    (state.world as { raycast?: (from: Vec3, dir: Vec3, range: number) => unknown }).raycast = (from, dir, range) => {
+      for (let d = 0.25; d <= range; d += 0.25) {
+        if (bot.blockAt(from.plus(dir.scaled(d)))?.boundingBox === "block") return {};
+      }
+      return null;
+    };
+
+    expect(resolve(bot, "nearest:crafting_table")).toBeNull();
+    expect(resolve(bot, "nearest:chest")).toMatchObject({ kind: "block", block: { position: new Vec3(6, 63, 0) } });
+
+    // A block within touch range (<= 2.5m) resolves even if raycast were occluded.
+    const close = fakeBot({ blocks: { "0,63,-1": "chest" } });
+    (close.state.world as { raycast?: () => unknown }).raycast = () => ({});
+    expect(resolve(close.bot, "nearest:chest")).toMatchObject({ kind: "block", block: { position: new Vec3(0, 63, -1) } });
+  });
+
+  it("nearest:<mob> searches within 24 blocks and skips mobs behind walls unless within touch", () => {
+    const walled = entity(2, "zombie", 0, -5);
+    const visible = entity(3, "zombie", 8, 0);
+    const distant = entity(4, "skeleton", 0, -30);
+    const { bot, state } = fakeBot({
+      blocks: { "0,63,-2": "stone", "0,64,-2": "stone" },
+      entities: [walled, visible, distant],
+    });
+    (state.world as { raycast?: (from: Vec3, dir: Vec3, range: number) => unknown }).raycast = (from, dir, range) => {
+      for (let d = 0.25; d <= range; d += 0.25) {
+        if (bot.blockAt(from.plus(dir.scaled(d)))?.boundingBox === "block") return {};
+      }
+      return null;
+    };
+
+    expect(resolve(bot, "nearest:skeleton")).toBeNull();
+    expect(resolve(bot, "nearest:zombie")).toEqual({ kind: "entity", entity: visible });
+  });
+});

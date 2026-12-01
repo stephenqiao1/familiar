@@ -3,6 +3,7 @@ import type { Block } from "../mc-types.js";
 import { doClose } from "../primitives/close.js";
 import { doMoveItem } from "../primitives/move-item.js";
 import { doOpen } from "../primitives/open.js";
+import { watched } from "../primitives/watch.js";
 import { withJourney } from "../locomotion/index.js";
 import type { MinecraftCtx } from "../skill-context.js";
 import { countByName } from "../encode/encode-self.js";
@@ -18,6 +19,7 @@ import { atContainer, chosenContainer, containerAt, stillWanted } from "./storag
 export const takeItems: Skill<MinecraftCtx> = {
   name: "take_items",
   description: "Take from a chest the items the current goal wants carried. Target: the chest (default: one known to hold them, else base).",
+  demanding: true,
 
   canRun(ctx, target) {
     const missing = stillWanted(ctx.wants(), countByName(ctx.bot.inventory.items()));
@@ -41,19 +43,19 @@ export const takeItems: Skill<MinecraftCtx> = {
       if (walk.status !== "done") return walk;
 
       const block = bot.blockAt(chest.position);
-      if (!block || block.name !== chest.name) return { status: "failed", reason: `no chest at ${chest.position}` };
-      const window = await doOpen(bot, block, signal);
-      if (!window) return { status: "interrupted" };
+      if (!block || block.name !== chest.name) return withJourney({ status: "failed", reason: `no chest at ${chest.position}` }, walk);
+      const window = await watched(bot, "open", { block: block.position }, () => doOpen(bot, block, signal), signal);
+      if (!window) return withJourney({ status: "interrupted" }, walk);
       const taken: ItemWant[] = [];
       try {
-        if (!("withdraw" in window)) return { status: "failed", reason: "container cannot be taken from" };
+        if (!("withdraw" in window)) return withJourney({ status: "failed", reason: "container cannot be taken from" }, walk);
         for (const want of missing) {
-          if (signal.aborted) return { status: "interrupted" };
+          if (signal.aborted) return withJourney({ status: "interrupted" }, walk);
           const stacks = window.containerItems().filter((i) => i.name === want.item);
           const count = Math.min(want.count, stacks.reduce((sum, i) => sum + i.count, 0));
           if (count === 0) continue;
           try {
-            await doMoveItem(window, stacks[0]!.type, count, "out");
+            await watched(bot, "move_item", {}, () => doMoveItem(window, stacks[0]!.type, count, "out"), signal);
             taken.push({ item: want.item, count });
           } catch (error) {
             // Withdraw throws when the inventory is full: keep what was taken.
@@ -63,7 +65,7 @@ export const takeItems: Skill<MinecraftCtx> = {
         }
         ctx.chests.remember(posId(chest.position), countByName(window.containerItems()), Date.now());
       } finally {
-        await doClose(bot);
+        await watched(bot, "close", {}, () => doClose(bot));
       }
       const short = stillWanted(ctx.wants(), countByName(bot.inventory.items()));
       ctx.log(`take_items: took ${taken.length ? describe(taken) : "nothing"}`);

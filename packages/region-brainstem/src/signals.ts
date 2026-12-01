@@ -10,27 +10,17 @@ export const AROUSAL_SIGNAL = "arousal";
 export const UPPER_PAUSED_SIGNAL = "upper_paused";
 // The vital signs below are shared by the medulla; `stuck` and `sore` by the brainstem.
 
-/** How far below full health: 0 at full health, 1 at none. A standing level (pain is the recent sting). */
+/** How far below full health: 0 at full health, 1 at none (dulled on the shared signal during analgesia). */
 export const HURT_SIGNAL = "hurt";
 /** How sick: 1 while poisoned or withering, lower for milder effects, 0 when well. */
 export const SICK_SIGNAL = "sick";
-/** How cold: 0 warm, 1 frozen through. */
-export const COLD_SIGNAL = "cold";
-/** How tired: rising with time since sleep, 1 after about three days awake. */
-export const TIRED_SIGNAL = "tired";
-/** The hidden food reserve behind the food bar, as a share of its maximum. */
-export const RESERVE_SIGNAL = "reserve";
-/** One overall number: 1 when everything is fine, pulled down mostly by the single worst reading. */
-export const VITALS_SIGNAL = "vitals";
 /** How strongly the body is asking for upkeep right now: the strongest urge the medulla fired this tick, 0 when none. */
 export const URGE_SIGNAL = "urge";
 /** How short of breath: 0 with full air, 1 with none. */
 export const AIR_SIGNAL = "air";
-/** Recent damage, fading over about 10 seconds. */
-export const PAIN_SIGNAL = "pain";
 /** 1 while the legs are stuck (trying to get free, or just gave up), fading over about 5 seconds. */
 export const STUCK_SIGNAL = "stuck";
-/** 1 just after pulling away from pain, fading to 0 over 30 seconds: the body is more sensitive for a while. */
+/** 1 just after pulling away from harm, fading to 0 over 30 seconds: the body is more sensitive for a while. */
 export const SORE_SIGNAL = "sore";
 /** How hungry: 0 when full, 1 when starving. */
 export const HUNGER_SIGNAL = "hunger";

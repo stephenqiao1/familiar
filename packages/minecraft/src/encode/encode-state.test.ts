@@ -1,9 +1,8 @@
 import type { Bot } from "mineflayer";
-import { describe, expect, expectTypeOf, it } from "vitest";
+import { describe, expect, expectTypeOf, it, vi } from "vitest";
 import { Vec3 } from "vec3";
 import type { EncodableBot, EncodableEntity, EncodableItem } from "./encodable-bot.js";
 import { encodeState, NEARBY_CAP } from "./encode-state.js";
-import { nearest } from "../brain/thalamus.js";
 import type { MinecraftStateData } from "./state-data.js";
 
 const NAMES = ["air", "stone", "lava", "fire", "water", "chest", "wheat", "bell", "cactus", "sand", "magma_block"];
@@ -222,6 +221,48 @@ describe("encodeState", () => {
     expect(dataOf(bot).time).toEqual({ isNight: true, lightLevel: 4, blockLight: 0 });
   });
 
+  it("uses an entrained circadian estimate when sealed underground without a clock item, and resyncs with sky or a clock", () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(100_000);
+      let underground = false;
+      const items: EncodableItem[] = [];
+      const bot = fakeBot({ items });
+      const origBlockAt = bot.blockAt.bind(bot);
+      bot.blockAt = (pos) => {
+        const b = origBlockAt(pos);
+        return b && underground ? { ...b, skyLight: 0, light: 8 } : b;
+      };
+
+      // Surface at noon (tick 6000): entrains internal clock.
+      bot.time = { isDay: true, timeOfDay: 6_000 };
+      expect(dataOf(bot).time).toMatchObject({ isNight: false, dayTick: 6_000 });
+
+      // Descend into a sealed cave (skyLight === 0, no clock). Server jumps to midnight (18_000),
+      // but only 5 seconds (100 ticks) passed -> bot still estimates 6_100 (daytime).
+      underground = true;
+      bot.time = { isDay: false, timeOfDay: 18_000 };
+      vi.setSystemTime(105_000);
+      expect(dataOf(bot).time).toMatchObject({ isNight: false, dayTick: 6_100, blockLight: 8 });
+
+      // After 7_000 ticks (350_000 ms) from entrainment -> estTick = 13_000 (night).
+      vi.setSystemTime(450_000);
+      expect(dataOf(bot).time).toMatchObject({ isNight: true, dayTick: 13_000, nightProgress: 0.05 });
+
+      // Carrying a clock item underground immediately reads exact server time again.
+      items.push(item("clock", 1, 0));
+      expect(dataOf(bot).time).toMatchObject({ isNight: false === bot.time.isDay, dayTick: 18_000, nightProgress: 0.5 });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("measures distanceToBase from camp when chest is null", () => {
+    const wildBase = { camp: new Vec3(10, 63, 0), chest: null, bed: null };
+    const data = encodeState(fakeBot(), 0, { base: wildBase, current: null, deaths: 0 }).data as unknown as MinecraftStateData;
+    expect(data.self.distanceToBase).toBe(10);
+  });
+
   it("passes on how the place feels from memory", () => {
     const state = encodeState(fakeBot(), 0, { base, current: null, deaths: 0, memory: { nearby: "bad", kind: "danger" } });
     expect((state.data as unknown as MinecraftStateData).memory).toEqual({ nearby: "bad", kind: "danger" });
@@ -250,16 +291,9 @@ describe("encodeState", () => {
       expect(data.nearby.hazards.length).toBeGreaterThan(10);
       expect(data.nearby.hazards.length).toBeLessThanOrEqual(NEARBY_CAP);
       expect(JSON.stringify(state).length).toBeLessThan(12 * 1024);
-      // The thalamus's cut by count gives what the encoder used to: the nearest 10 of each.
-      const told = nearest(state, 10);
-      const toldData = told.data as unknown as MinecraftStateData;
-      expect(toldData.nearby.hazards).toHaveLength(10);
-      expect(toldData.nearby.mobs).toEqual(data.nearby.mobs.slice(0, 10));
-      expect((encodeState(bot, 123456, { base, current: null, deaths: 0, limit: 10 }).data as unknown as MinecraftStateData).nearby.mobs.map((m) => m.id)).toEqual(toldData.nearby.mobs.map((m) => m.id));
-      // And it is the state the encoder gave when it cut to 10 itself, thing for thing.
-      const before = encodeState(bot, 123456, { base, current: { skill: "go_to", target: "pos:1,2,3", startedAt: Date.now() }, deaths: 0, limit: 10 }).data as unknown as MinecraftStateData;
-      expect(toldData.nearby).toEqual(before.nearby);
-      expect(JSON.stringify(told).length).toBeLessThan(4 * 1024);
+      const limited = encodeState(bot, 123456, { base, current: null, deaths: 0, limit: 10 }).data as unknown as MinecraftStateData;
+      expect(limited.nearby.hazards).toHaveLength(10);
+      expect(limited.nearby.mobs).toEqual(data.nearby.mobs.slice(0, 10));
     });
 
     it("encodes in under 20 ms", () => {

@@ -137,6 +137,7 @@ export function createColliculusRegion(options: ColliculusOptions): Region {
   const { settings, name = "colliculus", layer = 0 } = options;
   const habituation = createHabituation();
   const watched = options.watched ?? ((kind, ws) => ws.goal?.watchFor.includes(kind) ?? false);
+  const wantOf = options.wantOf ?? ((kind, ws) => ws.wants?.[kind] ?? 0);
   const orienting = createOrienting();
   type Look = { percept: Percept; since: number; worth: string | null; before: Before; most: number };
   let held: Look | null = null;
@@ -176,7 +177,7 @@ export function createColliculusRegion(options: ColliculusOptions): Region {
       const scored: Scored[] = options.percepts(ws).map((p) => {
         if (p.fresh) habituation.restore(keysOf(p));
         const parts = partsOf(p.features, p.via, settings, p.light ?? 1);
-        const boost = settings.topDown > 0 ? boostOf(watched(p.kind, ws), settings.wants > 0 ? (options.wantOf?.(p.kind, ws) ?? 0) : 0, settings) : { boost: 0, from: null };
+        const boost = settings.topDown > 0 ? boostOf(watched(p.kind, ws), settings.wants > 0 ? wantOf(p.kind, ws) : 0, settings) : { boost: 0, from: null };
         const kept = settings.habituation > 0 ? 1 - settings.habituation * (1 - habituation.factor(keysOf(p), now)) : 1;
         const raw = Object.values(parts).reduce((sum, part) => sum + part, 0) + boost.boost;
         const field = settings.elevation > 0 ? fieldOf(p.elevation ?? 0) : "level";
@@ -302,6 +303,7 @@ export function createColliculusRegion(options: ColliculusOptions): Region {
       if (happened > 0) trace.orienting = happened;
       if (fixated !== null) trace.fixated = fixated;
       const damped = habituation.damped(now);
+      ws.setDamped?.(damped);
       options.onDamped?.(damped);
       if (Object.keys(damped).length) trace.damped = damped;
       if (held) trace.attended = held.percept.id;

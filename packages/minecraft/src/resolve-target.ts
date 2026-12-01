@@ -1,7 +1,9 @@
 import type { Bot } from "mineflayer";
 import { Vec3 } from "vec3";
+import { clearLine } from "./encode/bearing.js";
+import { scanBlocks } from "./encode/scan-blocks.js";
+import { USEFUL_BLOCK_RADIUS } from "./encode/scan-useful-blocks.js";
 import { neighbour } from "./facing.js";
-import { findBlockNear } from "./find-nearby.js";
 import type { Block, Entity } from "./mc-types.js";
 import type { Target } from "./target.js";
 
@@ -12,7 +14,9 @@ export type ResolvedTarget =
   /** An item by name (it need not be carried). */
   | { kind: "item"; name: string };
 
-const NEAREST_BLOCK_RANGE = 64;
+const NEAREST_BLOCK_RANGE = USEFUL_BLOCK_RADIUS;
+const NEAREST_ENTITY_RANGE = 24;
+const TOUCH_RANGE = 2.5;
 /** How far the bot's arm reaches, in blocks. */
 export const REACH = 4;
 
@@ -20,12 +24,26 @@ export const REACH = 4;
 export function resolveTarget(bot: Bot, target: Target): ResolvedTarget | null {
   switch (target.kind) {
     case "nearest": {
+      const me = bot.entity.position;
       if (bot.registry.blocksByName[target.name]) {
-        const pos = findBlockNear(bot, (name) => name === target.name, NEAREST_BLOCK_RANGE);
+        const candidates =
+          Array.isArray(bot.registry.blocksArray) && typeof bot.world?.getBlockStateId === "function"
+            ? scanBlocks(bot, (name) => name === target.name, NEAREST_BLOCK_RANGE, 64)
+            : (bot.findBlocks?.({ point: me, matching: (b) => b.name === target.name, maxDistance: NEAREST_BLOCK_RANGE * 2, count: 64 }) ?? [])
+                .filter((p) => p.distanceTo(me) <= NEAREST_BLOCK_RANGE)
+                .sort((a, b) => a.distanceTo(me) - b.distanceTo(me));
+        const pos = candidates.find((p) => p.distanceTo(me) <= TOUCH_RANGE || clearLine(bot, p.offset(0.5, 0.5, 0.5)));
         const block = pos && bot.blockAt(pos);
         return block ? { kind: "block", block } : null;
       }
-      const entity = bot.nearestEntity((e) => e.name === target.name);
+      if (bot.entities) {
+        const entity = Object.values(bot.entities)
+          .filter((e) => e !== bot.entity && e.id !== bot.entity.id && e.name === target.name && e.position.distanceTo(me) <= NEAREST_ENTITY_RANGE)
+          .sort((a, b) => a.position.distanceTo(me) - b.position.distanceTo(me))
+          .find((e) => e.position.distanceTo(me) <= TOUCH_RANGE || clearLine(bot, e.position.offset(0, (e.height ?? 1) / 2, 0)));
+        return entity ? { kind: "entity", entity } : null;
+      }
+      const entity = bot.nearestEntity((e) => e.name === target.name && e.position.distanceTo(me) <= NEAREST_ENTITY_RANGE);
       return entity && { kind: "entity", entity };
     }
     case "pos":

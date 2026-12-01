@@ -1,11 +1,11 @@
 import type { RunningSkill, State } from "@familiar/contracts";
-import type { Base } from "../base.js";
+import { homeOf, type Base } from "../base.js";
 import type { EncodableBot } from "./encodable-bot.js";
 import type { Heading } from "../body-events.js";
 import type { Hurt } from "../pain.js";
 import { balanceSense } from "./balance.js";
 import { encodeSelf } from "./encode-self.js";
-import { gazeOf, heardThings, positionOf, sighted, suddenThings, unseenHostileHeard } from "./perceive.js";
+import { gazeOf, heardThings, peerLookingAt, positionOf, sighted, suddenThings, unseenHostileHeard } from "./perceive.js";
 import { lightAt } from "./bearing.js";
 import type { Senses } from "../senses.js";
 import { dangerAlong, headInBlock, touchingOf } from "./touching.js";
@@ -55,6 +55,7 @@ export interface EncodeContext {
 
 /** Not travelling. */
 const STANDING: MinecraftStateData["self"]["locomotion"] = { moving: false, pattern: null, gait: "walk", stuck: false };
+const entrainedClocks = new WeakMap<object, { dayTick: number; atMs: number }>();
 
 /** Turns the bot's view of the world into a compact, game-agnostic State. */
 export function encodeState(bot: EncodableBot, tick: number, ctx: EncodeContext): State {
@@ -63,12 +64,21 @@ export function encodeState(bot: EncodableBot, tick: number, ctx: EncodeContext)
   const { senses } = ctx;
   const mobs = scanMobs(bot, limit).map((m) => sighted(bot, m, senses));
   const blocks = scanUsefulBlocks(bot, limit).map((b) => sighted(bot, b, senses));
-  const players = scanPlayers(bot, limit).map((p) => sighted(bot, p, senses));
-  const things = [...mobs, ...players, ...blocks];
+  const rawPlayers = scanPlayers(bot, limit).map((p) => sighted(bot, p, senses));
+  const things = [...mobs, ...rawPlayers, ...blocks];
+  const players: MinecraftStateData["nearby"]["players"] = rawPlayers.map((p) => {
+    const lookingAt = peerLookingAt(bot, p.id, things);
+    return lookingAt === undefined ? p : { ...p, lookingAt };
+  });
+  const spokenRaw = senses?.spoken?.(now) ?? [];
+  const spoken = spokenRaw.map((u) => {
+    const speaker = players.find((p) => p.name === u.speaker);
+    return { speaker: u.speaker, text: u.text, pointingAt: speaker?.lookingAt ?? null, at: u.at };
+  });
   const data: MinecraftStateData = {
-    time: { isNight: !bot.time.isDay, lightLevel: lightLevel(bot), ...nightProgress(bot), ...(bot.time.timeOfDay === undefined ? {} : { dayTick: bot.time.timeOfDay }), blockLight: bot.blockAt(bot.entity.position.floored())?.light ?? 0 },
+    time: encodeTime(bot, now),
     self: {
-      ...encodeSelf(bot, ctx.base.chest, ctx.deaths, ctx.lastHurt ?? null, now),
+      ...encodeSelf(bot, homeOf(ctx.base), ctx.deaths, ctx.lastHurt ?? null, now),
       locomotion: ctx.locomotion ?? STANDING,
       touching: touchingOf(bot),
       inBlock: headInBlock(bot),
@@ -86,6 +96,7 @@ export function encodeState(bot: EncodableBot, tick: number, ctx: EncodeContext)
       mobs,
       blocks,
       players,
+      ...(spoken.length > 0 ? { spoken } : {}),
       sudden: senses ? suddenThings(bot, things, senses, now) : [],
       heard: [...(senses ? heardThings(bot, senses, now) : []), ...unseenHostileHeard(mobs, (id) => positionOf(bot, id))],
     },
@@ -104,10 +115,32 @@ export function encodeState(bot: EncodableBot, tick: number, ctx: EncodeContext)
 const NIGHT = { from: 12_500, to: 23_500 };
 
 /** At night, how far through it is (0 at dusk, 1 at dawn). */
-function nightProgress(bot: EncodableBot): { nightProgress?: number } {
-  const t = bot.time.timeOfDay;
-  if (bot.time.isDay || t === undefined) return {};
-  return { nightProgress: Math.round(Math.min(1, Math.max(0, (t - NIGHT.from) / (NIGHT.to - NIGHT.from))) * 100) / 100 };
+function nightProgressFrom(dayTick: number | undefined, isNight: boolean): { nightProgress?: number } {
+  if (!isNight || dayTick === undefined) return {};
+  return { nightProgress: Math.round(Math.min(1, Math.max(0, (dayTick - NIGHT.from) / (NIGHT.to - NIGHT.from))) * 100) / 100 };
+}
+
+function encodeTime(bot: EncodableBot, now: number): MinecraftStateData["time"] {
+  const feetBlock = bot.blockAt(bot.entity.position.floored());
+  const blockLight = feetBlock?.light ?? 0;
+  if (bot.time.timeOfDay === undefined) {
+    return { isNight: !bot.time.isDay, lightLevel: lightLevel(bot), blockLight };
+  }
+  const skyLight = feetBlock?.skyLight ?? 15;
+  const hasClock = bot.inventory.items().some((i) => i.name === "clock");
+  let dayTick: number;
+  let isNight: boolean;
+  if (skyLight > 0 || hasClock || !entrainedClocks.has(bot)) {
+    entrainedClocks.set(bot, { dayTick: bot.time.timeOfDay, atMs: now });
+    dayTick = bot.time.timeOfDay;
+    isNight = !bot.time.isDay;
+  } else {
+    const prev = entrainedClocks.get(bot)!;
+    const estTick = (((prev.dayTick + Math.round(Math.max(0, now - prev.atMs) / 50)) % 24_000) + 24_000) % 24_000;
+    dayTick = estTick;
+    isNight = estTick >= 12_542 && estTick <= 23_458;
+  }
+  return { isNight, lightLevel: lightLevel(bot), ...nightProgressFrom(dayTick, isNight), dayTick, blockLight };
 }
 
 /** How much darker the sky is at night: the game dims sky light by this much. */

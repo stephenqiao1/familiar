@@ -7,6 +7,7 @@ import { prefrontalReport } from "./prefrontal-report.ts";
 import { cortexReport, type CortexTick } from "./cortex-report.ts";
 import { insulaReport, type InsulaTick } from "./insula-report.ts";
 import { cingulateReport, type CingulateTick } from "./cingulate-report.ts";
+import { frontopolarReport, type FrontopolarTick } from "./frontopolar-report.ts";
 import { readdirSync, readFileSync } from "node:fs";
 import { amygdalaReport } from "./amygdala-report.ts";
 import { join } from "node:path";
@@ -262,7 +263,7 @@ const lowest = (key: "air" | "food" | "health") => Math.min(20, ...ticks.map((t)
 const HEALING_FOOD = 18;
 const hurtUnfedMs = ticks.reduce((sum, t, i) => { const b = upkeepOf(t); return sum + (b && (b.health ?? 20) < 20 && (b.food ?? 20) < HEALING_FOOD ? span(t, i) : 0); }, 0);
 const hurtMs = ticks.reduce((sum, t, i) => sum + ((upkeepOf(t)?.health ?? 20) < 20 ? span(t, i) : 0), 0);
-console.log(`\nMEDULLA: lowest air ${lowest("air")}/20, lowest food ${lowest("food")}/20, lowest health ${lowest("health").toFixed(1)}/20; lowest overall vitals ${Math.min(1, ...ticks.map((t) => t.signals.vitals?.value ?? 1)).toFixed(2)}`);
+console.log(`\nMEDULLA: lowest air ${lowest("air")}/20, lowest food ${lowest("food")}/20, lowest health ${lowest("health").toFixed(1)}/20; peak hurt ${Math.max(0, ...ticks.map((t) => t.signals.hurt?.value ?? 0)).toFixed(2)}`);
 console.log(`HURT AND TOO HUNGRY TO HEAL (food under ${HEALING_FOOD}): ${(hurtUnfedMs / 1000).toFixed(0)} s of ${(hurtMs / 1000).toFixed(0)} s hurt`);
 const urgeTicks = ticks.flatMap((t) => ((trace(t, "medulla").urges as Fired[] | undefined) ?? []).map((u) => ({ u, won: t.winner?.region === "medulla" && t.winner.action.skill === u.skill })));
 const UPKEEP_REFLEXES = ["drowning", "eat_when_starving"];
@@ -493,6 +494,9 @@ console.log(`\nINSULA\n${insulaReport(ticks as unknown as InsulaTick[]).join("\n
 
 // The cingulate: trouble, and whether more effort was worth it (beside what happens today, while it is in shadow).
 console.log(`\nCINGULATE\n${cingulateReport(ticks as unknown as CingulateTick[]).join("\n")}`);
+
+// The frontopolar cortex: paused branches, prospective cues, unchosen alternatives, and habit vs plan arbitration.
+console.log(`\nFRONTOPOLAR\n${frontopolarReport(ticks as unknown as FrontopolarTick[]).join("\n")}`);
 
 // Planner.
 const plans = ticks.flatMap((t) => t.regions.filter((r) => r.region === "prefrontal" && r.trace?.plan).map((r) => r.trace!.plan as { goal: string }));

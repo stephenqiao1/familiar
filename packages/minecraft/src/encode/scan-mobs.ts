@@ -44,11 +44,17 @@ function isReachable(bot: EncodableBot, position: Vec3, height: number): boolean
 }
 
 /** The nearest other players (up to `limit`) within 24 blocks. */
-export function scanPlayers(bot: EncodableBot, limit = DEFAULT_LIMIT): Nearby[] {
+export function scanPlayers(bot: EncodableBot, limit = DEFAULT_LIMIT): (Nearby & { name?: string; heldItem?: string | null })[] {
   const me = bot.entity.position;
   return Object.values(bot.entities)
     .filter((e) => e.id !== bot.entity.id && e.type === "player")
-    .map((e) => ({ id: `entity:${e.id}`, type: "player", dist: Math.round(e.position.distanceTo(me)) }))
+    .map((e) => ({
+      id: `entity:${e.id}`,
+      type: "player",
+      dist: Math.round(e.position.distanceTo(me)),
+      ...(e.username ? { name: e.username } : {}),
+      ...(e.heldItem !== undefined ? { heldItem: e.heldItem?.name ?? null } : {}),
+    }))
     .filter((p) => p.dist <= RADIUS)
     .sort((a, b) => a.dist - b.dist)
     .slice(0, limit);

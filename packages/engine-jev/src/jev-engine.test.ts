@@ -146,4 +146,20 @@ describe("JevEngine", () => {
     await engine.decide(state, [{ kind: "noul", id: "q", statement: "s" }]);
     expect(engine.lastTiming()).toEqual({ totalMs: expect.any(Number) });
   });
+
+  it("cancels the HTTP request when the caller's AbortSignal fires", async () => {
+    const hang = vi.fn(
+      (_: string | URL | Request, init?: RequestInit) =>
+        new Promise<Response>((_, reject) => init?.signal?.addEventListener("abort", () => reject(init.signal!.reason))),
+    );
+    const controller = new AbortController();
+    const pending = engineWith(hang as unknown as typeof globalThis.fetch).decide(
+      state,
+      [{ kind: "noul", id: "q", statement: "s" }],
+      controller.signal,
+    );
+    controller.abort(new Error("caller aborted"));
+    await expect(pending).rejects.toBeInstanceOf(JevError);
+    expect(hang).toHaveBeenCalledTimes(1);
+  });
 });

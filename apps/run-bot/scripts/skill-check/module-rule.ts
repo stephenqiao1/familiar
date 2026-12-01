@@ -1,18 +1,38 @@
-// Two rules about what may import or call what, checked by reading the source.
-import { readdirSync, readFileSync, statSync } from "node:fs";
+// Rules about what may import or call what, checked by reading the source.
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 
-const ENGINES = readdirSync("packages").filter((d) => d.startsWith("engine-")).map((d) => `packages/${d}/src`);
-const PACKAGES = ["packages/core/src", "packages/contracts/src", ...ENGINES];
-const FORBIDDEN = /from\s+["'](mineflayer[^"']*|@familiar\/minecraft|minecraft-[^"']*|prismarine-[^"']*|vec3)["']/;
+const MINECRAFT_PACKAGES = new Set(["minecraft", "minecraft-brain"]);
+const GAME_AGNOSTIC_PACKAGES = readdirSync("packages")
+  .filter((d) => !MINECRAFT_PACKAGES.has(d) && existsSync(join("packages", d, "package.json")) && existsSync(join("packages", d, "src")))
+  .map((d) => `packages/${d}/src`);
+const FORBIDDEN = /from\s+["'](mineflayer[^"']*|@familiar\/minecraft(-brain)?|minecraft-[^"']*|prismarine-[^"']*|vec3)["']/;
 
 /** Rule 1: the game-agnostic packages must never import Minecraft code. */
 export function moduleRuleViolations(): string[] {
-  return matches(PACKAGES.flatMap((dir) => files(dir)), FORBIDDEN);
+  return matches(GAME_AGNOSTIC_PACKAGES.flatMap((dir) => files(dir)), FORBIDDEN);
+}
+
+const EMBODIMENT_ROOTS = ["packages/minecraft/src"];
+const BRAIN_IMPORT = /from\s+["']@familiar\/(?!contracts["'])[^"']*["']/;
+
+/** Rule 5: the Minecraft body package (`@familiar/minecraft`) imports only `@familiar/contracts`, never brain or translator packages. */
+export function embodimentRuleViolations(roots: string[] = EMBODIMENT_ROOTS): string[] {
+  return matches(roots.flatMap((dir) => files(dir)), BRAIN_IMPORT);
+}
+
+const REGION_PACKAGES = readdirSync("packages")
+  .filter((d) => d.startsWith("region-") && existsSync(join("packages", d, "package.json")) && existsSync(join("packages", d, "src")))
+  .map((d) => `packages/${d}/src`);
+const REGION_IMPORT = /from\s+["']@familiar\/region-[^"']*["']/;
+
+/** Rule 4: brain regions communicate through the workspace, never by importing another region package. */
+export function regionRuleViolations(roots: string[] = REGION_PACKAGES): string[] {
+  return matches(roots.flatMap((dir) => files(dir)), REGION_IMPORT);
 }
 
 /** Where the bot's body may be moved from: everything else must go through the primitives. */
-const BODY_ROOTS = ["packages/minecraft/src", "apps/run-bot/src"];
+const BODY_ROOTS = ["packages/minecraft/src", "packages/minecraft-brain/src", "apps/run-bot/src"];
 const DOORWAY = "packages/minecraft/src/primitives/";
 /** The locomotion controller owns all travel: it alone drives the pathfinder and holds keys for it. */
 const LOCOMOTION = "packages/minecraft/src/locomotion/";

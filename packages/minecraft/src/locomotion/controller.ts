@@ -22,7 +22,7 @@ import { createWalk } from "./walk.js";
 
 export interface LocomotionOptions {
   /** Home: within `CAREFUL_NEAR_HOME` blocks of it the careful rules are used (no digging or placing). */
-  home?: Vec3;
+  home?: Vec3 | null;
   /** Where the controller's notes go (pattern switches, recoveries, slow planning). Default: nowhere. */
   log?: (msg: string) => void;
   /** The two sets of pathing rules. Default: built for this bot (tests pass stand-ins). */
@@ -110,7 +110,7 @@ export function createLocomotion(bot: Bot, options: LocomotionOptions = {}): Loc
   const careful = () => drive.caution > CAREFUL_ABOVE;
   /** Uses the careful rules when caution is high or home is close; only touches the pathfinder when that changes. */
   function applyRules(): void {
-    const want = careful() || (options.home !== undefined && bot.entity.position.distanceTo(options.home) <= CAREFUL_NEAR_HOME);
+    const want = careful() || (options.home != null && bot.entity.position.distanceTo(options.home) <= CAREFUL_NEAR_HOME);
     if (want === usingCareful) return;
     usingCareful = want;
     bot.pathfinder.setMovements(want ? rules.careful : rules.normal);

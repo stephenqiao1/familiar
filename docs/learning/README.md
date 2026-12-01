@@ -1,18 +1,16 @@
 # Learning notes
 
-The background documents written while building Familiar: what each part of the brain does, and how the code compares. They explain the "why" behind `docs/brain.md` and `docs/findings.md`.
-
-These are snapshots. Each "For Familiar" table was checked against the code on the day it was written, and the code has moved on since.
+Background notes pairing the neuroscience and anthropology behind Familiar with **For Familiar** audits against the live codebase (`apps/run-bot/src/brain.ts`, `@familiar/*` packages, `@familiar/minecraft` vs `@familiar/minecraft-brain`, `Workspace` fields, `bots.json` settings, and `data/<bot>/*.json` stores). They explain the "why" behind [../brain.md](../brain.md) and [../findings.md](../findings.md), and can be browsed and searched offline via [../index.html](../index.html).
 
 ## The system at a glance
 
 ![Familiar system diagram](system-diagram.svg)
 
-Drawn in mid-November 2026, before the thalamus, amygdala, cerebellum, neocortex, insula and cingulate work. `docs/brain.md` is the current description.
+Early core overview diagram; see [../brain.md](../brain.md) for the complete regional architecture.
 
 ## Brain regions
 
-One page for each part, in the order the parts were built. Each has a location figure, diagrams, a comparison with the code, and how solid the science is.
+Fourteen chapters covering the regional overview, five neuromodulator modules (`dopamine`, `serotonin`, `noradrenaline`, `acetylcholine`, `oxytocin`), and every subcortical and cortical region through the frontopolar cortex and temporoparietal junction.
 
 | # | Page |
 |---|---|
@@ -28,27 +26,20 @@ One page for each part, in the order the parts were built. Each has a location f
 | 10 | [Six-layered neocortex](brain-regions/10-six-layered-neocortex.md) |
 | 11 | [Cingulate cortex and insula](brain-regions/11-cingulate-cortex-and-insula.md) |
 | 12 | [Prefrontal cortex](brain-regions/12-prefrontal-cortex.md) |
+| 13 | [Frontopolar cortex (greatly enlarged)](brain-regions/13-frontopolar-cortex.md) |
+| 14 | [Temporoparietal junction and the social brain](brain-regions/14-temporoparietal-junction.md) |
 
-The diagrams are pictures taken from the original document, so they do not change with light or dark mode.
+## Interactive visualiser
 
-## Dopamine and serotonin in the code
-
-[dopamine-and-serotonin.html](dopamine-and-serotonin.html) is an interactive page with two tabs: how dopamine works in the code, and how serotonin does and where the two meet. GitHub shows it as source, so download it and open it in a browser.
+[dopamine-and-serotonin.html](dopamine-and-serotonin.html) is a standalone browser page showing how dopamine and serotonin update and interact in the code.
 
 ## Research reports
 
 | Report | What it covers |
 |---|---|
-| [Brain inspired decision architecture](research/brain-inspired-decision-architecture.md) | How brains split up deciding, and what that suggests for an agent |
-| [Familiar architecture build plan](research/familiar-architecture-build-plan.md) | Earlier agents, Minecraft bot tooling, the Jev model, cost and speed |
-| [Neuromodulators and human behaviour](research/neuromodulators-and-human-behaviour.md) | Dopamine, serotonin, noradrenaline, acetylcholine and how they interact |
+| [Brain inspired decision architecture](research/brain-inspired-decision-architecture.md) | Parallel brain controllers, arbitration, drives, forward models, and cortical hierarchy |
+| [Familiar architecture build plan](research/familiar-architecture-build-plan.md) | Multi-clock loop design, Jev decision primitives, skill lifecycles, and scaling |
+| [Neuromodulators and human behaviour](research/neuromodulators-and-human-behaviour.md) | Dopamine, serotonin, noradrenaline, acetylcholine, oxytocin, and homeostatic signals |
+| [From fire to the Bronze Age](research/from-fire-to-civilization.md) | Cultural evolution, shared intentionality, grounded root language, and `@familiar/region-tpj` |
 
-The notes each report was written from are in [research/notes](research/notes).
-
-## Prompts
-
-[prompts/prefrontal-cortex.md](prompts/prefrontal-cortex.md) is the prompt for the next stage of the planner. The prompts for the earlier parts were not kept; what they led to is in the commit history and `docs/findings.md`.
-
-## Sources
-
-Each page lists its sources at the bottom. The brain-region pages were written from textbook knowledge with sources matched by title, not from a full research pass. The research reports were written from the sources they cite.
+Working notes for the first three reports live in [research/notes](research/notes). Each page cites its primary sources at the bottom.

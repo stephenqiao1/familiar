@@ -6,7 +6,8 @@ import { NO_SELECTION } from "@familiar/basal-ganglia";
 
 import type { Candidate, Skill, State } from "@familiar/contracts";
 import { createWorkspace } from "@familiar/core";
-import { SCHEMA_VERSION, situationOf, type MinecraftStateData } from "@familiar/minecraft";
+import { SCHEMA_VERSION, type MinecraftStateData } from "@familiar/minecraft";
+import { situationOf } from "@familiar/minecraft-brain";
 import { createPersistence, createScorebook, DEFAULT_PATIENCE, DEFAULT_PERSONALITY, PATIENCE_SIGNAL } from "@familiar/neuromodulators";
 import { describe, expect, it } from "vitest";
 import { createArbiter, createOldArbiter } from "./brain.js";

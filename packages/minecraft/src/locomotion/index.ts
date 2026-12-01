@@ -1,5 +1,6 @@
 export { createLocomotion, type LocomotionOptions } from "./controller.js";
-export { createRouteQueries } from "./route-queries.js";
+export { createRouteQueries, type Answer, type Query, type RouteQueries } from "./route-queries.js";
+export type { LearnedPace } from "./learned-pace.js";
 import type { SkillResult } from "@familiar/contracts";
 
 /** A skill's result, carrying the report of the journey that was part of it. */

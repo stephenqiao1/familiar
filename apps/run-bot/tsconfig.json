@@ -39,6 +39,9 @@
       "path": "../../packages/minecraft"
     },
     {
+      "path": "../../packages/minecraft-brain"
+    },
+    {
       "path": "../../packages/neuromodulators"
     },
     {
@@ -79,6 +82,15 @@
     },
     {
       "path": "../../packages/region-cingulate"
+    },
+    {
+      "path": "../../packages/region-frontopolar"
+    },
+    {
+      "path": "../../packages/region-tpj"
+    },
+    {
+      "path": "../../packages/region-language"
     }
   ]
 }

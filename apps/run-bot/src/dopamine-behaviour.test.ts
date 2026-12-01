@@ -5,7 +5,8 @@ import { NO_SELECTION } from "@familiar/basal-ganglia";
 
 import type { Candidate, RegionOutput, SkillEvent, State } from "@familiar/contracts";
 import { createWorkspace } from "@familiar/core";
-import { needsNow, playerDayTime, playerNeeds, SCHEMA_VERSION, situationOf, type MinecraftStateData } from "@familiar/minecraft";
+import { SCHEMA_VERSION, type MinecraftStateData } from "@familiar/minecraft";
+import { needsNow, playerDayTime, playerNeeds, situationOf } from "@familiar/minecraft-brain";
 import { createNoradrenalineRegion, createNoveltyMemory, createPatienceRegion, createScorebook, DEATH_OUTCOME, DEFAULT_NORADRENALINE, DEFAULT_PATIENCE, DEFAULT_PERSONALITY, DOPAMINE_SIGNAL } from "@familiar/neuromodulators";
 import { createHypothalamusRegion, DEFAULT_DRIVES, DRIVES_OFF } from "@familiar/region-hypothalamus";
 import { describe, expect, it } from "vitest";

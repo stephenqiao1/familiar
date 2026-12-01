@@ -1,0 +1,446 @@
+{
+  "name": "8ff2fbab-t495",
+  "role": "miner",
+  "source": {
+    "log": "logs/miner-2026-11-07T18-23-47.301Z.jsonl",
+    "tick": 495,
+    "runId": "8ff2fbab-dd9a-46d9-b2b1-ba2db9a8fd0f",
+    "reason": "health dropped 18 -> 14"
+  },
+  "logged": {
+    "action": {
+      "keepGoing": true
+    },
+    "ruleFired": "danger"
+  },
+  "tick": {
+    "tick": 495,
+    "timestamp": 1794076076416,
+    "state": {
+      "schemaVersion": 3,
+      "tick": 2124,
+      "timestamp": 1794076076412,
+      "data": {
+        "summary": "Health good (14/20), pillager close (1 blocks), 0% inventory, 43 blocks from base, unarmed, no pickaxe, doing flee",
+        "time": {
+          "isNight": false,
+          "lightLevel": 15
+        },
+        "self": {
+          "health": 14,
+          "food": 17,
+          "heldItem": null,
+          "bestWeapon": null,
+          "pickaxeDurabilityPct": null,
+          "inventoryFullPct": 0,
+          "torches": 0,
+          "foodItems": 0,
+          "oreItems": 0,
+          "distanceToBase": 43
+        },
+        "nearby": {
+          "ores": [
+            {
+              "id": "pos:-1,66,42",
+              "type": "copper_ore",
+              "dist": 13
+            },
+            {
+              "id": "pos:-8,67,54",
+              "type": "copper_ore",
+              "dist": 13
+            },
+            {
+              "id": "pos:-1,66,41",
+              "type": "copper_ore",
+              "dist": 13
+            },
+            {
+              "id": "pos:0,66,42",
+              "type": "copper_ore",
+              "dist": 13
+            },
+            {
+              "id": "pos:0,66,41",
+              "type": "copper_ore",
+              "dist": 14
+            },
+            {
+              "id": "pos:-8,67,55",
+              "type": "copper_ore",
+              "dist": 14
+            },
+            {
+              "id": "pos:-1,65,42",
+              "type": "copper_ore",
+              "dist": 14
+            },
+            {
+              "id": "pos:-8,66,54",
+              "type": "copper_ore",
+              "dist": 14
+            },
+            {
+              "id": "pos:-9,67,55",
+              "type": "copper_ore",
+              "dist": 14
+            },
+            {
+              "id": "pos:-6,63,46",
+              "type": "copper_ore",
+              "dist": 14
+            }
+          ],
+          "hazards": [
+            {
+              "id": "pos:-8,77,47",
+              "type": "drop",
+              "dist": 2
+            },
+            {
+              "id": "pos:-8,77,48",
+              "type": "drop",
+              "dist": 3
+            },
+            {
+              "id": "pos:-9,77,48",
+              "type": "drop",
+              "dist": 3
+            },
+            {
+              "id": "pos:-8,77,49",
+              "type": "drop",
+              "dist": 4
+            },
+            {
+              "id": "pos:-9,77,49",
+              "type": "drop",
+              "dist": 4
+            },
+            {
+              "id": "pos:-7,77,50",
+              "type": "drop",
+              "dist": 4
+            },
+            {
+              "id": "pos:-6,77,50",
+              "type": "drop",
+              "dist": 4
+            },
+            {
+              "id": "pos:-8,77,50",
+              "type": "drop",
+              "dist": 5
+            },
+            {
+              "id": "pos:-5,77,50",
+              "type": "drop",
+              "dist": 5
+            },
+            {
+              "id": "pos:-10,77,49",
+              "type": "drop",
+              "dist": 5
+            }
+          ],
+          "mobs": [
+            {
+              "id": "entity:6884",
+              "type": "pillager",
+              "dist": 1,
+              "hostile": true
+            }
+          ],
+          "nearestHostile": 1,
+          "nearestLava": null
+        },
+        "current": {
+          "skill": "flee",
+          "target": "entity:6884",
+          "secondsRunning": 0
+        }
+      }
+    },
+    "currentBefore": {
+      "skill": "flee",
+      "target": "entity:6884",
+      "startedAt": 1794076076328
+    },
+    "questions": [
+      {
+        "kind": "choice",
+        "id": "next_action",
+        "prompt": "The player is a Minecraft miner bot. Its job is to collect ore: mine ore it can see (mine_block), or dig a tunnel to find more (dig_tunnel). Staying alive comes first: when a hostile mob is within 16 blocks, attack it (if healthy and armed) or flee before doing anything else. When it is safe, it should be mining, not idling.\nWhich skill should the player do next?\n- return_to_base: Walk back to the base chest.\n- idle: Stand still and look around. Never finishes on its own.\n- flee: Run away from a mob (default: the nearest hostile), heading toward base when possible.\n- attack: Fight a mob (default: the nearest hostile) with the best weapon available.\n- dig_tunnel: Dig a 1-wide, 2-high tunnel 16 blocks north/south/east/west (default: the way the bot faces).",
+        "options": [
+          "return_to_base",
+          "idle",
+          "flee",
+          "attack",
+          "dig_tunnel"
+        ]
+      },
+      {
+        "kind": "choice",
+        "id": "target",
+        "prompt": "Which target should the chosen skill act on? Pick \"none\" if it needs no target.",
+        "options": [
+          "entity:6884",
+          "pos:-8,77,47",
+          "pos:-8,77,48",
+          "pos:-9,77,48",
+          "pos:-8,77,49",
+          "pos:-9,77,49",
+          "pos:-7,77,50",
+          "pos:-6,77,50",
+          "pos:-8,77,50",
+          "pos:-5,77,50",
+          "pos:-10,77,49",
+          "pos:-1,66,42",
+          "pos:-8,67,54",
+          "pos:-1,66,41",
+          "pos:0,66,42",
+          "pos:0,66,41",
+          "pos:-8,67,55",
+          "pos:-1,65,42",
+          "pos:-8,66,54",
+          "pos:-9,67,55",
+          "pos:-6,63,46",
+          "none"
+        ]
+      },
+      {
+        "kind": "noul",
+        "id": "in_danger",
+        "statement": "The player is in immediate danger."
+      },
+      {
+        "kind": "noul",
+        "id": "return_to_base",
+        "statement": "The player should head back to base now."
+      },
+      {
+        "kind": "score",
+        "id": "mining_spot_quality",
+        "prompt": "How good is the player's current spot for finding ore? 0 = hopeless, 10 = excellent.",
+        "min": 0,
+        "max": 10
+      }
+    ],
+    "answers": [
+      {
+        "kind": "choice",
+        "id": "next_action",
+        "choice": "flee",
+        "probabilities": {
+          "return_to_base": 0,
+          "idle": 0,
+          "flee": 1,
+          "attack": 0,
+          "dig_tunnel": 0
+        },
+        "confidence": 1
+      },
+      {
+        "kind": "choice",
+        "id": "target",
+        "choice": "entity:6884",
+        "probabilities": {
+          "entity:6884": 0.93,
+          "pos:-8,77,47": 0,
+          "pos:-8,77,48": 0,
+          "pos:-9,77,48": 0,
+          "pos:-8,77,49": 0,
+          "pos:-9,77,49": 0,
+          "pos:-7,77,50": 0,
+          "pos:-6,77,50": 0,
+          "pos:-8,77,50": 0,
+          "pos:-5,77,50": 0,
+          "pos:-10,77,49": 0,
+          "pos:-1,66,42": 0,
+          "pos:-8,67,54": 0,
+          "pos:-1,66,41": 0,
+          "pos:0,66,42": 0,
+          "pos:0,66,41": 0,
+          "pos:-8,67,55": 0,
+          "pos:-1,65,42": 0,
+          "pos:-8,66,54": 0,
+          "pos:-9,67,55": 0,
+          "pos:-6,63,46": 0,
+          "none": 0.07
+        },
+        "confidence": 0.93
+      },
+      {
+        "kind": "noul",
+        "id": "in_danger",
+        "value": 0.97
+      },
+      {
+        "kind": "noul",
+        "id": "return_to_base",
+        "value": 0.51
+      },
+      {
+        "kind": "score",
+        "id": "mining_spot_quality",
+        "score": 7.455555555555555,
+        "confidence": 0.09
+      }
+    ],
+    "encodeMs": 3.7166659999929834,
+    "engineLatencyMs": 280.72208300000057,
+    "engineSkipped": false,
+    "callsThisHour": 354,
+    "intervalMs": 500,
+    "observation": {
+      "observationVersion": 1,
+      "source": "live",
+      "tick": 2124,
+      "timestamp": 1794076076412,
+      "time": {
+        "isDay": true,
+        "lightLevel": 15
+      },
+      "self": {
+        "health": 14,
+        "food": 17,
+        "heldItem": null,
+        "items": [],
+        "distanceToBase": 42.6
+      },
+      "ores": [
+        {
+          "id": "pos:-1,66,42",
+          "type": "copper_ore",
+          "dist": 12.9
+        },
+        {
+          "id": "pos:-8,67,54",
+          "type": "copper_ore",
+          "dist": 13
+        },
+        {
+          "id": "pos:-1,66,41",
+          "type": "copper_ore",
+          "dist": 13.2
+        },
+        {
+          "id": "pos:0,66,42",
+          "type": "copper_ore",
+          "dist": 13.4
+        },
+        {
+          "id": "pos:0,66,41",
+          "type": "copper_ore",
+          "dist": 13.7
+        },
+        {
+          "id": "pos:-8,67,55",
+          "type": "copper_ore",
+          "dist": 13.7
+        },
+        {
+          "id": "pos:-1,65,42",
+          "type": "copper_ore",
+          "dist": 13.8
+        },
+        {
+          "id": "pos:-8,66,54",
+          "type": "copper_ore",
+          "dist": 13.8
+        },
+        {
+          "id": "pos:-9,67,55",
+          "type": "copper_ore",
+          "dist": 13.8
+        },
+        {
+          "id": "pos:-6,63,46",
+          "type": "copper_ore",
+          "dist": 14
+        }
+      ],
+      "hazards": [
+        {
+          "id": "pos:-8,77,47",
+          "type": "drop",
+          "dist": 1.9
+        },
+        {
+          "id": "pos:-8,77,48",
+          "type": "drop",
+          "dist": 2.6
+        },
+        {
+          "id": "pos:-9,77,48",
+          "type": "drop",
+          "dist": 3.3
+        },
+        {
+          "id": "pos:-8,77,49",
+          "type": "drop",
+          "dist": 3.5
+        },
+        {
+          "id": "pos:-9,77,49",
+          "type": "drop",
+          "dist": 4
+        },
+        {
+          "id": "pos:-7,77,50",
+          "type": "drop",
+          "dist": 4.2
+        },
+        {
+          "id": "pos:-6,77,50",
+          "type": "drop",
+          "dist": 4.3
+        },
+        {
+          "id": "pos:-8,77,50",
+          "type": "drop",
+          "dist": 4.5
+        },
+        {
+          "id": "pos:-5,77,50",
+          "type": "drop",
+          "dist": 4.5
+        },
+        {
+          "id": "pos:-10,77,49",
+          "type": "drop",
+          "dist": 4.7
+        }
+      ],
+      "mobs": [
+        {
+          "id": "entity:6884",
+          "type": "pillager",
+          "dist": 1.2,
+          "hostile": true
+        }
+      ],
+      "current": {
+        "skill": "flee",
+        "target": "entity:6884",
+        "startedAt": 1794076076328
+      }
+    },
+    "action": {
+      "keepGoing": true
+    },
+    "ruleFired": "danger",
+    "note": "already_running",
+    "checks": {
+      "allowed": {
+        "flee": true,
+        "attack": true
+      },
+      "accepts": {
+        "flee entity:6884": true
+      }
+    },
+    "skillEvents": []
+  },
+  "expect": null
+}

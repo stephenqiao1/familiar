@@ -4,7 +4,7 @@
 // what the goal channel did, and how often Jev and the planner were asked.
 //   pnpm brain-report logs/player-....jsonl     (the CORTEX section)
 import type { State, Workspace } from "@familiar/contracts";
-import { playerConditions } from "@familiar/minecraft";
+import { playerConditions } from "@familiar/minecraft-brain";
 
 export interface CortexTick {
   timestamp: number;

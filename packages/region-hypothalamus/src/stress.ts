@@ -15,9 +15,10 @@ export interface Load {
   alarm: number;
   /** A threat coming or on the body. */
   threat: number;
-  pain: number;
-  /** How poor the vital signs are (1 − the medulla's overall number). */
-  poorVitals: number;
+  /** How hurt the body is (missing health). */
+  hurt: number;
+  /** How sick the body is (harmful status effects). */
+  sick: number;
   /** Fear: harm predicted by what is around, before any has come (the amygdala's). Default: none. */
   fear?: number;
 }

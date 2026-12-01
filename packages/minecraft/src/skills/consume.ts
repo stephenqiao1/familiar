@@ -22,7 +22,7 @@ export const consume: Skill<MinecraftCtx> = {
     const item = carriedItem(ctx.bot, target);
     if (!item) return { status: "failed", reason: `not carrying "${target}"` };
     ctx.log(`consume: ${item.name}`);
-    await doEquip(ctx.bot, item);
+    await watched(ctx.bot, "equip", {}, () => doEquip(ctx.bot, item), signal);
     // Noted as it begins as well as when it ends (see eat.ts): an illness arrives with the last mouthful.
     ctx.gut.ate(item.name, Date.now());
     const used = await watched(ctx.bot, "use_item", {}, () => doUseItem(ctx.bot, signal), signal).catch(() => false);

@@ -99,7 +99,7 @@ export function createCingulateRegion(options: CingulateOptions): Region {
       const reading = { level: gathered.level, events: gathered.events, control, verdict, leave, changeable, ...(inward === null ? {} : { inward }) };
       ws.setTrouble(reading);
       // Asked after the reading is written, so it is this tick's reading the readers are asked about.
-      const readBy = options.readBy?.({ ...ws, trouble: reading });
+      const readBy = options.readBy?.(ws);
 
       // What it would do with this, were anything reading it.
       const wake = verdict === "try harder" && control > WAKE_ABOVE && now - wokeAt >= WAKE_GAP_MS;

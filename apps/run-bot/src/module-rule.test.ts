@@ -1,9 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { doorwayViolations, moduleRuleViolations, travelViolations } from "../scripts/skill-check/module-rule.ts";
+import { doorwayViolations, embodimentRuleViolations, moduleRuleViolations, regionRuleViolations, travelViolations } from "../scripts/skill-check/module-rule.ts";
 
 describe("the module rules", () => {
   it("no game-agnostic package imports Minecraft code", () => {
     expect(moduleRuleViolations()).toEqual([]);
+  });
+
+  it("the Minecraft body package imports no brain or translator packages", () => {
+    expect(embodimentRuleViolations()).toEqual([]);
+  });
+
+  it("no brain region package imports another brain region package", () => {
+    expect(regionRuleViolations()).toEqual([]);
   });
 
   it("one doorway: nothing outside primitives/ and locomotion/ moves the bot's body", () => {

@@ -1,149 +1,92 @@
 # Basal ganglia
 
-The basal ganglia decide which action goes ahead. Many parts of the brain ask to act at the same moment. The basal ganglia hold them all back and let one through. They also learn, from dopamine, which actions are worth letting through. In Familiar the arbiter stands in for them.
+The basal ganglia solve the brain's central action-selection problem: many regions propose competing actions at once, and the basal ganglia hold them all back by default while releasing one winner per channel and learning from dopamine which choices pay off. In Familiar they live in `@familiar/basal-ganglia` (the arbiter, goal channel and goal stack, and the `striatum` habit region), paired with dopamine's OpAL scorebook.
 
 ## At a glance
 
 ![Front view of the brain showing the caudate, putamen and globus pallidus deep in each half](images/07-basal-ganglia-01.png)
 
-- **What they are:** a group of connected cell clusters deep under the cortex, on both sides.
-- **Place:** wrapped around the thalamus, in the middle of each half of the brain.
-- **Age:** very old. The lamprey, a jawless fish whose line split from ours over 500 million years ago, has the same parts wired the same way.
-- **Job in one line:** choose one action, hold back the rest, and learn from the result.
-- **What they do not do:** they do not come up with actions or carry them out. They give permission.
+- **Place and age:** deep subcortical nuclei wrapped around the thalamus; their circuit plan is conserved over 500 million years back to lampreys.
+- **Job in one line:** brake all competing proposals, disinhibit one winner per channel, pause on close conflicts, and turn repeated successes into fast habits.
+- **Why it matters for Familiar:** regions never call one another—every reflex, bodily urge, habit, motor step, and instinct option meets in one transparent, inspectable contest.
 
-## The basic idea: a brake that lets go
+## Tonic braking, nuclei, and three pathways
 
 ![the basic job · 3 requests, 1 released](images/07-basal-ganglia-02.png)
 
 *the basic job · 3 requests, 1 released*
 
-- **The brake is on by default.** The output cells fire all the time and hold down the thalamus and brainstem. With nothing chosen, nothing moves.
-- **Choosing means letting go.** To allow an action, the basal ganglia briefly stop braking that one channel. This is called disinhibition (removing a block).
-- **Why a central chooser:** if every part of the brain fought every other part directly, adding a new behaviour would mean rewiring all of them. With one chooser, each part only has to make its request.
-- **Requests carry a strength.** Each one arrives with how much its sender wants it. The basal ganglia compare these, tilted by what has been learned.
+Output nuclei fire tonically to hold the thalamus and brainstem down; **disinhibition** pauses that brake on a single channel so new behaviours can be added without pairwise rewiring across the brain.
 
-## The parts
-
-| Part | Role | What it does |
+| Nucleus | Role | Function |
 | --- | --- | --- |
-| Striatum (caudate, putamen, nucleus accumbens) | Input | Takes requests from the whole cortex. Holds the learned go and no-go cells. |
-| Globus pallidus, inner part | Output | The brake itself, for the body |
-| Substantia nigra, reticular part | Output | The brake for the eyes and head. It holds down the superior colliculus. |
-| Globus pallidus, outer part | Middle | A relay inside the no-go route |
-| Subthalamic nucleus | Middle | Pushes the brake harder. The only part that excites instead of quietening. |
-| Substantia nigra, compact part | Teacher | Makes dopamine and sends it to the striatum |
-
-## Three routes
+| Striatum (caudate, putamen, nucleus accumbens) | Input | Receives cortical/subcortical requests; houses D1 **Go** and D2 **No-Go** neurons plus critic/motivation signals. |
+| Globus pallidus internus (GPi) & SNr | Output brakes | Tonic brake for body movement (GPi) and for eye/head gaze on the superior colliculus (SNr). |
+| Globus pallidus externus (GPe) | Relay | Inhibitory relay within the indirect No-Go pathway. |
+| Subthalamic nucleus (STN) | Global brake | Excitatory nucleus driven directly by cortex to tighten the brake across all options during conflict. |
+| Substantia nigra pars compacta (SNc) / VTA | Teacher | Sends phasic and tonic dopamine to sculpt and tilt Go vs No-Go weights. |
 
 ![the three routes · go, no-go, wait](images/07-basal-ganglia-03.png)
 
 *the three routes · go, no-go, wait*
 
-| Route | Says | Effect | Speed |
-| --- | --- | --- | --- |
-| Direct | Go | Lifts the brake on the chosen action | Medium |
-| Indirect | No-go | Tightens the brake on competing actions | Slowest |
-| Hyperdirect | Wait | Tightens the brake on everything at once | Fastest |
+- **Direct (Go), Indirect (No-Go), and Hyperdirect (Wait):** Go lifts the brake on the favoured action, No-Go suppresses rivals, and the fast cortical->STN **hyperdirect** route raises the global threshold on near ties—buying milliseconds for better evidence or cancelling an ill-timed action.
 
-- **Go and no-go work together.** The chosen action gets a focused release while its rivals get extra braking. The result is one clear winner.
-- **Wait buys time.** When two requests are close in strength, the cortex signals conflict to the subthalamic nucleus. It raises the brake on everything for a moment, so the choice is made on better evidence. People with that nucleus disrupted choose faster and make more mistakes on hard choices.
-- **Wait also stops.** The same route cancels an action that has been started and should not finish.
-
-## How dopamine teaches it
+## Dopamine opponent learning, parallel loops, and habits
 
 ![how dopamine teaches · burst and dip](images/07-basal-ganglia-04.png)
 
 *how dopamine teaches · burst and dip*
 
-- **Go cells and no-go cells listen to dopamine in opposite ways.** A burst strengthens the go cells that were just active and weakens the no-go cells. A dip does the reverse.
-- **So each action ends up with two learned numbers:** how strongly its go cells fire (what it has gained you) and how strongly its no-go cells fire (what it has cost you).
-- **The dopamine level right now also tilts the choice.** High dopamine makes go cells louder, so benefits count for more. Low dopamine makes no-go cells louder, so costs count for more.
-- **Familiar already copies this.** The scorebook keeps a benefit and a cost for each skill, and the dopamine level weighs one against the other. The model is called OpAL.
-- **Actor and critic.** The lower part of the striatum (nucleus accumbens) learns how good a situation is. The upper part learns what to do in it. The first is called the critic and the second the actor.
-
-## Not only movement
-
-The same circuit is repeated side by side, each copy looping through its own part of the cortex.
-
-| Loop | Runs through | Chooses |
-| --- | --- | --- |
-| Movement | Putamen | Which movement to make, and well-worn habits |
-| Eyes | Caudate and the reticular part of the substantia nigra | Where to look next |
-| Thinking | Caudate | Which goal or rule to follow, and what to hold in mind |
-| Motivation | Nucleus accumbens | What is worth the effort at all |
-
-- **Each loop has its own brake.** You can decide where to look without deciding what to do with your hands.
-- **Gating memory.** The thinking loop decides when the prefrontal cortex should take in something new and when it should hold on to what it has.
-
-## Habits and sequences
+- **OpAL opponent weights, actor–critic split, and vigour:** dopamine bursts strengthen active Go cells and weaken No-Go cells; dips do the reverse. Each action acquires separate learned **benefit** and **cost** weights, tilted online by current dopamine (high dopamine amplifies benefits and travel **vigour**; low dopamine amplifies costs), while ventral striatum (**critic**) evaluates situations and dorsal striatum (**actor**) learns which action to take in them.
+- **Parallel loops:** side-by-side channels arbitrate **body movement** (putamen), **gaze** (caudate/SNr, letting eyes turn while legs walk), **prefrontal working-memory gating** (caudate deciding when to update vs hold a goal), and **motivation** (nucleus accumbens).
 
 ![from goal to habit](images/07-basal-ganglia-05.png)
 
 *from goal to habit*
 
-- **New things run through the goal loop.** It is slow and flexible. If the reward stops being worth having, behaviour changes at once.
-- **Repeated things move to the habit loop.** It is fast and cheap. It fires on the situation alone, without checking whether the outcome is still wanted.
-- **The test for a habit:** make the reward worthless (feed the animal until full) and see whether it still does the action. A habit carries on.
-- **Chunking.** A practised sequence, such as tying a shoelace, becomes one unit. Cells in the striatum fire at the start and the end of the whole sequence and stay quiet in between.
-- **Vigour.** The dopamine level also sets how fast and how hard an action is carried out, not only which one is chosen.
-
-## When it goes wrong
-
-| Condition | What is damaged | What happens |
-| --- | --- | --- |
-| Parkinson's disease | The dopamine cells die | Too much brake: slow, small movements that are hard to start |
-| Huntington's disease | No-go cells in the striatum die first | Too little brake: movements that cannot be held back |
-| Damage to the subthalamic nucleus | The cell group that pushes the brake | Sudden flinging movements of one side |
-| Tics and Tourette's | Small patches of the striatum release at the wrong time | Brief movements or sounds the person did not choose |
-| Obsessive-compulsive disorder | A thinking loop gets stuck | The same thought or act wins again and again |
-| Addiction | The motivation loop and then the habit loop | Wanting takes over, and use carries on after it stops being enjoyed |
-
-In Parkinson's, an electrode placed in the subthalamic nucleus can ease the brake and bring movement back.
+- **Goal-directed choices to habits and chunks:** flexible deliberation shifts immediately when a reward loses value, whereas repeated sensorimotor **striatal habits** fire on situation cues alone (persisting under outcome devaluation unless interrupted), and practised multi-step routines compress into single **chunks** bracketed by start/end striatal firing.
 
 ## For Familiar
 
-The arbiter (`packages/arbiter/src/value-weighted.ts`) does the choosing. The learning half lives in dopamine's scorebook. This is as of the colliculus commit.
-
-| Basal ganglia | In Familiar | Status |
-| --- | --- | --- |
-| Many requests, one winner | Every region sends proposals with an urgency. The arbiter picks one. | Built |
-| Brake on by default | Nothing runs unless a proposal wins | Built |
-| Go: learned benefit | The scorebook's benefit for each skill | Built, in dopamine |
-| No-go: learned cost | The scorebook's cost for each skill | Built, in dopamine |
-| Dopamine level tilts the two | Value = 2 × level × benefit minus 2 × (1 minus level) × cost | Built |
-| Learning from surprise | The scorebook moves when a skill ends | Built |
-| Staying with the current action | A stay bonus for the running skill | Built, from serotonin |
-| Holding back risky actions | Risky skills are scaled down when patient | Built, from serotonin |
-| Life-saving actions skip the contest | Urgency 1 always wins | Built |
-| Vigour | Dopamine raises movement speed a little | Built |
-| Wait when the choice is close | Two proposals a hundredth apart are decided at once | Missing |
-| Stopping an action under way | A reflex can take over, but nothing weighs whether to cancel | Partly built |
-| Habits | Jev is asked again every tick, however routine the situation | Missing |
-| Sequences as one unit | A skill is one step. The planner's steps are text for Jev. | Missing |
-| A separate brake for the eyes | Looks run beside a skill when the head is free. Otherwise they compete with whole-body actions. | Partly built |
-| One place for the rules of who wins | The stay bonus, the risky brake, the body's urge and the loosening by needs are added in different files | Missing |
+`@familiar/basal-ganglia` (`createBasalGanglia`, `createStriatum`, `createGoalChannel`, `createGoalStack`, wired via `createArbiter`, `createGoalGate`, and `createGoalStacking` in `apps/run-bot/src/brain.ts` and configured under `selection` and `cortex` in `bots.json`) arbitrates every tick alongside translators in `packages/minecraft-brain/src/selection-inputs.ts`, `body-channels.ts`, `habits.ts`, and `locomotion.ts` (see [How the Brain Works](../../brain.md)).
 
 ![the arbiter in Familiar · what feeds it and what is missing](images/07-basal-ganglia-06.png)
 
-*the arbiter in Familiar · what feeds it and what is missing*
+*signals, needs, goals, and learned weights feeding `@familiar/basal-ganglia`*
 
-The findings file lists this as its first design problem: one urgency number decides everything, and the rules for who wins are spread about. A soft reflex can lose to Jev by a hundredth.
+### Scoring, channels, STN waiting, and goal gating
 
-What a fuller basal ganglia would give the project:
+- **Brake-and-release scoring & life-saving bypass.** Regions submit proposals with `urgency` (`0..1`). `createBasalGanglia` scores each candidate as `(urgency + go terms) × no-go terms` (ties to faster `layer`, then list order), while full-urgency (`1`) reflexes/startles win immediately via `settledEarly`. Dopamine also sets travel vigour (`0.3 × locomotion.speedFromDopamine × (dopamine − 0.5)` in `locomotion.ts`).
+- **Parallel `body` and `head` channels (`body-channels.ts`, `selection.channels`).** Separate contests run for `body` (`legs`, `hands`) and `head` (`head`, shared by colliculus `look_at`, `speak`, and `@familiar/region-tpj` gaze-following); `head` winners run in the executor's secondary slot when their parts are free (promoted to main when `body` is empty and not waiting), while zero-part `flinch` runs beside anything (`selection.channels: 0` reverts to `ONE_CONTEST`).
+- **STN near-tie wait (`wait.ts`, `selection.wait`).** When a channel's top two distinct actions are within `0.05 × selection.wait`, `createWaiter` keeps the running skill if in the vote, emits `CONFLICT_SIGNAL` (`"conflict"` -> `cingulate` trouble/control, decider rate gates, and `focus`), and resolves within `300 ms` (`againInMs`) by `faster layer` -> `already running` -> `higher go total` -> `higher score` (never delaying layer-0 body requests `> 0.8` or when `threat >= 1`).
+- **Prefrontal goal channel & stack (`goal-channel.ts`, `ws.goal`, `ws.goals`).** `createGoalChannel` (`cortex.goalGate`) protects `doneWhen`-checkable `protected` goals (e.g., `RETREAT_GOAL`) for up to `10 min`, lets finished or same-region goals update freely, and otherwise requires `standing.priority − (1 − cortex.goalGate)`. `createGoalStack` (`cortex.stack`, depth `1 + round(2 × stack)` up to `3` for `10 min × stack`) sets standing goals `aside` under `under: true` detours or cross-region protected retreats—preserving `steps`, `stepsDone`, and `holdBack`—and resumes them on completion, `ws.clearGoal`, timeout, or `ws.dropAside` pruning by [frontopolar branching](13-frontopolar-cortex.md).
 
-- **One stated rule for who wins.** Every bonus and brake would be gathered in the chooser, where it can be read and changed in one place.
-- **Waiting when it is close.** A near tie would hold for a moment, or favour the faster layer, instead of flipping on a hundredth.
-- **Habits.** A choice that has gone the same way many times in the same situation could be made without asking Jev. That would be faster and cheaper, and true to the brain.
-- **Separate channels.** The head, the body and the goal could each have their own contest, so a look never has to beat a walk.
+### Named Go, No-Go, and Gate terms
 
-## How solid is this
+`selectionInputs` (`selection-inputs.ts`) reads `data/<bot>/scorebook.json`, neuromodulator signals, hypothalamic needs (`needsNow`, including `playerNeeds`, `bodyNeeds` `illness`, and `socialNeeds` `affiliation`), persistence, and `ws.goal` once per state for the 12 ordered `Term`s in `packages/basal-ganglia/src/terms/` (logged with single-term counterfactual `; decided by <terms>` attribution):
 
-- **Well established:** the anatomy, the brake-and-release mechanism, the direct and indirect routes, dopamine's opposite effects on them, and the picture of Parkinson's and Huntington's.
-- **Well supported:** action selection as the main job, the hyperdirect route as a wait signal, and the move from goal loop to habit loop.
-- **Simplified here:** go and no-go cells are often active together during a movement, so the clean split in the diagrams is a first sketch. The loops also share more with each other than the table suggests.
-- **Still argued about:** whether the basal ganglia choose actions or mostly set their vigour, and how much choosing happens in the cortex first.
-- **Not a research pass:** this tab is written from standard textbook knowledge and the general references below.
+| Term (`name`) | Kind | Scope | Effect |
+| --- | --- | --- | --- |
+| `givenUp` (`given-up`) | gate | `layer >= 1` | Blocks a skill on persistence cooldown after giving up. |
+| `standingChoice` (`standing-choice`) | recall (`go` `0`) | `layer >= 1` | Keeps the running skill's proposal in the contest while its decider is rate-gated/silent. |
+| `learnedValue` (`learned-value`) | go | all | Adds `+0.2 × (2 × dopamine × benefit − 2 × (1 − dopamine) × cost)` from OpAL `scorebook.json`. |
+| `stay` (`stay`) | go | all | Adds serotonin persistence's stay bonus while the running skill makes progress. |
+| `switching` / `urgeLoosensStay` | on `stay` | all | Scales `stay` by noradrenaline `switching` (`SWITCHING_SIGNAL`) and `1 − urge` (`URGE_SIGNAL`: `need_air`, `eat_to_heal`, `cure`, `eat_when_starving`). |
+| `holdForWant` (`hold-for-want`) | no-go | `layer >= 1` | Under `WANT_SIGNAL`, scales down candidates not expected (`reliefOf`) to relieve pressing needs. |
+| `restraint` / `desperateEasesRestraint` | no-go / on `restraint` | `layer >= 1` | Applies serotonin `patience` `brakeFactor` to `risky` or high-`cost` skills, lifted up to `50%` (`COMPETE.brakeOff`) by `DESPERATE_SIGNAL`. |
+| `heldBack` (`held-back`) | no-go | `instinct`, `striatum`, `motor` | Applies up to `2` active goal vetoes (`1 − cortex.veto × hold × (1 − desperate)`), sparing reflexes/upkeep. |
+| `bodyFirst` (`body-first`) | no-go | `layer >= 1` | Scales clashing decider options by `1 − 0.25 × selection.bodyFirst × u` against layer-0 body proposals. |
+| `restYields` (`rest-yields`) | no-go | deciders, `striatum` | Scales zero-part idle (`parts: []`) by `1 − cortex.motor` while `motor` proposes a goal step. |
+
+### Striatum habits and motor chunks
+
+`createStriatum` (`striatum.ts`, `habits.ts`, `habit-learning.ts`) and `createPlayerStriatum` (`packages/minecraft-brain/src/habits.ts`) run at layer `0` before `motor` and `instinct`, persisted in `data/<bot>/habits.json` (`selection.habits`):
+
+- **Learning, firing, and supervision.** Non-`risky` decider/habit choices finishing `done` (or running cleanly for `5 s` `STILL_GOING_MS`) close `15% × selection.habits` of the gap to `1`, storing `urgency`, `aim` (`id:`, `kind:`, `=`), and `topDrive`; failures or `bad_surprise > 0.2` halve strength (`0.5×`), with a `2 h` disuse half-life. Above `0.8`, `striatum` proposes the skill and sets `HABIT_SIGNAL` (`"habit"`) to pause `instinct`, dropping `HABIT_SIGNAL` every `5 s` (`SUPERVISE_MS`) to check `instinct` in parallel (`0.7×` on disagreement).
+- **Standing down & chunking.** Yields (`HABIT_SIGNAL = 0`) on `conflict > 0`, pressing `safety` needs, `threat >= 0.5`, `orienting >= 0.5`, cerebellar `mismatch >= 0.5`, cingulate `trouble >= 0.3`, frontopolar `deliberate >= 0.55`, `surprised`, `topDrive` shifts (unless `strength × habit.blind >= 0.8`), or missing `kind:` targets. Meanwhile, `@familiar/region-motor` `createChunks` (`data/<bot>/chains.json`, `cortex.chunks`) promotes 3× repeated 2–8 link chains into `data/<bot>/learned-skills.json`, which `striatum` can then make habitual.
+
+Verified via `pnpm selection-check`, `pnpm replay-selection`, and `pnpm brain-report`.
 
 ## Sources
 

@@ -3,60 +3,73 @@ import type { Action, Candidate, NeedReading, SkillEvent, State, TickLog, Skill,
 import { createBrainLoop, createChainSkill, createLogger, createSkillExecutor, createWorkspace, defaultLogPath } from "@familiar/core";
 import { createPlaceKeeper, createTrail, distance, feelingNear, type Place } from "@familiar/memory";
 import {
-  associationsFrom,
-  keepMovements,
-  playerCerebellum,
-  playerConditions,
-  targetAsKind,
-  kindOfTarget,
-  positionOf,
-  setLearnedExpectations,
-  MEASURE_BOUNDS,
-  moveOver,
-  playerMovements,
-  takeMovements,
+  baseFileFor,
+  CHAIN_RUN,
   createFirstSeenTracker,
   createGut,
   createLocomotion,
-  createCellReader,
-  createMapRoutes,
-  CELL_BLOCKS,
   createPain,
-  createRouteChecks,
   createRouteQueries,
-  createThreatRecord,
-  createThreatSense,
-  defenceMoment,
   createSleepClock,
-  DEFENCE_REFLEXES,
-  driveFrom,
   encodeState,
-  isHarmful,
+  homeOf,
+  isHearth,
   isHostile,
   isSignificantChange,
+  keepMovements,
   minecraftSkills,
+  posId,
+  positionOf,
   primitives,
-  REFLEX_SKILLS,
+  saveBase,
+  scanBlocks,
   setKnownBadFoods,
   setKnownHurts,
+  setLearnedExpectations,
   setUpPosture,
+  sightOf,
   sleepProblem,
+  takeMovements,
+  tidyBody,
+  trackBodyEvents,
   trackGut,
   trackSenses,
-  CHAIN_RUN,
-  tidyBody,
-  posId,
-  situationOf,
-  madeProgress,
-  needsNow,
-  threatPresent,
-  trackBodyEvents,
+  USEFUL_BLOCK_RADIUS,
   withTrust,
   type MinecraftCtx,
   type MinecraftStateData,
   type RememberedLookup,
-  asleep,
 } from "@familiar/minecraft";
+import {
+  asleep,
+  associationsFrom,
+  CELL_BLOCKS,
+  createCellReader,
+  createMapRoutes,
+  createPlayerStriatum,
+  createRouteChecks,
+  createThreatRecord,
+  createThreatSense,
+  cutShortReason,
+  DEFENCE_REFLEXES,
+  defenceMoment,
+  driveFrom,
+  isHarmful,
+  kindOfTarget,
+  madeProgress,
+  MEASURE_BOUNDS,
+  moveOver,
+  needsNow,
+  playerAmygdala,
+  playerCerebellum,
+  playerConditions,
+  playerLearned,
+  playerMovements,
+  REFLEX_SKILLS,
+  situationOf,
+  targetAsKind,
+  threatPresent,
+} from "@familiar/minecraft-brain";
 import {
   ALARM_SIGNAL,
   chanceOfPayoff,
@@ -73,16 +86,12 @@ import { COMPETE, DESPERATE_SIGNAL } from "@familiar/region-hypothalamus";
 import { REFLEX_SIGNAL, type FiredReflex } from "@familiar/region-reflex";
 import type { BrainArgs, ServerArgs } from "./args.js";
 import { loadBotConfig } from "./bot-config.js";
-import { playerAmygdala } from "./amygdala.js";
-import { playerLearned } from "./prefrontal.js";
 import { NO_READERS } from "@familiar/region-amygdala";
 import { NO_READERS as NO_MODEL_READERS, READERS } from "@familiar/region-cerebellum";
 import { LEAVE_IT } from "@familiar/region-cingulate";
 import { createArbiter, createBrain, createGoalGate, createGoalStacking, patienceOf } from "./brain.js";
 import { createLearnedStore } from "./learned-skills.js";
-import { createPlayerStriatum } from "./habits.js";
 import { createHabits } from "@familiar/basal-ganglia";
-import { cutShortReason } from "./cut-short.js";
 import { createEngine, createPlanner } from "./create-engine.js";
 import {
   chestsFile,
@@ -116,6 +125,12 @@ import {
   stepsFile,
   saveChains,
   chainsFile,
+  bondsFile,
+  lexiconFile,
+  loadBonds,
+  loadLexicon,
+  saveBonds,
+  saveLexicon,
   saveLearnedSkills,
   loadNotes,
   saveNotes,
@@ -160,7 +175,7 @@ const GAME_DAY_MS = 1_200_000;
  */
 export async function runLoop(server: ServerArgs, brainArgs: BrainArgs): Promise<void> {
   // Read the settings first, so a bad bots.json stops the bot before it joins.
-  const { personality, patience, noradrenaline, focus: focusSettings, brainstem, locomotion: locomotionSettings, reflexes, medulla, posture: postureSettings, colliculus, defence, arousal, drives, thalamus, selection, memory: memorySettings, amygdala: amygdalaSettings, cerebellum: cerebellumConfig, cortex, insula, cingulate } = await loadBotConfig(server.name);
+  const { personality, patience, noradrenaline, focus: focusSettings, brainstem, locomotion: locomotionSettings, reflexes, medulla, posture: postureSettings, colliculus, defence, arousal, drives, thalamus, selection, memory: memorySettings, amygdala: amygdalaSettings, cerebellum: cerebellumConfig, cortex, insula, cingulate, frontopolar, oxytocin, tpj, language } = await loadBotConfig(server.name);
   const { bot, base } = await joinWithBase(server);
   // The echo engine may be given fixed rules of choice (conditions, read once the vocabulary exists further down).
   let chooser: ((state: State) => string[]) | undefined;
@@ -170,6 +185,8 @@ export async function runLoop(server: ServerArgs, brainArgs: BrainArgs): Promise
   const scorebook = await loadScorebook(scorebookFile(server.name));
   const novelty = await loadNovelty(noveltyFile(server.name));
   const targets = await loadTargets(targetsFile(server.name));
+  const bonds = await loadBonds(bondsFile(server.name));
+  const lexicon = await loadLexicon(lexiconFile(server.name));
   const chests = await loadChests(chestsFile(server.name));
   const memory = await loadMemories(memoriesFile(server.name), { halfLifeMs: memorySettings.halfLifeDays * GAME_DAY_MS, order: memorySettings.order });
   // The hippocampus's own map: learned by moving about, saved in map.json. With `memory.map` 0 none is kept.
@@ -186,14 +203,16 @@ export async function runLoop(server: ServerArgs, brainArgs: BrainArgs): Promise
       return memory.recall({ place: at, limit: 5, touch: false }, Date.now()).filter((m) => m.outcome.feeling === "bad" && distance(m.place, at) <= CELL_BLOCKS * 1.5).sort((a, b) => a.outcome.value - b.outcome.value)[0]?.summary ?? null;
     },
   });
-  /** Keeps the fixed known places up to date: base chest, bed, and every chest the bot has opened. */
+  /** Keeps the fixed known places up to date: base chest (or camp), bed, and every chest the bot has opened. */
   const namePlaces = () => {
     const at = (p: { x: number; y: number; z: number }): Place => ({ x: p.x, y: p.y, z: p.z, dimension: bot.game.dimension });
-    memory.namePlace("base chest", at(base.chest));
-    memory.namePlace("bed", at(base.bed));
+    if (base.chest !== null) memory.namePlace("base chest", at(base.chest));
+    else if (base.camp) memory.namePlace("camp", at(base.camp));
+    if (base.bed !== null) memory.namePlace("bed", at(base.bed));
+    const baseChest = base.chest ? posId(base.chest) : null;
     for (const id of Object.keys(chests.entries())) {
       const [x, y, z] = id.replace("pos:", "").split(",").map(Number) as [number, number, number];
-      if (id !== posId(base.chest)) memory.namePlace(`chest ${id}`, at({ x, y, z }));
+      if (id !== baseChest) memory.namePlace(`chest ${id}`, at({ x, y, z }));
     }
   };
   namePlaces();
@@ -265,7 +284,7 @@ export async function runLoop(server: ServerArgs, brainArgs: BrainArgs): Promise
   const models = await loadModels(modelsFile(server.name));
   const cerebellumSettings = { ...cerebellumConfig, bounds: MEASURE_BOUNDS, ...(!brainArgs.regions || brainArgs.regions.includes("cerebellum") ? {} : NO_MODEL_READERS) };
   const cerebellum = playerCerebellum({ store: models, settings: cerebellumSettings, timing: memory });
-  const locomotion = createLocomotion(bot, { home: base.chest, log: (msg) => console.log(`    ${msg}`), learned: cerebellum.pace, ...(mapRoutes ? { routeHint: (from, to) => mapRoutes.hint(from, to) } : {}) });
+  const locomotion = createLocomotion(bot, { home: homeOf(base), log: (msg) => console.log(`    ${msg}`), learned: cerebellum.pace, ...(mapRoutes ? { routeHint: (from, to) => mapRoutes.hint(from, to) } : {}) });
   // What the bot knows hurts (born knowing some, learning the rest), and how sore it is. The
   // safety checks, pathing and reflexes all ask it. It never learns the base's own blocks as harmful.
   const neverHurts = (name: string) => name === "chest" || name.endsWith("_bed") || name === "crafting_table";
@@ -338,7 +357,7 @@ export async function runLoop(server: ServerArgs, brainArgs: BrainArgs): Promise
     level: (signal) => view.signals[signal]?.value ?? 0,
     log: (msg) => console.log(`    ${msg}`),
   };
-  const storage = { chests: believedChests, baseChest: posId(base.chest) };
+  const storage = { chests: believedChests, baseChest: base.chest ? posId(base.chest) : null };
   const cingulateRead = cingulate.gather > 0 && (!brainArgs.regions || brainArgs.regions.includes("cingulate"));
   const leaveStrength = cingulateRead ? cingulate.readers.patience : 0;
   const persistence = createPersistence({
@@ -361,8 +380,9 @@ export async function runLoop(server: ServerArgs, brainArgs: BrainArgs): Promise
   // The striatum: the bot's habits, learned from who wins and how it ends.
   const habits = createHabits(await loadHabits(habitsFile(server.name)));
   // The planner's notes: its working memory between plans.
+  const frontopolarRead = frontopolar.arbitrate > 0 && (!brainArgs.regions || brainArgs.regions.includes("frontopolar"));
   const notes = await loadNotes(notesFile(server.name));
-  const striatum = createPlayerStriatum({ habits, selection, skills, mismatch: cerebellumSettings.mismatch, trouble: cingulateRead ? cingulate.readers.habit : 0, log: (msg) => console.log(`    ${msg}`) });
+  const striatum = createPlayerStriatum({ habits, selection, skills, mismatch: cerebellumSettings.mismatch, trouble: cingulateRead ? cingulate.readers.habit : 0, deliberate: frontopolarRead ? frontopolar.readers.habit : 0, log: (msg) => console.log(`    ${msg}`) });
   const regions = createBrain(
     {
       amygdala: amygdala.options,
@@ -405,6 +425,12 @@ export async function runLoop(server: ServerArgs, brainArgs: BrainArgs): Promise
       cortex,
       insula,
       cingulate,
+      frontopolar,
+      bonds,
+      lexicon,
+      oxytocin,
+      tpj,
+      language,
       conditions,
       usualMs: cerebellum.usualMs,
       learned: playerLearned({
@@ -460,6 +486,8 @@ export async function runLoop(server: ServerArgs, brainArgs: BrainArgs): Promise
   console.log(`Cingulate: gather ${cingulate.gather}, control ${cingulate.control}, leave ${cingulate.leave}, changeable ${cingulate.changeable}, inward ${cingulate.inward}, a budget of ${cingulate.callBudget} calls a minute; ${cingulateReaders.length ? `read by ${cingulateReaders.join(", ")}` : "in shadow (no reader goes by it)"}.`);
   console.log(`Cortex: motor ${cortex.motor}, conditions ${cortex.conditions}, graded hold-backs ${cortex.holdBack}, goal channel ${cortex.goalGate}, sensory ${cortex.sensory}, notes ${cortex.notes > 0 ? `on (${notes.list().length} held)` : "off"}, chunks ${cortex.chunks > 0 ? `on (${chains.entries().length} chains noted)` : "off"}, what it has learned shown ${cortex.worth}, goal stack ${cortex.stack}, veto ${cortex.veto}, poor plans sent back ${cortex.check} (${Object.keys(stepRecord.entries()).length} kinds of step on record).`);
   console.log(`Arousal: resting ${arousal.resting}, bedtime ${arousal.bedtime}, wake threshold ${arousal.wakeThreshold}, gate ${arousal.gate}.`);
+  const languageReaders = Object.entries(language.readers).filter(([, strength]) => strength > 0).map(([reader, strength]) => `${reader} ${strength}`);
+  console.log(`Language: wernicke ${language.wernicke}, broca ${language.broca}, inner speech ${language.innerSpeech}, grounding ${language.grounding} (${lexicon.groundedCount()} grounded words); ${languageReaders.length ? `read by ${languageReaders.join(", ")}` : "in shadow (no reader goes by it)"}.`);
   if (learned.skills.length || learned.retired.length) console.log(`Learned skills: ${learned.skills.map((s) => s.name).join(", ") || "none in use"}${learned.retired.length ? `; retired: ${learned.retired.map((s) => s.name).join(", ")}` : ""}.`);
   console.log(`Logging to ${logPath}`);
 
@@ -471,6 +499,25 @@ export async function runLoop(server: ServerArgs, brainArgs: BrainArgs): Promise
     // Every event of a run says who started it (the chunks leave out what a reflex did).
     if (event.type === "started") runningBy = startingBy;
     if (runningBy !== undefined) event.by = runningBy;
+    if (event.type === "done" && typeof event.changes?.targetAt === "string" && typeof event.changes?.targetBlock === "string") {
+      const placedPos = positionOf(bot, `pos:${event.changes.targetAt}`)?.floored() ?? null;
+      if (placedPos) {
+        if (!base.chest && event.changes.targetBlock === "chest") {
+          base.chest = placedPos;
+          base.camp ??= placedPos;
+          storage.baseChest = posId(placedPos);
+          namePlaces();
+        } else if (!base.chest && isHearth(event.changes.targetBlock)) {
+          base.camp = placedPos;
+          namePlaces();
+        }
+        if (!base.bed && event.changes.targetBlock.endsWith("_bed")) {
+          base.bed = placedPos;
+          base.camp ??= placedPos;
+          namePlaces();
+        }
+      }
+    }
     pendingEvents.push(event);
     workspace.addEvent(event);
     persistence.observe(event);
@@ -592,8 +639,38 @@ export async function runLoop(server: ServerArgs, brainArgs: BrainArgs): Promise
         defence: threats.assess,
         memory: feelingNear(memory, { x, y, z, dimension: bot.game.dimension }, Date.now()),
       });
+      const { nearby } = state.data as unknown as MinecraftStateData;
+      if (!base.chest) {
+        const seenHearth = nearby.blocks.find((b) => isHearth(b.type) && (b.seen === true || b.dist <= 2));
+        if (seenHearth) {
+          const hearthPos = positionOf(bot, seenHearth.id)?.floored() ?? null;
+          if (hearthPos && (!base.camp || !base.camp.equals(hearthPos))) {
+            base.camp = hearthPos;
+            namePlaces();
+          }
+        }
+        const seenChest = nearby.blocks.find((b) => b.type === "chest" && (b.seen === true || b.dist <= 2));
+        if (seenChest) {
+          const chestPos = positionOf(bot, seenChest.id)?.floored() ?? null;
+          if (chestPos) {
+            base.chest = chestPos;
+            base.camp ??= chestPos;
+            storage.baseChest = posId(chestPos);
+            namePlaces();
+          }
+        }
+      }
+      if (!base.bed && Array.isArray(bot.registry?.blocksArray) && typeof bot.world?.getBlockStateId === "function") {
+        for (const pos of scanBlocks(bot, (name) => name.endsWith("_bed"), USEFUL_BLOCK_RADIUS, 8)) {
+          if (pos.distanceTo(bot.entity.position) <= 2 || sightOf(bot, pos.offset(0.5, 0.5, 0.5)).seen) {
+            base.bed = pos;
+            base.camp ??= pos;
+            namePlaces();
+            break;
+          }
+        }
+      }
       if (focusSettings.attention > 0) {
-        const { nearby } = state.data as unknown as MinecraftStateData;
         const hitLimit = [nearby.hazards, nearby.mobs, nearby.blocks, nearby.players].some((list) => list.length >= limit);
         swamped = attention.report(hitLimit, Date.now()) ?? swamped;
       }
@@ -626,6 +703,7 @@ export async function runLoop(server: ServerArgs, brainArgs: BrainArgs): Promise
   const saveLearning = () => {
     namePlaces();
     return Promise.all([
+      saveBase(base, baseFileFor(server.name)),
       saveScorebook(scorebook, scorebookFile(server.name)),
       saveNovelty(novelty, noveltyFile(server.name)),
       saveTargets(targets, targetsFile(server.name)),
@@ -643,6 +721,8 @@ export async function runLoop(server: ServerArgs, brainArgs: BrainArgs): Promise
       saveMemories(memory, memoriesFile(server.name)),
       saveAssociations(associations, associationsFile(server.name)),
       saveModels(models, modelsFile(server.name)),
+      saveBonds(bonds, bondsFile(server.name)),
+      saveLexicon(lexicon, lexiconFile(server.name)),
       ...(map ? [saveMap(map, mapFile(server.name))] : []),
     ]).catch((error) => console.error(`Could not save what the bot learned: ${error}`));
   };

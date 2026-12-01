@@ -1,162 +1,71 @@
 # Prefrontal cortex
 
-The prefrontal cortex is the front of the frontal lobe, behind the forehead. It holds the goal in mind and bends the rest of the brain toward it. It is what lets behaviour follow a plan instead of the strongest pull of the moment. In Familiar it is the `prefrontal` region, run by Claude.
+The prefrontal cortex occupies the front of the frontal lobe. Without sensing the world or moving muscles directly, it holds active goals and rules in mind and biases the rest of the brain so behaviour follows a plan instead of the strongest habitual pull of the moment. In Familiar it is the `prefrontal` cortical area (`@familiar/region-prefrontal`), pairing a background LLM planner with an every-tick `prefrontal-hold` region.
 
 ## At a glance
 
 ![The areas of the frontal lobe](images/12-prefrontal-cortex-01.png)
 
-- **Place:** the front third of the cortex.
-- **Size:** nearly a third of the human cortex, a larger share than in any other animal.
-- **Kind of cortex:** six-layered, at the top of the ladder of areas.
-- **Last to mature:** it is not fully wired until the mid-twenties.
-- **Job in one line:** hold the goal and the rules, and tip the rest of the brain toward them.
-- **What it does not do:** it does not see, hear or move anything itself. It works entirely through other areas.
-- **Fragile:** tiredness, alcohol and strong stress switch it off before anything else.
+- **Place & scale:** six-layered association cortex covering nearly a third of the human cortex—largest among primates—and among the last regions to mature.
+- **Indirect control:** connects exclusively with sensory, motor, limbic and subcortical hubs, steering behaviour via top-down bias.
+- **Fragility:** acute stress, fatigue and extreme arousal rapidly take it offline in favour of fast habits and reflexes.
 
-## The basic idea: tipping the contest
+## Top-down biasing and working memory
 
 ![top-down bias · a strong route, a weak route, and the goal](images/12-prefrontal-cortex-02.png)
 
-*top-down bias · a strong route, a weak route, and the goal*
+- **Tipping the contest (Miller and Cohen, 2001).** Practised responses run straight from sensation to action. When the habitual response conflicts with the current task (naming blue ink on the word RED), prefrontal cortex maintains the rule and boosts the weaker task-relevant route until it wins—setting the points on the track rather than driving the train.
+- **Sustained firing and gating.** Recurrent thalamocortical loops hold roughly four items across delays, while the basal ganglia gate when new information updates working memory versus when active contents stay protected against distraction.
 
-- **Most behaviour does not need it.** Well-practised responses run straight from the senses to action.
-- **It is needed when the usual response is the wrong one.** The word RED is printed in blue ink and you must name the ink. Reading is the strong habit. Naming the ink is weak.
-- **It holds the rule and boosts the weak route** until it wins.
-- **A useful picture:** it does not drive the train. It sets the points on the track.
-- **Without it, the surroundings take over.** Some patients with frontal damage pick up and use any object put in front of them, such as putting on a pair of glasses they are handed while already wearing a pair.
-
-## What it does
-
-| Ability | What it means | A sign that it has failed |
-| --- | --- | --- |
-| Working memory | Holding a few things in mind and working with them | Losing the thread halfway through |
-| Rules | Knowing which task you are doing right now | Doing the right thing for the wrong task |
-| Holding back | Stopping the obvious response | Acting on impulse |
-| Planning | Lining up steps toward something not yet here | Starting without a plan, or never starting |
-| Switching | Dropping a rule when it stops working | Repeating the old rule over and over |
-| Valuing | Knowing what an outcome is worth right now | Choosing what used to be good |
-| Self-control | Taking the larger reward later over the smaller one now | Always taking the quick reward |
-
-## The parts
+## Subdivisions and the frontal hierarchy
 
 ![the parts · 3 on the outer side, 3 on the inner side](images/12-prefrontal-cortex-03.png)
 
-*the parts · 3 on the outer side, 3 on the inner side*
-
-| Part | Mainly handles |
+| Subdivision | Primary role |
 | --- | --- |
-| Upper outer side (dorsolateral) | Working memory, rules, planning |
-| Lower outer side (ventrolateral) | Stopping a response, and choosing what to recall |
-| Very front (frontal pole) | Keeping a main goal alive while working on a part of it |
-| Above the eyes (orbitofrontal) | What each outcome is worth in the current situation |
-| Lower middle (ventromedial) | Bringing feeling into decisions, and holding old fears down |
-| Upper middle | Watching how things are going, together with the cingulate |
-
-- **Two famous kinds of damage.** Damage to the outer side leaves a person unable to organise or plan. Damage to the underside leaves them able to reason well on paper but making terrible choices in life.
-
-## From the long goal to the movement
+| Dorsolateral (upper outer) | Working memory, active task rules, multi-step planning |
+| Ventrolateral (lower outer) | Response inhibition (stopping an action) and controlled retrieval |
+| Frontopolar (frontal pole) | Suspending a main goal across detours (see [13-frontopolar-cortex.md](13-frontopolar-cortex.md)) |
+| Orbitofrontal (above the eyes) | Current state-dependent outcome value (updating after satiety) and task-state maps |
+| Ventromedial (lower middle) | Integrating bodily feeling into choices and inhibiting extinguished amygdala fear |
+| Dorsomedial / anterior cingulate | Monitoring conflict, effort cost and social intentions |
 
 ![front to back · 4 levels](images/12-prefrontal-cortex-04.png)
 
-*front to back · 4 levels*
+- **Rostro-caudal cascade.** Control grows more abstract and longer-lasting from back to front: overarching goal at the pole, active sub-task in mid-lateral PFC, concrete action in premotor cortex, and movement in primary motor cortex.
 
-- **The frontal lobe is itself a ladder.** The further forward, the more abstract the thing being held and the longer it is held for.
-- **An example:** cook dinner (the long goal), make the sauce now (the task), reach for the pan (the action), close the hand (the movement).
-- **The very front lets you pause one thing for another.** You can stop the sauce to answer the door and come back to it.
-
-## Holding things in mind
-
-- **Cells keep firing after the thing is gone.** A monkey shown a spot that then disappears has prefrontal cells that stay active through the wait, and stop once it has responded.
-- **It holds very little:** about four things at once.
-- **Loops keep it going.** The activity is kept up by a loop through the thalamus.
-- **The basal ganglia work the gate.** They decide when to let something new in and when to hold what is there. Without the gate, memory would either be overwritten by every distraction or never update.
-
-## Deciding what things are worth
-
-- **The underside tracks what an outcome is worth right now,** not what it was worth before. Feed an animal its fill of one food, and these cells stop responding to the cue for it.
-- **It keeps a map of the situation:** which state of the task you are in, including parts you cannot see.
-- **The lower middle brings in feeling.** People with damage there can say which choice is risky and still pick it, because the bad feeling that should warn them is missing.
-- **It also calms the amygdala.** Learning that a feared thing is now safe depends on this area holding the old fear down.
-
-## Chemistry and stress
+## Chemistry, arousal and acute stress
 
 ![performance against arousal](images/12-prefrontal-cortex-05.png)
 
-*performance against arousal*
-
-- **It needs the right amount of noradrenaline and dopamine.** A moderate level holds its activity together. Too little, and it drifts. Too much, and its cells are cut off from each other.
-- **Strong stress takes it offline in seconds.** Control passes to the amygdala and the basal ganglia: fast, habitual, emotional responses.
-- **This is useful in real danger** and harmful when the stress is an exam.
-- **Long stress shrinks its connections** and grows the amygdala's.
-
-## Working with the other parts
-
-| Part | What it does for the prefrontal cortex |
-| --- | --- |
-| Thalamus | Keeps its activity going while something is held |
-| Basal ganglia | Decide when it updates and when it holds, and choose among its proposals |
-| Cingulate | Says when it needs to step in |
-| Hippocampus | Supplies memories to plan from, and plays routes forward |
-| Amygdala | Says what matters, and is held down by it in turn |
-| Premotor and motor cortex | Turn its plan into the next action |
-| Noradrenaline and dopamine | Set whether it is working well, drifting or offline |
-
-## When it goes wrong
-
-| Condition | What happens |
-| --- | --- |
-| Damage to the outer side | Cannot plan or organise; gets stuck repeating one response |
-| Damage to the underside | Impulsive, tactless, poor at judging risk, with intelligence intact |
-| Damage to the middle | Apathy: little drive to start anything |
-| Adolescence | The parts that want mature before the part that holds back |
-| Attention deficit | Weak holding of the goal against distraction |
-
-The best-known case is Phineas Gage, a railway foreman whose frontal lobe was pierced by an iron rod in 1848. He survived with his memory and speech intact, and a changed character.
+- **The catecholamine inverted U (Arnsten, 2009).** Moderate noradrenaline and dopamine sustain coherent delay firing; too little causes drowsy drift, whereas acute danger surges disconnect prefrontal recurrent loops within seconds, handing control to amygdala defence and basal-ganglia habits.
 
 ## For Familiar
 
-The `prefrontal` region asks Claude for a goal about every 15 seconds, or sooner when the cingulate wakes it. This is as of the insula and cingulate commit.
+`createPrefrontalArea` (`@familiar/region-prefrontal`, top of `LADDER` in `apps/run-bot/src/brain.ts`, paired with `packages/minecraft-brain/src/{prefrontal,situation}.ts`) separates slow planning from every-tick maintenance. `prefrontal` (`layer: 2`, `everyMs: 15_000`, `timeoutMs: 60_000`) formats `ws.view("prefrontal")` via `describeSituation`—carrying `Feels: <line>.` from `insula` (stripping `health`, `food`, `air`, `healing` and numeric drives at `insula.tell = 1`), `data.social` from `tpj` (`withSocial`), chest storage, memories, `describeDrives(ws.needs)`, `conditionsNote`, and `menuSkills` (`speak`, `gather_at_hearth`, `share_food` and learned skills)—calls a `Planner` (`@familiar/engine-claude` or `@familiar/engine-echo`), and offers goals via `ws.setGoal`. `areaRegions` (`@familiar/neocortex`) pairs it with `prefrontal-hold`, broadcasting `ws.goal` on `feedback` (to `motor` and `instinct`) and `goal.detail` (up to `5` kinds/ids) on `ask` (to `thalamus`). See [../../brain.md](../../brain.md).
 
-| Prefrontal cortex | In Familiar | Status |
+| Mechanism | In Familiar | Built in |
 | --- | --- | --- |
-| Holding a goal | The goal in the workspace: its text, steps, priority and a "done when" | Built |
-| Planning in steps | Steps with a skill, a target and a "done when", carried out by the motor area | Built |
-| Tipping the lower parts | `watchFor` for the colliculus, `holdBack` for reflexes, `ifThen` for prepared responses, `expect` for the sensory area | Built |
-| Asking for more information | `detail` tells the thalamus what to send in full | Built |
-| Working memory | Five short notes kept between plans | Built, small |
-| The gate on updating | The basal ganglia's goal channel. A protected goal cannot be replaced. | Built |
-| Stepping in when needed | The cingulate wakes it once and says why | Built |
-| Going offline under stress | Noradrenaline takes the planner offline while alarm is high | Built |
-| A shorter horizon when things look bad | Serotonin sets how many steps it may plan | Built |
-| Holding back a specific response | It can damp reflexes. It cannot veto one of Jev's choices or one habit. | Partly built |
-| Knowing what things are worth now | It is shown memories and its notes. It is not shown what the scorebook has learned each skill is worth, or what the amygdala has learned to fear. | Missing |
-| A main goal with a sub-goal under it | One goal at a time. A new goal replaces the old one; nothing is paused and resumed. | Missing |
-| Trying a plan out before running it | The hippocampus plays a route forward. Nothing checks a whole plan against what the bot has learned about time, cost and danger. | Partly built |
-| Different parts for different jobs | One model call does everything | Built differently |
-| Learning from experience | The model is fixed. What it learns lives in its notes, the memories and the facts. | Built differently |
+| Goals & checkable `doneWhen` steps | `ws.goal` (`text`, `reason`, `priority` `0..1`, `protected`, `doneWhen`, `steps`, `specs`). `createConditions` (`conditions.ts`) checks `carrying`, `within`, `need ... below` (`playerNeeds`, `illness` from `bodyNeeds(drives.body)`, `affiliation` from `socialNeeds`), `time is day\|night`, `sees` and `not`. `motor` proposes `step.skill` (up to `0.8`) and advances `stepsDone` on `doneWhen`; `stepsDoneAfter` restricts planner counts to uncheckable steps | `prefrontal-region.ts`, `@familiar/region-motor`, `@familiar/neocortex` |
+| Inventory `wants` & chunk naming | `goal.wants` guides `take_items` / `deposit_items`; when `motor` chunks a 3x chain (`chains.json` -> `learned-skills.json`, `cortex.chunks`), `prefrontal` calls `planner.nameRoutine` once | `prefrontal-region.ts`, `packages/region-motor/src/chunks.ts` |
+| Top-down bias | `watchFor` boosts `colliculus`, `thalamus` and acetylcholine cue pulses; `ifThen` (up to `3`) arms `brainstem` responses at `0.95` on sight (`1.0` on full startle, `3 s` gap); `expect` (up to `3`) arms `sensory` `unexpected` checks; `detail` (up to `5`) opens thalamic detail | `prefrontal-region.ts`, `@familiar/region-{brainstem,sensory,thalamus}` |
+| Graded `holdBack` & `veto` | `goal.holdBack` (`heldOver`, `cortex.holdBack`) damps soft defence reflexes and `medulla` urges (`need_air`, `eat_to_heal`, `cure`, `eat_when_starving`) by `1 - brainstem.holdBack * strength * 0.7` (never hard reflexes), and with `cortex.veto > 0` feeds up to `MOST_VETOES = 2` skill vetoes into basal-ganglia `held-back` (`1 - cortex.veto * hold * (1 - desperate)`) | `prefrontal-region.ts`, `packages/basal-ganglia/src/terms/held-back.ts`, `selection-inputs.ts` |
+| Goal gating & stacking (`under`) | `createGoalChannel` + `createGoalStack` (`goal-channel.ts`, `cortex.goalGate`, `cortex.stack`): protected goals (e.g. `RETREAT_GOAL`, `10 min` cap) stand until satisfied and rivals must match `priority`; retreats or `under: true` detours push up to `3` goals onto `ws.goals` (`10 min`), showing `PlanRequest.setAside` (`"Set aside: ..."`) and resuming at the exact step left | `@familiar/basal-ganglia`, `@familiar/engine-claude` |
+| Working memory (`notes.json`) | `createNotes` (`notes.ts`, `cortex.notes`) stores up to `5` `{ key, text, unkept }` notes (`40`/`200` chars) in `data/<bot>/notes.json`, lapsing after `UNKEPT_PLANS = 3` omitted plans, held under protected goals, and reviewed during `cingulate` `inward` spells via `planner.review` (`REVIEW_EVERY_MS = 10 min`) | `notes.ts`, `data/<bot>/notes.json` |
+| Learned worth & `checkPlan` | `playerLearned` (`prefrontal.ts`) distils scorebook, amygdala `associations.json` (`sureness >= 0.5`), cerebellum `models.json` (`usualMs`) and `steps.json` into `worthLines` (`cortex.worth`, `<= 8` lines / `600` chars). `checkPlan` (`check.ts`, `cortex.check`) vets steps (`chance < 1/3`, `harm >= 0.3`, true first-step `giveUpWhen`, `mapRoutes.wayTo` harm) and sends poor plans back once (`sentBackNote`, `PLAN_COSTS = 15`) unless exempt (protected goal, alarm `>= 0.5`, `> 30 s`) | `worth.ts`, `check.ts`, `packages/minecraft-brain/src/{prefrontal,map-routes}.ts` |
+| Arousal & stress gating | Stretched by reticular `upper_rate` when drowsy (`sleepy = 0.68 * nightness`; `wakeDrive` uses `alarm`, `threat`, `startle`, acute `hurt` drops, `urge`), paused by `upper_paused` asleep, taken offline by noradrenaline `planner_offline` (`planner_weight` scales motor urgency; `frazzled` at `arousal > 0.9`), horizon-capped by serotonin `planningHorizon`, and woken (`5 s` gap) by `cingulate`, `frontopolar`, `replan`, stuck steps or strong surprises | `apps/run-bot/src/brain.ts`, `@familiar/neuromodulators`, `@familiar/region-{brainstem,cingulate}` |
 
 ![the prefrontal region in Familiar · 3 inputs, 3 outputs](images/12-prefrontal-cortex-06.png)
 
-*the prefrontal region in Familiar · 3 inputs, 3 outputs*
+### Configuration and verification
 
-After the neocortex stage, the planner is well connected: it can act through the motor area, shape the lower parts, and is called when needed. What is left is mostly about what it knows and how it organises goals.
-
-What a fuller prefrontal cortex would give the project:
-
-- **A stack of goals.** A main goal with a sub-goal under it, so the bot can break off to deal with something and then pick up where it left off.
-- **Knowing what things are worth.** Showing the planner what the scorebook, the amygdala and the cerebellum have learned would let it plan with the bot's own experience, not only the model's general knowledge.
-- **Checking a plan before running it.** Each step could be checked against learned time, cost and danger, and sent back for another try if it looks bad.
-- **A targeted veto.** The planner could hold back one named choice or one habit for a while, not only reflexes.
+Dialled `0..1` per bot under `cortex` in `bots.json` (`CortexSettings` in `packages/neocortex/src/settings.ts`, `DEFAULT_CORTEX`: `motor`, `conditions`, `holdBack`, `goalGate`, `sensory`, `notes`, `chunks` at `1`; `worth`, `check`, `stack`, `veto`, `situation` at `0`), persisting `notes.json`, `steps.json`, `chains.json` and `learned-skills.json` in `data/<bot>/`. Verified via `pnpm cortex-check` and `CORTEX` / `PREFRONTAL` in `pnpm brain-report`.
 
 ## How solid is this
 
-- **Well established:** the abilities lost with frontal damage, cells that hold activity through a delay, and the effects of stress and of too little or too much dopamine.
-- **Well supported:** tipping the contest as the main mechanism, the ladder from front to back, and the underside tracking current worth.
-- **Still argued about:** how sharply the parts divide, whether memory is always held by active firing, and how much of "self-control" is one thing.
-- **Not a research pass:** this tab is written from standard textbook knowledge and the general references below.
+- **Well established:** thalamocortical delay firing, top-down rule biasing over prepotent habits (Miller and Cohen, 2001), orbitofrontal current-value tracking, and acute catecholamine/stress gating of prefrontal control (Arnsten, 2009). `## For Familiar` describes software engineering mappings.
 
 ## Sources
 
-- [Miller and Cohen, An integrative theory of prefrontal cortex function](https://pubmed.ncbi.nlm.nih.gov/11283309/)
-- [Arnsten, Stress signalling pathways that impair prefrontal cortex structure and function](https://pubmed.ncbi.nlm.nih.gov/19455173/)
+- [Miller and Cohen, An integrative theory of prefrontal cortex function (2001)](https://pubmed.ncbi.nlm.nih.gov/11283309/)
+- [Arnsten, Stress signalling pathways that impair prefrontal cortex structure and function (2009)](https://pubmed.ncbi.nlm.nih.gov/19455173/)

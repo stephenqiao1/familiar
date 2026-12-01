@@ -29,7 +29,7 @@ export function predictionsFailing(surpriseOf: (ws: Workspace) => { size: number
     name: "predictions_failing",
     read(ws, now) {
       const surprise = surpriseOf(ws);
-      if (surprise && surprise.at !== seenAt && surprise.size > 0) {
+      if (surprise && surprise.at !== seenAt && surprise.size >= 0) {
         seenAt = surprise.at;
         const size = Math.min(1, surprise.size / FAILED_AT);
         failing = lastAt === null ? size : (failing + size) / 2;

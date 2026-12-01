@@ -107,11 +107,11 @@ export function stepsDoneAfter(shown: Goal, reported: number, checkable: (step: 
   return done;
 }
 
-/** A plan's hold-backs: one the goal already held, with the same end, keeps the time and the step it started at (so planning again does not start it afresh). */
+/** A plan's hold-backs: one the goal already held, with the same target scope and end, keeps the time and the step it started at (so planning again does not start it afresh). */
 export function heldOver(wanted: NonNullable<Plan["holdBack"]>, shown: Goal | null): (string | HoldBack)[] {
   return wanted.map((held) => {
     if (typeof held === "string") return held;
-    const before = shown?.holdBack.find((h) => h.name === held.name && h.until === held.until && h.until !== undefined);
+    const before = shown?.holdBack.find((h) => h.name === held.name && h.of === held.of && h.until === held.until && h.until !== undefined);
     return before ? { ...held, ...(before.step === undefined ? {} : { step: before.step }), ...(before.since === undefined ? {} : { since: before.since }) } : held;
   });
 }
@@ -233,7 +233,7 @@ export function createPrefrontalRegion(options: PrefrontalOptions): Region {
         detail: (plan.detail ?? []).slice(0, MAX_DETAIL),
         expect: (plan.expect ?? []).slice(0, MAX_EXPECT),
         stepsDone: sameSteps ? stepsDone : 0,
-        stepDoneAt: advanced ? Date.now() : (now?.stepDoneAt ?? null),
+        stepDoneAt: advanced ? (ws.state.timestamp > 0 ? ws.state.timestamp : Date.now()) : (now?.stepDoneAt ?? null),
         ...(plan.under ? { under: true } : {}),
       });
       // The goal channel gates the notes too: a plan a protected goal kept out changes nothing it holds.

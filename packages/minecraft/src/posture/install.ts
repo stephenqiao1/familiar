@@ -1,5 +1,5 @@
 import type { Bot } from "mineflayer";
-import type { PostureSettings } from "../brain/posture.js";
+import type { PostureSettings } from "./settings.js";
 import type { Locomotion } from "../locomotion/index.js";
 import { trackDisplaced } from "./displaced.js";
 import { trackFalls } from "./falls.js";

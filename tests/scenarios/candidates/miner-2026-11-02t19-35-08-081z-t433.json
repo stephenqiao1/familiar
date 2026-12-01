@@ -1,0 +1,376 @@
+{
+  "name": "miner-2026-11-02t19-35-08-081z-t433",
+  "role": "miner",
+  "source": {
+    "log": "logs/miner-2026-11-02T19-35-08.081Z.jsonl",
+    "tick": 433,
+    "runId": null,
+    "reason": "3 tick(s) before death (was shot by Skeleton)"
+  },
+  "logged": {
+    "action": {
+      "skill": "flee"
+    },
+    "ruleFired": "safety_low_health"
+  },
+  "tick": {
+    "tick": 433,
+    "timestamp": 1793648322453,
+    "state": {
+      "schemaVersion": 2,
+      "tick": 1806,
+      "timestamp": 1793648322446,
+      "data": {
+        "time": {
+          "isNight": true,
+          "lightLevel": 15
+        },
+        "self": {
+          "health": 2,
+          "food": 17,
+          "heldItem": "stone_sword",
+          "bestWeapon": "stone_sword",
+          "pickaxeDurabilityPct": 53,
+          "inventoryFullPct": 25,
+          "torches": 5,
+          "foodItems": 8,
+          "distanceToBase": 26
+        },
+        "nearby": {
+          "ores": [
+            {
+              "id": "pos:126,61,-425",
+              "type": "coal_ore",
+              "dist": 9
+            },
+            {
+              "id": "pos:126,60,-424",
+              "type": "coal_ore",
+              "dist": 10
+            },
+            {
+              "id": "pos:126,60,-425",
+              "type": "coal_ore",
+              "dist": 10
+            },
+            {
+              "id": "pos:126,59,-424",
+              "type": "coal_ore",
+              "dist": 11
+            },
+            {
+              "id": "pos:122,64,-432",
+              "type": "coal_ore",
+              "dist": 11
+            },
+            {
+              "id": "pos:126,59,-425",
+              "type": "coal_ore",
+              "dist": 11
+            },
+            {
+              "id": "pos:127,60,-426",
+              "type": "coal_ore",
+              "dist": 11
+            },
+            {
+              "id": "pos:123,64,-432",
+              "type": "coal_ore",
+              "dist": 11
+            },
+            {
+              "id": "pos:121,63,-432",
+              "type": "coal_ore",
+              "dist": 11
+            },
+            {
+              "id": "pos:122,63,-432",
+              "type": "coal_ore",
+              "dist": 11
+            }
+          ],
+          "hazards": [
+            {
+              "id": "pos:120,68,-422",
+              "type": "drop",
+              "dist": 1
+            },
+            {
+              "id": "pos:120,68,-421",
+              "type": "drop",
+              "dist": 1
+            },
+            {
+              "id": "pos:121,68,-423",
+              "type": "drop",
+              "dist": 1
+            },
+            {
+              "id": "pos:121,68,-422",
+              "type": "drop",
+              "dist": 1
+            },
+            {
+              "id": "pos:121,68,-421",
+              "type": "drop",
+              "dist": 1
+            },
+            {
+              "id": "pos:119,68,-422",
+              "type": "drop",
+              "dist": 2
+            },
+            {
+              "id": "pos:119,68,-421",
+              "type": "drop",
+              "dist": 2
+            },
+            {
+              "id": "pos:119,68,-420",
+              "type": "drop",
+              "dist": 2
+            },
+            {
+              "id": "pos:120,68,-420",
+              "type": "drop",
+              "dist": 2
+            },
+            {
+              "id": "pos:122,68,-423",
+              "type": "drop",
+              "dist": 2
+            }
+          ],
+          "mobs": [
+            {
+              "id": "entity:627",
+              "type": "skeleton",
+              "dist": 2,
+              "hostile": true
+            }
+          ],
+          "nearestHostile": 2,
+          "nearestLava": null
+        },
+        "current": {
+          "skill": "flee",
+          "target": null,
+          "secondsRunning": 0
+        }
+      }
+    },
+    "observation": {
+      "observationVersion": 1,
+      "source": "lifted",
+      "tick": 1806,
+      "timestamp": 1793648322446,
+      "time": {
+        "isDay": false,
+        "lightLevel": 15
+      },
+      "self": {
+        "health": 2,
+        "food": 17,
+        "heldItem": "stone_sword",
+        "items": [
+          {
+            "name": "stone_sword",
+            "count": 1,
+            "durabilityUsed": 0,
+            "maxDurability": 0,
+            "food": false
+          },
+          {
+            "name": "wooden_pickaxe",
+            "count": 1,
+            "durabilityUsed": 47,
+            "maxDurability": 100,
+            "food": false
+          },
+          {
+            "name": "torch",
+            "count": 5,
+            "durabilityUsed": 0,
+            "maxDurability": 0,
+            "food": false
+          },
+          {
+            "name": "bread",
+            "count": 8,
+            "durabilityUsed": 0,
+            "maxDurability": 0,
+            "food": true
+          },
+          {
+            "name": "dirt",
+            "count": 64,
+            "durabilityUsed": 0,
+            "maxDurability": 0,
+            "food": false
+          },
+          {
+            "name": "dirt",
+            "count": 64,
+            "durabilityUsed": 0,
+            "maxDurability": 0,
+            "food": false
+          },
+          {
+            "name": "dirt",
+            "count": 64,
+            "durabilityUsed": 0,
+            "maxDurability": 0,
+            "food": false
+          },
+          {
+            "name": "dirt",
+            "count": 64,
+            "durabilityUsed": 0,
+            "maxDurability": 0,
+            "food": false
+          },
+          {
+            "name": "dirt",
+            "count": 64,
+            "durabilityUsed": 0,
+            "maxDurability": 0,
+            "food": false
+          }
+        ],
+        "distanceToBase": 26
+      },
+      "ores": [
+        {
+          "id": "pos:126,61,-425",
+          "type": "coal_ore",
+          "dist": 9
+        },
+        {
+          "id": "pos:126,60,-424",
+          "type": "coal_ore",
+          "dist": 10
+        },
+        {
+          "id": "pos:126,60,-425",
+          "type": "coal_ore",
+          "dist": 10
+        },
+        {
+          "id": "pos:126,59,-424",
+          "type": "coal_ore",
+          "dist": 11
+        },
+        {
+          "id": "pos:122,64,-432",
+          "type": "coal_ore",
+          "dist": 11
+        },
+        {
+          "id": "pos:126,59,-425",
+          "type": "coal_ore",
+          "dist": 11
+        },
+        {
+          "id": "pos:127,60,-426",
+          "type": "coal_ore",
+          "dist": 11
+        },
+        {
+          "id": "pos:123,64,-432",
+          "type": "coal_ore",
+          "dist": 11
+        },
+        {
+          "id": "pos:121,63,-432",
+          "type": "coal_ore",
+          "dist": 11
+        },
+        {
+          "id": "pos:122,63,-432",
+          "type": "coal_ore",
+          "dist": 11
+        }
+      ],
+      "hazards": [
+        {
+          "id": "pos:120,68,-422",
+          "type": "drop",
+          "dist": 1
+        },
+        {
+          "id": "pos:120,68,-421",
+          "type": "drop",
+          "dist": 1
+        },
+        {
+          "id": "pos:121,68,-423",
+          "type": "drop",
+          "dist": 1
+        },
+        {
+          "id": "pos:121,68,-422",
+          "type": "drop",
+          "dist": 1
+        },
+        {
+          "id": "pos:121,68,-421",
+          "type": "drop",
+          "dist": 1
+        },
+        {
+          "id": "pos:119,68,-422",
+          "type": "drop",
+          "dist": 2
+        },
+        {
+          "id": "pos:119,68,-421",
+          "type": "drop",
+          "dist": 2
+        },
+        {
+          "id": "pos:119,68,-420",
+          "type": "drop",
+          "dist": 2
+        },
+        {
+          "id": "pos:120,68,-420",
+          "type": "drop",
+          "dist": 2
+        },
+        {
+          "id": "pos:122,68,-423",
+          "type": "drop",
+          "dist": 2
+        }
+      ],
+      "mobs": [
+        {
+          "id": "entity:627",
+          "type": "skeleton",
+          "dist": 2,
+          "hostile": true
+        }
+      ],
+      "current": {
+        "skill": "flee",
+        "target": null,
+        "startedAt": 1793648322446
+      }
+    },
+    "questions": [],
+    "answers": [],
+    "encodeMs": 6.967791999981273,
+    "engineLatencyMs": 0,
+    "engineSkipped": true,
+    "action": {
+      "skill": "flee"
+    },
+    "ruleFired": "safety_low_health",
+    "skillEvents": [],
+    "currentBefore": {
+      "skill": "flee",
+      "startedAt": 1793648322446
+    }
+  },
+  "expect": null
+}

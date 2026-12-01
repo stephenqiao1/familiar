@@ -114,6 +114,7 @@ describe("createThalamusRegion", () => {
 
 describe("thalamusProblem", () => {
   it("each strength is 0 to 1", () => {
+    expect(DEFAULT_THALAMUS.fieldOfView).toBe(1);
     expect(thalamusProblem(DEFAULT_THALAMUS)).toBeNull();
     expect(thalamusProblem({ ...DEFAULT_THALAMUS, fieldOfView: 2 })).toMatch(/thalamus.fieldOfView must be 0 to 1/);
   });

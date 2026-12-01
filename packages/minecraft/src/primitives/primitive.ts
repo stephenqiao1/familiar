@@ -74,13 +74,16 @@ export function primitive(spec: PrimitiveSpec): Skill<MinecraftCtx> {
       bot.on("entityHurt", onHurt);
       const before = takeSnapshot(bot, focus, hurts);
       const startedAt = Date.now();
+      let endedAt = startedAt;
       const facts = keepsMovements(bot) ? factsNow(bot, focus) : null;
       const stance = holdStance(bot, spec, ctx.locomotion.status().moving, signal);
       let result: SkillResult;
       try {
         result = await spec.run(ctx, target, signal);
+        endedAt = Date.now();
         if (result.status === "done") await sleepFor(spec.settleMs ?? SETTLE_MS, signal).catch(() => {});
       } catch (error) {
+        endedAt = Date.now();
         result = signal.aborted ? { status: "interrupted" } : { status: "failed", reason: error instanceof Error ? error.message : String(error) };
       } finally {
         stance.release();
@@ -96,8 +99,8 @@ export function primitive(spec: PrimitiveSpec): Skill<MinecraftCtx> {
       // Checked against the written list, or against what experience says this movement does here (an empty list, or one experience disagrees with).
       const learned = facts && learnedCheck(bot, name, facts, parts, spec.expects);
       changes.asExpected = result.status === "done" && (learned ? learned.met(changes) : asExpected(spec.expects, changes));
-      // The body's note of the movement: the cerebellum learns from it what this movement does here.
-      if (facts) notePrimitive(bot, name, result.status, startedAt, facts, changes, learned ? { expects: learned.expects, why: learned.why } : undefined);
+      // The body's note of the movement: the cerebellum learns from it what this movement does here (excluding post-run settle time, just like watched()).
+      if (facts) notePrimitive(bot, name, result.status, startedAt, facts, changes, learned ? { expects: learned.expects, why: learned.why } : undefined, (endedAt - startedAt) / 1000);
       return { ...result, changes };
     },
   };

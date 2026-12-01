@@ -3,7 +3,7 @@
 // before there was a gate.
 
 export interface ThalamusSettings {
-  /** The deciding layers are told only what the body sees, hears or just saw (off by default). */
+  /** The deciding layers are told only what the body sees, hears, touches or just saw (on by default). */
   fieldOfView: number;
   /** The gate itself: views are filled to a size limit by priority, channel by channel. At 0 they are cut by count only. */
   gate: number;
@@ -28,7 +28,7 @@ export interface ThalamusSettings {
 /** The limit for a reader with none of its own. */
 export const DEFAULT_LIMIT = 4000;
 
-export const DEFAULT_THALAMUS: ThalamusSettings = { fieldOfView: 0, gate: 1, spotlight: 1, wants: 1, threats: 1, burst: 1, shape: 1, size: 1, detail: 1, limits: { instinct: 1500, prefrontal: 4000 } };
+export const DEFAULT_THALAMUS: ThalamusSettings = { fieldOfView: 1, gate: 1, spotlight: 1, wants: 1, threats: 1, burst: 1, shape: 1, size: 1, detail: 1, limits: { instinct: 1500, prefrontal: 4000 } };
 
 export const STRENGTHS = ["fieldOfView", "gate", "spotlight", "wants", "threats", "burst", "shape", "size", "detail"] as const;
 

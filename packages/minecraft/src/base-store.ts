@@ -4,15 +4,23 @@ import { Vec3 } from "vec3";
 import type { Base } from "./base.js";
 
 export const DEFAULT_BASE_FILE = "data/base.json";
+export const baseFileFor = (botName: string) => `data/${botName}/base.json`;
 
 type Point = { x: number; y: number; z: number };
 
 /** The saved base, or null if there is none (or it is unreadable). */
 export async function loadBase(file = DEFAULT_BASE_FILE): Promise<Base | null> {
   try {
-    const raw = JSON.parse(await readFile(file, "utf8")) as { chest?: Point; bed?: Point };
-    if (!isPoint(raw.chest) || !isPoint(raw.bed)) return null;
-    return { chest: toVec3(raw.chest), bed: toVec3(raw.bed) };
+    const raw = JSON.parse(await readFile(file, "utf8")) as { camp?: Point | null; chest?: Point | null; bed?: Point | null } | null;
+    if (!raw || typeof raw !== "object" || (!("camp" in raw) && !("chest" in raw) && !("bed" in raw))) return null;
+    if (raw.chest !== undefined && raw.chest !== null && !isPoint(raw.chest)) return null;
+    if (raw.bed !== undefined && raw.bed !== null && !isPoint(raw.bed)) return null;
+    if (raw.camp !== undefined && raw.camp !== null && !isPoint(raw.camp)) return null;
+    return {
+      ...(raw.camp ? { camp: toVec3(raw.camp) } : {}),
+      chest: raw.chest ? toVec3(raw.chest) : null,
+      bed: raw.bed ? toVec3(raw.bed) : null,
+    };
   } catch {
     return null;
   }
@@ -20,7 +28,11 @@ export async function loadBase(file = DEFAULT_BASE_FILE): Promise<Base | null> {
 
 export async function saveBase(base: Base, file = DEFAULT_BASE_FILE): Promise<void> {
   await mkdir(dirname(file), { recursive: true });
-  const plain = { chest: toPoint(base.chest), bed: toPoint(base.bed) };
+  const plain = {
+    ...(base.camp ? { camp: toPoint(base.camp) } : {}),
+    chest: base.chest ? toPoint(base.chest) : null,
+    bed: base.bed ? toPoint(base.bed) : null,
+  };
   await writeFile(file, JSON.stringify(plain, null, 2) + "\n");
 }
 

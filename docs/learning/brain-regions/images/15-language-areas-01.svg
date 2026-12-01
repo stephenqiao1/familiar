@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 366" width="820" height="366">
+  <rect width="820" height="366" fill="#ffffff"/>
+  <text x="20" y="34" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="18" font-weight="700" fill="#111111">Dual-stream language network: Wernicke's, Broca's &amp; the phonological loop</text>
+
+  <defs>
+    <marker id="arr-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#2575e6"/>
+    </marker>
+    <marker id="arr-green" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#25855a"/>
+    </marker>
+    <marker id="arr-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#c97a1e"/>
+    </marker>
+    <marker id="arr-grey" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#8b867b"/>
+    </marker>
+  </defs>
+
+  <!-- Dorsal Stream Label & Arc (cleanly above boxes) -->
+  <text x="425" y="58" text-anchor="middle" font-family="Inter, -apple-system, sans-serif" font-size="12.5" font-weight="700" fill="#9c5b0e">Dorsal stream · Arcuate fasciculus</text>
+  <text x="425" y="74" text-anchor="middle" font-family="Inter, -apple-system, sans-serif" font-size="11" fill="#666666">sensorimotor mapping, articulatory sequencing &amp; Baddeley phonological loop</text>
+  <path d="M 325 142 C 380 86, 470 86, 525 142" fill="none" stroke="#c97a1e" stroke-width="2.4" marker-end="url(#arr-amber)"/>
+  <path d="M 505 142 C 460 106, 390 106, 345 142" fill="none" stroke="#2575e6" stroke-width="2" stroke-dasharray="5,4" marker-end="url(#arr-blue)"/>
+  <rect x="372" y="114" width="106" height="18" rx="4" fill="#ffffff"/>
+  <text x="425" y="127" text-anchor="middle" font-family="Inter, -apple-system, sans-serif" font-size="10.5" font-weight="600" fill="#1f5bb5">inner speech loop</text>
+
+  <!-- Auditory / Deictic Input -->
+  <rect x="20" y="154" width="148" height="98" rx="11" fill="#ffffff" stroke="#c7c3b8" stroke-width="2"/>
+  <text x="94" y="179" text-anchor="middle" font-family="Inter, -apple-system, sans-serif" font-size="13.5" font-weight="700" fill="#111111">Heard Speech</text>
+  <text x="94" y="200" text-anchor="middle" font-family="Inter, -apple-system, sans-serif" font-size="11.5" fill="#555555">earshot (&lt;= 24m)</text>
+  <text x="94" y="218" text-anchor="middle" font-family="Inter, -apple-system, sans-serif" font-size="11.5" fill="#555555">natural or root chat</text>
+  <text x="94" y="236" text-anchor="middle" font-family="Inter, -apple-system, sans-serif" font-size="11.5" fill="#555555">+ speaker gaze/point</text>
+
+  <!-- Wernicke's Area (BA22) -->
+  <rect x="200" y="144" width="206" height="120" rx="11" fill="#e8f1fd" stroke="#2575e6" stroke-width="2.3"/>
+  <text x="303" y="169" text-anchor="middle" font-family="Inter, -apple-system, sans-serif" font-size="14" font-weight="700" fill="#111111">Wernicke's area (BA22)</text>
+  <text x="303" y="188" text-anchor="middle" font-family="Inter, -apple-system, sans-serif" font-size="11.5" font-weight="600" fill="#1f5bb5">posterior superior temporal</text>
+  <text x="214" y="211" font-family="Inter, -apple-system, sans-serif" font-size="11.8" fill="#333333">• Phonological word recognition</text>
+  <text x="214" y="230" font-family="Inter, -apple-system, sans-serif" font-size="11.8" fill="#333333">• Speech-act &amp; locus extraction</text>
+  <text x="214" y="249" font-family="Inter, -apple-system, sans-serif" font-size="11.8" fill="#333333">• Displaced referent lookup</text>
+
+  <!-- Broca's Area (BA44/45) -->
+  <rect x="444" y="144" width="206" height="120" rx="11" fill="#fdf6ec" stroke="#c97a1e" stroke-width="2.3"/>
+  <text x="547" y="169" text-anchor="middle" font-family="Inter, -apple-system, sans-serif" font-size="14" font-weight="700" fill="#111111">Broca's area (BA44/45)</text>
+  <text x="547" y="188" text-anchor="middle" font-family="Inter, -apple-system, sans-serif" font-size="11.5" font-weight="600" fill="#9c5b0e">left inferior frontal gyrus</text>
+  <text x="458" y="211" font-family="Inter, -apple-system, sans-serif" font-size="11.8" fill="#333333">• Intent → 1–4 word assembly</text>
+  <text x="458" y="230" font-family="Inter, -apple-system, sans-serif" font-size="11.8" fill="#333333">• Turn-taking &amp; cooldown gate</text>
+  <text x="458" y="249" font-family="Inter, -apple-system, sans-serif" font-size="11.8" fill="#333333">• Silent inner speech when alone</text>
+
+  <!-- Ventral Stream: Grounded Lexicon (full span below both boxes) -->
+  <rect x="200" y="286" width="450" height="64" rx="11" fill="#eef9f2" stroke="#25855a" stroke-width="2"/>
+  <text x="425" y="311" text-anchor="middle" font-family="Inter, -apple-system, sans-serif" font-size="13.5" font-weight="700" fill="#111111">Ventral Semantic Stream · Grounded Lexicon (lexicon.json)</text>
+  <text x="425" y="332" text-anchor="middle" font-family="Inter, -apple-system, sans-serif" font-size="11.8" fill="#333333">cross-situational word ↔ referent co-occurrence (Yu &amp; Smith, 2007)</text>
+
+  <!-- Motor Output -->
+  <rect x="680" y="154" width="120" height="98" rx="11" fill="#ffffff" stroke="#c7c3b8" stroke-width="2"/>
+  <text x="740" y="179" text-anchor="middle" font-family="Inter, -apple-system, sans-serif" font-size="13.5" font-weight="700" fill="#111111">Motor Gate</text>
+  <text x="740" y="200" text-anchor="middle" font-family="Inter, -apple-system, sans-serif" font-size="11.5" fill="#333333">peers &lt;= 24m:</text>
+  <text x="740" y="218" text-anchor="middle" font-family="Inter, -apple-system, sans-serif" font-size="11.5" font-weight="600" fill="#9c5b0e">speak [head]</text>
+  <text x="740" y="236" text-anchor="middle" font-family="Inter, -apple-system, sans-serif" font-size="11" fill="#555555">alone: silent</text>
+
+  <!-- Arrows -->
+  <path d="M 168 203 L 192 203" fill="none" stroke="#8b867b" stroke-width="2" marker-end="url(#arr-grey)"/>
+  <path d="M 303 264 L 303 279" fill="none" stroke="#25855a" stroke-width="2" marker-end="url(#arr-green)"/>
+  <path d="M 547 286 L 547 271" fill="none" stroke="#25855a" stroke-width="2" marker-end="url(#arr-green)"/>
+  <path d="M 650 203 L 672 203" fill="none" stroke="#c97a1e" stroke-width="2" marker-end="url(#arr-amber)"/>
+</svg>

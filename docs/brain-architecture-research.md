@@ -1,156 +1,45 @@
 # Brain Architecture Research
 
-Goal: shape Familiar so its parts work like regions of a brain, and so that adding or changing a region means touching as few files as possible.
+Foundational design rationale for structuring Familiar as independent brain regions communicating solely through one shared `Workspace` and competing through one central `Arbiter`. For the complete live system, see [brain.md](brain.md) and [findings.md](findings.md).
 
-## 1. Where the code is today
+## 1. Core Principles from Neuroscience and Cognitive Architecture
 
-The repo is already cleanly split into packages:
+1. **Multi-speed parallel layers (Brooks 1986).** Fast protective controllers run beneath slower deliberative ones and override them immediately in emergencies, matching spinal/brainstem reflexes (every tick) → fast tactical choice (`instinct`) → background deliberation (`prefrontal`).
+2. **One shared workspace (Baars 1988; Dehaene & Changeux).** Brain regions do not import or call each other directly; they read from and publish signals, goals, and views to one shared blackboard (`Workspace`).
+3. **Central action selection (Redgrave, Prescott & Gurney 1999).** Multiple regions propose candidate actions simultaneously (`{ action, urgency, reason }`); a single basal-ganglia selector (`Arbiter`) picks the winning action per body channel and inhibits rivals.
+4. **Top-down prefrontal bias rather than motor micromanagement (Miller & Cohen 2001).** Prefrontal cortex maintains goals, constraints, and armed cues (`ws.goal`, `ws.goals`) that bias lower regions rather than issuing tick-by-tick movements.
+5. **Modular cognitive architectures (Anderson 2007 ACT-R; Franklin et al. LIDA).** Independent modules with typed workspace buffers plus a basal-ganglia-style bottleneck allow regions to be added, tuned, or lesioned in isolation.
 
-| Package | Job |
-|---|---|
-| `contracts` | Shared types only (State, Question, Answer, Action, Skill, DecisionEngine). |
-| `core` | The tick loop, skill executor, logger. Game-agnostic. |
-| `engine-jev`, `engine-echo` | Things that answer questions. |
-| `minecraft` | Everything that touches the game: state encoding, skills, safety checks. |
-| `apps/run-bot` | Wires it all together. |
+## 2. Live Implementation in Familiar
 
-What's missing for a brain-style design:
-
-1. **Only one "brain part" can run.** The loop takes exactly one `DecisionEngine` (`packages/core/src/loop.ts`). There is no reflex layer or LLM layer in code yet.
-2. **Reflexes are hidden inside text and skills.** "Flee when a mob is close" lives in a prompt string (`MINER_CONTEXT` in `packages/minecraft/src/miner-questions.ts`), and safety rules live inside skills (`safety.ts`). They aren't a separate part you can study or turn off.
-3. **Parts can't talk to each other.** There's no shared place where one part leaves information (e.g. "I'm scared", "current goal: find iron") for others to read.
-4. **Wiring is manual.** Adding a part means editing `loop-mode.ts`, `create-engine.ts`, `args.ts`, and probably `core/loop.ts`.
-5. **Choosing the action is hard-coded.** `answersToAction` just takes Jev's choice. The code already notes an "Arbiter" is planned for M3 — that's the right idea.
-
-## 2. What brain research and AI research suggest
-
-Five well-known ideas fit this project directly.
-
-**a. Layers that run at different speeds (Brooks' subsumption architecture, 1986).**
-Fast, simple layers sit underneath slow, smart ones. A fast layer can override a slow one in an emergency. This matches the brain: spinal reflexes (milliseconds) → brainstem/limbic drives (fast) → cortex (slow, deliberate).
-→ *Reflex (rules) runs every tick, Instinct (Jev) runs every tick or two, Prefrontal cortex (LLM) runs every few seconds in the background.*
-
-**b. One shared "workspace" everyone reads and writes (Global Workspace Theory — Baars 1988, Dehaene).**
-Brain regions don't call each other directly. They post information to a shared stage, and what wins attention gets broadcast to everyone.
-→ *A blackboard object (e.g. `workspace.goal`, `workspace.fear`, `workspace.lastFailure`). Parts communicate only through it, never by importing each other.*
-
-**c. One central action picker (basal ganglia — Redgrave, Prescott & Gurney 1999).**
-Many brain regions propose actions at once. The basal ganglia pick one winner based on how urgent each proposal is ("salience") and block the rest.
-→ *Every part returns proposals like `{ action, urgency, reason }`. One Arbiter picks the winner. This is the planned M3 Arbiter.*
-
-**d. The cortex guides rather than steers (prefrontal "top-down bias" — Miller & Cohen 2001).**
-The prefrontal cortex mostly sets goals and nudges lower areas; it doesn't control each muscle.
-→ *The LLM should mainly write goals/plans into the workspace. Jev reads the goal and picks skills. The LLM is too slow to choose actions tick by tick.*
-
-**e. Cognitive architectures already built this way (ACT-R, Soar, LIDA).**
-ACT-R is literally: separate modules, each with a small "buffer" others can read, plus a central selector modelled on the basal ganglia. LIDA implements Global Workspace Theory. They're good references, and confirm the shape: **modules + shared workspace + central selector**.
-
-## 3. Proposed design
-
-### The three building blocks
+Every shared contract lives in `packages/contracts/src/brain.ts` (`Region`, `Proposal`, `Workspace`, `Arbiter`, `Goal`), executed by the game-agnostic tick loop in `@familiar/core` and wired in a single region list in `apps/run-bot/src/brain.ts`:
 
 ```
-             ┌──────────────── Workspace (shared memory) ────────────────┐
-             │  state · goal · drives (fear, hunger) · recent events     │
-             └───────▲───────────────▲───────────────────▲───────────────┘
-                     │ read/write    │ read/write        │ read/write
-               ┌─────┴────┐    ┌─────┴─────┐      ┌──────┴──────┐
-               │  Reflex  │    │ Instinct  │      │ Prefrontal  │   ← "regions"
-               │ (rules)  │    │  (Jev)    │      │   (LLM)     │
-               │ every tick│   │ every tick│      │ every ~5 s  │
-               └─────┬────┘    └─────┬─────┘      └──────┬──────┘
-                     │ proposals     │ proposals         │ (mostly writes goals)
-                     ▼               ▼                   ▼
-                   ┌───────────── Arbiter (basal ganglia) ─────────────┐
-                   │ picks one action by urgency + layer priority      │
-                   └───────────────────────┬───────────────────────────┘
-                                           ▼
-                                    Skill executor → Minecraft
+Workspace (state · views · goal & goals · signals · wants · damped · surprises · attended · needs · place · feeling · trouble · frontopolar · social · cortex · recentEvents)
+   ▲ read/write                   ▲ read/write                 ▲ read/write
+Layer 0 (every tick, code)     Layer 1 (every tick)         Layer 2 (15 s background)
+ reflex · cerebellum · medulla  motor · frontopolar          prefrontal-hold (tick)
+ hypothalamus · brainstem       instinct (Jev)               prefrontal (ClaudePlanner)
+ reticular · colliculus
+ neuromodulators (5) · memory
+ amygdala · insula · tpj
+ thalamus · sensory · striatum
+ cingulate
+   │ proposals                    │ proposals                  │ sets ws.goal / ws.goals
+   ▼                              ▼                            ▼
+Basal ganglia (@familiar/basal-ganglia): body & head channels, Go/No-Go/Gate terms, near-tie wait
+   ▼
+Skill executor (@familiar/core) → @familiar/minecraft skills, primitives & locomotion
 ```
 
-**1. One interface for every brain region** (goes in `contracts`):
-
-```ts
-interface Region {
-  name: string;                 // "reflex", "instinct", "prefrontal"
-  everyMs: number;              // how often it runs
-  run(ws: Workspace): Promise<Proposal[]> | Proposal[];
-}
-
-interface Proposal {
-  action: Action;
-  urgency: number;              // 0..1
-  reason: string;               // for logs / research
-}
-```
-
-**2. A Workspace** — a typed shared object. Regions read state and each other's outputs from it and write their own signals into it. No region imports another region.
-
-**3. An Arbiter** — takes all proposals, picks one. Simple first rule: highest urgency wins, ties go to the faster layer. Swappable later (e.g. for a learned selector).
-
-### How the three regions fit
-
-| Region | Uses | Reads | Writes / proposes |
-|---|---|---|---|
-| Reflex | Plain TS rules | state | Proposals with urgency 1.0 in emergencies (lava, mob close, low health) |
-| Instinct | Jev | state, `goal`, drives | Skill proposals each tick; drive levels (fear, hunger) |
-| Prefrontal cortex | LLM | state, recent events, failures | `goal` / plan; occasionally a proposal |
-
-Engines (Jev, LLM, echo) stay as interchangeable *tools* a region uses, not regions themselves. So you could try "Instinct powered by a small LLM" by changing one line.
-
-### "Edit minimal files" — what that looks like
-
-- **One file lists the brain:** e.g. `apps/run-bot/src/brain.ts`
-  ```ts
-  export const brain = [reflex(rules), instinct(jev), prefrontal(llm)];
-  ```
-- **Add a region:** create one file, add one line to that list.
-- **Turn a region off for an experiment:** delete or comment one line (or a `--regions reflex,instinct` flag).
-- **Add a reflex rule:** add one entry to a rules file.
-- **Add a skill:** unchanged — one file + one line in `skills/index.ts`.
-
-### Suggested folder layout
-
-```
-packages/
-  contracts/        + region.ts, workspace.ts, proposal.ts
-  core/             + arbiter.ts, brain-loop.ts   (runs regions at their own pace)
-  engine-jev/       (unchanged)
-  engine-llm/       new: LLM engine
-  minecraft/
-    regions/
-      reflex.ts       rules → proposals
-      instinct.ts     Jev questions → proposals
-      prefrontal.ts    LLM → goals
-apps/run-bot/
-  brain.ts          the one list of regions
-```
-
-### Built-in research value
-
-Log every tick's proposals, urgencies, the winner, and the reason. Then you can answer questions like "how often did reflexes override the cortex?" or "what happens to survival with the prefrontal cortex removed?" — the brain equivalent of lesion studies.
-
-## 4. Decisions made
-
-1. The LLM only plans and sets goals.
-2. The Arbiter picks the highest urgency; ties go to the faster layer.
-3. Each region is its own package.
-
-This is now built; see [brain.md](brain.md).
-
-## 5. Suggested order of work
-
-1. Add `Region`, `Proposal`, `Workspace` types and the Arbiter (no behaviour change: wrap today's Jev setup as the only region).
-2. Pull the reflex rules out of the prompt/skills into a Reflex region.
-3. Add the LLM engine and Prefrontal cortex region writing goals; feed `goal` into Jev's questions.
-4. Add per-region logging and a `--regions` flag for lesion experiments.
+- **Strict body vs. brain boundary:** `@familiar/minecraft` owns only the Mineflayer body, state encoder, primitives (`doSpeak`, movement, block/container actions), locomotion, and skills (`speak`, `gather_at_hearth`, `share_food`, combat, travel, storage), importing only `@familiar/contracts`. All game-free brain logic lives in `@familiar/region-*`, `@familiar/neocortex`, `@familiar/basal-ganglia`, `@familiar/neuromodulators`, and `@familiar/memory`; `@familiar/minecraft-brain` holds every translator (`player*`) between them.
+- **Single-list wiring & lesion studies:** `createBrain` in `apps/run-bot/src/brain.ts` registers every region in execution order. Passing `--regions` runs live ablation experiments without touching region code, and `@familiar/core` logs per-tick proposals, signals, traces, and arbitration winners to JSONL.
 
 ## References
 
 - Brooks, R. (1986). *A robust layered control system for a mobile robot.*
-- Baars, B. (1988). *A Cognitive Theory of Consciousness* (Global Workspace Theory); Dehaene & Changeux, global neuronal workspace.
-- Redgrave, Prescott & Gurney (1999). *The basal ganglia: a vertebrate solution to the selection problem?*
-- Miller & Cohen (2001). *An integrative theory of prefrontal cortex function.*
-- Anderson, J. (2007). *How Can the Human Mind Occur in the Physical Universe?* (ACT-R).
-- Franklin et al., LIDA cognitive architecture.
-- Kahneman (2011), "System 1 / System 2" — a useful plain-language framing of fast vs. slow layers.
+- Baars, B. (1988). *A Cognitive Theory of Consciousness*; Dehaene & Changeux, Global Neuronal Workspace.
+- Redgrave, P., Prescott, T. J., & Gurney, K. (1999). *The basal ganglia: a vertebrate solution to the selection problem?*
+- Miller, E. K., & Cohen, J. D. (2001). *An integrative theory of prefrontal cortex function.*
+- Anderson, J. R. (2007). *How Can the Human Mind Occur in the Physical Universe?* (ACT-R).
+- Franklin, S., et al. (2011). *LIDA cognitive architecture.*

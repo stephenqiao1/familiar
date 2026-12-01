@@ -43,7 +43,7 @@ export function eyesOf(bot: EncodableBot): Vec3 {
 
 /** Whether nothing that blocks the view (solid, and not see-through like glass) lies between the bot's eyes and a point. (A fake world without rays sees everything.) */
 export function clearLine(bot: EncodableBot, to: Vec3): boolean {
-  if (!bot.world.raycast) return true;
+  if (!bot.world?.raycast) return true;
   const from = eyesOf(bot);
   const distance = from.distanceTo(to);
   if (distance < 0.5) return true;

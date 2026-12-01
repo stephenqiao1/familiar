@@ -44,16 +44,17 @@ export function lapsed(held: HoldBack, goal: Pick<Goal, "stepsDone">, now: numbe
 
 /**
  * How strongly the goal holds back a reflex right now, 0 to 1: the strongest hold-back still in
- * force that names the reflex or the skill it proposes. `graded` (0 to 1) says how far a
- * hold-back's own strength and end count: at 0 every one is in full for as long as the goal.
+ * force that names the reflex or the skill it proposes (and, if scoped with `of`, matches
+ * `targetKind`). `graded` (0 to 1) says how far a hold-back's own strength and end count: at 0
+ * every one is in full for as long as the goal.
  */
-export function heldBack(goal: Pick<Goal, "holdBack" | "stepsDone"> | null, rule: string, skill: string | null, now = Date.now(), graded = 1): number {
-  const held = (goal?.holdBack ?? []).filter((h) => (h.name === rule || h.name === skill) && !(graded > 0 && lapsed(h, goal!, now)));
+export function heldBack(goal: Pick<Goal, "holdBack" | "stepsDone"> | null, rule: string, skill: string | null, now = Date.now(), graded = 1, targetKind?: string): number {
+  const held = (goal?.holdBack ?? []).filter((h) => (h.name === rule || h.name === skill) && (h.of === undefined || h.of === targetKind) && !(graded > 0 && lapsed(h, goal!, now)));
   return Math.max(0, ...held.map((h) => 1 + graded * (h.strength - 1)));
 }
 
 /** Whether the goal holds back a reflex at all right now. */
-export const isHeldBack = (goal: Pick<Goal, "holdBack" | "stepsDone"> | null, rule: string, skill: string | null, now = Date.now()): boolean => heldBack(goal, rule, skill, now) > 0;
+export const isHeldBack = (goal: Pick<Goal, "holdBack" | "stepsDone"> | null, rule: string, skill: string | null, now = Date.now(), targetKind?: string): boolean => heldBack(goal, rule, skill, now, 1, targetKind) > 0;
 
 export interface ReflexGainOptions {
   settings: Pick<BrainstemSettings, "bravery" | "gains" | "holdBack">;
@@ -68,14 +69,19 @@ export interface ReflexGainOptions {
   threatOf?(ws: Workspace): number;
   /** How far a hold-back's own strength and end count, 0 to 1. Default: 1 (a plain hold-back is in full and lasts as long as the goal either way). */
   graded?: number;
+  /** For a target-scoped hold-back (`of`), the kind of thing `target` refers to. Default: unknown, so `of`-scoped hold-backs do not match. */
+  kindOf?(target: string, ws: Workspace): string | undefined;
 }
 
 /** The reflex region's `gainOf`: reads alarm and the goal from the workspace each time a soft rule fires. */
-export function createReflexGain({ settings, alarmOf, leaningOf, threatOf, graded = 1 }: ReflexGainOptions) {
+export function createReflexGain({ settings, alarmOf, leaningOf, threatOf, graded = 1, kindOf }: ReflexGainOptions) {
   return (rule: { name: string }, ws: Workspace, proposal: Proposal): number => {
     const skill = "skill" in proposal.action ? proposal.action.skill : null;
+    const target = "target" in proposal.action ? proposal.action.target : undefined;
+    const now = ws.state && ws.state.timestamp > 0 ? ws.state.timestamp : Date.now();
+    const targetKind = target ? kindOf?.(target, ws) : undefined;
     return reflexGain(
-      { alarm: Math.max(alarmOf(ws), threatOf?.(ws) ?? 0), bravery: settings.bravery, leaning: skill === null ? null : leaningOf(skill), heldBack: heldBack(ws.goal, rule.name, skill, Date.now(), graded) },
+      { alarm: Math.max(alarmOf(ws), threatOf?.(ws) ?? 0), bravery: settings.bravery, leaning: skill === null ? null : leaningOf(skill), heldBack: heldBack(ws.goal, rule.name, skill, now, graded, targetKind) },
       settings,
     );
   };

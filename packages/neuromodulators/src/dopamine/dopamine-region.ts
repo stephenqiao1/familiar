@@ -329,8 +329,12 @@ export function createDopamineRegion(options: DopamineOptions): Region {
       ws.setSignal(SURPRISE_SIGNAL, Math.max(0, ...learned.map((e) => Math.abs(e.surprise))));
       ws.setSignal(BAD_SURPRISE_SIGNAL, Math.max(0, ...learned.map((e) => -e.surprise)));
       if (learned.length) lastEnded = { episode: learned.at(-1)!, at: after.timestamp };
+      if (learned.length || blamed) ws.setSurprise?.("reward", (learned.at(-1) ?? blamed)!.surprise);
       const situation = there;
       const { cues, proposals } = cueProposals({ things: (options.cueThingsOf ?? thingsOf)(after), situation, da, needs: readings ? Object.fromEntries(readings.map((r) => [r.name, r.pressing])) : now, scorebook, skillsToward: (thing) => skillsToward(thing).filter((skill) => !((heldUntil.get(wantKey(skill, thing.id)) ?? -Infinity) > after.timestamp)), strength: options.wanting ?? 1 });
+      const wants: Record<string, number> = {};
+      for (const cue of cues) wants[cue.thing.kind] = Math.min(1, Math.max(wants[cue.thing.kind] ?? 0, cue.want));
+      ws.setWants?.(wants);
       options.onCues?.(cues);
       const asleep = options.asleep?.(ws) ?? false;
       ws.setSignal(WANT_SIGNAL, asleep || !proposals.length ? 0 : Math.min(1, Math.max(...cues.map((c) => c.want))));

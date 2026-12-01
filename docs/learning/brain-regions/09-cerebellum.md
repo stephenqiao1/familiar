@@ -1,154 +1,61 @@
 # Cerebellum
 
-The cerebellum makes actions smooth, accurate and well timed. For every command the brain sends, it predicts what should happen, compares that with what did happen, and corrects the next attempt. It learns from mistakes, not from rewards. Familiar has no cerebellum yet, but the code already has hooks waiting for one.
+The cerebellum sits behind the brainstem and under the cortex, holding roughly four-fifths of the brain's neurons in a tenth of its volume. It neither chooses nor initiates actions; instead, for every command sent out, it predicts what should happen, compares that prediction against sensory reality, and learns from signed error. In Familiar this forward-model loop runs in `@familiar/region-cerebellum` (`cerebellum`, saved in `data/<bot>/models.json`), calibrating expectations, travel pace, skill durations, precursor timing, and `mismatch` alerts.
 
-## At a glance
+## Predict, compare, correct
 
 ![Side view of the brain showing the cerebellum at the back, behind the brainstem and under the cortex](images/09-cerebellum-01.png)
 
-- **Name:** it means "little brain".
-- **Place:** at the back of the head, under the cortex and behind the brainstem.
-- **Size:** about a tenth of the brain's volume, yet it holds around four fifths of its nerve cells: roughly 69 billion of 86 billion.
-- **Age:** old. Fish have one.
-- **Job in one line:** predict the result of each action, and fix the difference.
-- **What it does not do:** it does not start movements or choose them. Damage to it does not paralyse. It makes a person clumsy.
-
-## The basic idea: predict, compare, correct
-
 ![the basic loop · predict, compare, correct](images/09-cerebellum-02.png)
 
-*the basic loop · predict, compare, correct*
+- **Sensory feedback is too slow to steer live.** Proprioceptive signals take ~100 ms to arrive, after a fast movement is already finished.
+- **Efference copies drive forward models.** Whenever motor centres issue a command, a copy reaches the cerebellum, which predicts the sensory outcome ahead of time, cancels expected self-caused sensations, and flags unexpected discrepancies.
+- **Signed error refines the next attempt.** Any gap between predicted and actual outcome updates the internal model for the next run in that physical context.
 
-- **The senses are too slow to steer by.** Feeling where your arm is takes about a tenth of a second to reach the brain. A fast movement is over by then.
-- **So the brain predicts.** Each time a command goes out, a copy goes to the cerebellum. It works out what should happen, ahead of the senses.
-- **Then it compares.** When the senses do report, any difference is an error.
-- **Then it corrects.** The error adjusts the movement in progress where there is time, and changes the prediction for next time.
-- **You cannot tickle yourself** for this reason. The cerebellum predicts the feeling of your own touch and cancels it. Someone else's touch is not predicted, so it gets through.
-
-## The circuit
+## One circuit, repeated everywhere
 
 ![the circuit · 4 stages and a teacher](images/09-cerebellum-03.png)
 
-*the circuit · 4 stages and a teacher*
+- **Mossy fibres and granule cells expand context.** Mossy fibres deliver body state, sensory cues, and efference copies; billions of granule cells recombine them into sparse, situation-specific patterns.
+- **Purkinje cells and climbing fibres learn from mistakes.** Purkinje cells weigh ~200,000 granule inputs to shape deep-nuclear output, while a single climbing fibre from the inferior olive delivers signed teaching errors that weaken whichever inputs were active when the mistake occurred.
+- **Uniform computation across loops.** Because the microcircuit is uniform throughout, what a cerebellar zone tunes—vestibular balance, spinal limb posture, or cerebro-cerebellar loops with motor and prefrontal cortex—depends solely on what it is wired to.
 
-- **Mossy fibres bring the situation:** where the body is, what is being sensed, and a copy of the command.
-- **Granule cells split it up.** There are tens of billions of them. They turn a few broad signals into a huge number of fine combinations, so that any particular situation has its own pattern.
-- **Purkinje cells weigh the pattern.** Each one listens to about 200,000 inputs and decides the output. They are the only way out of the cerebellar surface, and they work by quietening the deep nuclei.
-- **The climbing fibre is the teacher.** Each Purkinje cell has exactly one. It fires about once a second, and more when there is a mistake. When it fires, the inputs that were active at that moment are weakened.
-- **So the cell learns:** in this exact situation, do less of what I just did. Over many tries the error shrinks.
-- **The circuit is the same everywhere.** What a patch of cerebellum does depends only on what it is wired to. That is why the same structure can tune an eye movement, a step or a sentence.
-
-## Three ways of learning
+## Error learning vs reward learning
 
 ![three ways of learning](images/09-cerebellum-04.png)
 
-*three ways of learning*
+- **Signed error carries direction and magnitude.** Scalar reward says only "better" or "worse"; sensory prediction error says how far off an action landed and in which direction, enabling rapid calibration.
+- **Division of labour.** The basal ganglia select *what* to do from reward; the cerebellum tunes *how* it is done—and frees cortical attention as practised routines run on reliable predictions.
 
-- **Error tells you more than reward.** A reward says only "good" or "bad". An error says how far off you were and in which direction, so each try can be corrected exactly.
-- **The cerebellum needs a teacher signal.** It can only learn where there is something to compare against, such as where the hand ended up against where it was meant to go.
-- **The basal ganglia choose what to do. The cerebellum tunes how it is done.**
-
-## What it learns
-
-### Calibration
+### Calibration, timing, and coordination
 
 ![adapting to shifted vision · error over throws](images/09-cerebellum-05.png)
 
-*adapting to shifted vision · error over throws*
-
-- **Shifted vision.** Put on glasses that shift everything sideways and your throws miss. Within twenty or so throws you are back on target. Take them off and you miss the other way for a while.
-- **Keeping the eyes steady.** When the head turns, the eyes turn the opposite way by the same amount so the world stays still. New glasses change how much is needed, and the cerebellum retunes it over days.
-- **Eye jumps.** If the target is moved while the eyes are in flight, the eyes soon start landing where it will be.
-
-### Timing
-
-- **The eyeblink experiment.** A tone sounds, and half a second later a puff of air hits the eye. After many pairings the eye closes just before the puff. Change the gap and the blink moves with it. This learning needs the cerebellum.
-- **It is precise to hundredths of a second.** This is what lets you clap in time or catch a ball.
-
-### Coordination
-
-- **Many joints, one smooth movement.** Reaching for a cup moves the shoulder, elbow and wrist. Each one's motion throws the others off. The cerebellum predicts those effects and cancels them.
-- **Bracing in advance.** Before you lift your arm, your leg and back muscles tighten to keep you balanced. The cerebellum times that.
-- **Grip.** When you lift something, your grip tightens exactly as the load arrives, not after.
-
-### Making skills automatic
-
-- **A new skill needs attention.** The cortex steers every step.
-- **A practised one runs on predictions.** As the cerebellum's model gets good, the cortex is freed for other things.
-
-## The parts
-
-| Part | Wired to | Tunes | Age |
-| --- | --- | --- | --- |
-| The small lobe at the base | The balance organs of the inner ear | Balance and steady eyes | Oldest |
-| The middle strip and the zones beside it | The spinal cord | Posture, walking, and correcting a limb while it moves | Old |
-| The large outer halves | The cortex, by way of the thalamus | Planning and timing of skilled movement, and thinking | Newest, and by far the largest in people |
-
-The output always leaves through the deep nuclei, a few clusters of cells buried in the middle.
-
-## Not only movement
-
-- **The outer halves connect to the thinking parts of the cortex,** not only the movement parts.
-- **Damage there causes subtle problems** with planning, finding words, and keeping feelings in proportion. One name for this is dysmetria of thought: thoughts that overshoot or undershoot, as movements do.
-- **The likely reason:** the same circuit predicts the next step of a mental routine, such as the next word in a sentence, and flags when it goes wrong.
-- **This is still being worked out,** and is less settled than its part in movement.
-
-## When it goes wrong
-
-| Sign | What it looks like |
-| --- | --- |
-| Unsteady walking | A wide, lurching walk |
-| Missing the target | A finger overshoots or stops short when reaching |
-| Shaking that grows near the target | The hand trembles more the closer it gets |
-| Broken-up movement | A smooth action falls apart into separate jerky steps |
-| Poor timing | Trouble with fast alternating movements, such as tapping |
-| Slurred speech | Uneven loudness and rhythm |
-
-- **Alcohol affects the cerebellum early.** That is what roadside tests check: walking a line, touching the nose.
-- **A few people are born with almost no cerebellum.** They walk and talk, late and clumsily. This shows it refines what other parts do and is not needed to do them at all.
+- **Calibration.** Prism glasses shift visual targets sideways so throws miss; within ~20 throws, climbing-fibre errors retune the forward model back onto target (producing an opposite after-effect when removed). The same calibration keeps gaze steady during head turns.
+- **Sub-second timing.** In conditioned eyeblink learning, pairing a tone with a delayed puff teaches the eye to close just before arrival—tracking interval changes to tens of milliseconds.
+- **Anticipatory coordination.** Multi-joint reaches, grip tightening on lift, and postural bracing act ahead of motion rather than reacting after balance slips.
 
 ## For Familiar
 
-Nothing in the project is called a cerebellum. This is as of the amygdala commit.
-
-| Cerebellum | In Familiar | Status |
-| --- | --- | --- |
-| A record of what each command expected | Every primitive and every journey records whether it went as expected (`asExpected`) and whether it ran late | Recorded, with no reader |
-| Predicting the result of a command | Each primitive has a fixed expectation written by hand | Partly built |
-| Learning from how far off it was | Dopamine learns whether a skill was good or bad. Nothing learns how far a movement missed, or which way. | Missing |
-| Calibrating to the world | Posture learns which surfaces are slippery, slow or loose from what happens to the body | Built, for surfaces only |
-| Learning how long things take | Time limits and give-up clocks are fixed numbers | Missing |
-| Correcting a movement in progress | Walking feels for a stumble and recovers by fixed rules | Built, as rules |
-| Bracing in advance | Stance and edge rules act before a risky move | Built, as rules |
-| Cancelling what the bot caused itself | Self-caused changes are marked, so startle, the colliculus and the amygdala ignore them | Built elsewhere |
-| Saying when a prediction failed | Focus rises when dopamine's surprise at the end of a skill is large. Nothing reports a single movement going wrong. | Partly built |
-| Predicting the next step of a routine | The striatum's habits repeat a choice. Nothing predicts what comes next. | Missing |
-
-The code has two comments marked `HOOK(prediction-checker)`, one in the primitives and one in the walking controller. Both say the result is only recorded, and that a later region will read it.
+Familiar implements the cerebellum as `@familiar/region-cerebellum` (`createCerebellumRegion`, `layer: 0`, every tick right after `reflex` in `apps/run-bot/src/brain.ts`). Pure, deterministic, and model-free, it never proposes or blocks actions. `packages/minecraft-brain/src/cerebellum.ts` (`playerMovements`) turns body movement notes and finished skill events into `Movement` records, and `packages/minecraft-brain/src/cerebellum-readers.ts` (`playerCerebellum`) exposes trusted predictions to readers, persisting everything in `data/<bot>/models.json` (see [How the Brain Works](../../brain.md)).
 
 ![proposed cerebellum in Familiar · 2 inputs, 3 outputs](images/09-cerebellum-06.png)
 
-*proposed cerebellum in Familiar · 2 inputs, 3 outputs*
+| Mechanism | In Familiar |
+| --- | --- |
+| Five movement kinds in `models.json` | Filed under `modelId(kind, name, key)` (`model.ts`): `primitive` (`seconds`, leg `moved`, `changes`), `pace` (`secondsPerBlock` per gait and surface stretch), `journey` (`secondsPerBlock`, `recoveries`, `changes` for `goTo`, `follow`, `awayFrom`), `skill` (full-skill `seconds` and `changes` from `ws.recentEvents`), and `timing` (`seconds` between hippocampal `"leads to"` pairs) |
+| Signed-error forward models | `learnMeasure` and `learnChanges` (`learn.ts`) update `{ value, spread, seen, at }` from `actual − predicted` (`rate = max(settledRate, 1 / seen)`, settling at `0.1` and scaled by `cingulate` `rateScale` within `0.02`–`0.5`), clamped to `MEASURE_BOUNDS`. `cutShort` runs (interrupted, given up, timed out, or hurt) teach nothing, except unhurt `pace` stretches already walked |
+| Specific-to-general context & forgetting | `keysOf` orders physical keys from specific (`stone\|wooden_pickaxe`, `jog\|ice\|up`) to general (`stone`, `jog`, `""`); `predict` and `trustedModel` (`predict.ts`) require `trusted` (`5`) effective runs, holding counts for 1 game day (`20 min`) before halving every 3 game days (`60 min`) |
+| Learned movement expectations | `learnedExpectations` (`expect.ts`, `cerebellum.expectations` → `setLearnedExpectations` in `@familiar/minecraft`) fills empty `expects` lists with changes following `>= 90%` (`expectedAt`) and overrides specific-key (`key !== ""`) written expectations that follow `< 50%` |
+| Travel pace, lateness & skill clocks | `playerCerebellum.pace` prices journey `estimates` from starting ground, flags journeys `late` past crossed-stretch pace `+ 3` spreads (`>= 4 s`), and scales locomotion stumble `pace` (`0.5×`–`1.5×`, beside `surfaces.json`). `usualMs` sets `@familiar/region-motor`'s `3×` stuck limit (`30 s` fallback) and `prefrontal` `worthLines`/`checkPlan`; `giveUpBase` (`cerebellum.giveUp`) sets persistence give-up clocks to `value + 3 × spread`, clamped to `0.25×`–`3×` `TODAY_GIVE_UP_SECONDS` (`30 s`–`6 min`) |
+| Fast `MISMATCH_SIGNAL` warning | `mismatch.ts` (`cerebellum.mismatch`) shares `ws.signals.mismatch` (`0..1`, fading over `1 s`) when a specific-key run lands `> 1` spread off (`0.5` `LARGE_MISMATCH` at 3 spreads, `1` at 5), when an expected change misses (`< 0.5`), or when an active journey falls `behind`. Read same-tick by `focus`, `noradrenaline` (up to `+0.2` `alarm`), `striatum` habits (yielding `>= 0.5`), `cingulate` (`ws.trouble` and `surprises.movement`), and `frontopolar` arbitration—never touching dopamine's `scorebook` |
+| Precursor timing & self-cancellation | `createTiming` (`timing.ts`, `cerebellum.timing`) learns delays up to `120 s` (`WAIT_MS`) across `"leads to"` `[sign, what]` pairs and marks reachable threats `"coming"` in defence from `2 s` before `value − 3 × spread` through `value + 3 × spread`. Posture rules brace before risky steps, while self-caused changes (`targetAt`, `ws.current.target`) are cancelled in `startle`, `colliculus`, `amygdala`, and `region-sensory` |
 
-What building it would give the project:
-
-- **Learned predictions in place of fixed ones.** How far a step carries, how long a block takes to break, how long a journey should take, each learned for the bot's own body and tools.
-- **Learning from the size of a miss.** A journey that took twice as long as predicted teaches more than one that was slightly late, and teaches in the right direction.
-- **Honest time limits.** A skill would be given up on when it has run well past its own learned time, not past a fixed number.
-- **A fast warning.** When a single movement does not do what it should, focus and alarm hear about it at once, not at the end of the skill.
-- **A step toward learning skills like a baby.** A bot that learns what its own movements do is the base for one that works out new skills by trying.
-
-## How solid is this
-
-- **Well established:** the circuit, the climbing fibre as a teacher, learning by weakening active inputs, and the cerebellum's part in calibration, timing and coordination.
-- **Well supported:** prediction of the results of one's own commands, and cancelling self-caused sensations.
-- **Simplified here:** learning also happens in the deep nuclei and at other connections, and climbing fibres carry more than plain error. Some recent work finds reward signals there too.
-- **Still argued about:** what exactly it contributes to thinking and feeling.
-- **Not a research pass:** this tab is written from standard textbook knowledge and the general references below. The cell counts are estimates.
+`CerebellumSettings` (`bots.json` `cerebellum`, `packages/region-cerebellum/src/settings.ts`) configures `learn`, `trusted` (`5`), `settledRate` (`0.1`), `forgetAfterMs` (`20 min`), `forgetHalfLifeMs` (`60 min`), `expectedAt` (`0.9`), `bounds`, and seven `0`–`1` `READERS` (`estimates`, `late`, `pace`, `giveUp`, `mismatch`, `expectations`, `timing`), blending fixed fallbacks toward learned predictions via `toward(fixed, learned, strength)` (`NO_READERS` runs shadow learning). Within each physics tick, Mineflayer primitives and locomotion run deterministic control in `@familiar/minecraft`, while `@familiar/region-cerebellum` calibrates across completed stretches and movements. Hard reflexes (`in_lava_or_fire`, `drowning`, `last_stand`, `cornered_fight`, `pain_withdrawal`, `buried`, `about_to_touch`, `falling_right`) and medulla upkeep (`need_air`, `eat_to_heal`, `cure`, `eat_when_starving`) never read the cerebellum. Verified by `pnpm cerebellum-check`, `pnpm cerebellum-shadow`, `pnpm cerebellum-report`, and `pnpm brain-report`.
 
 ## Sources
 
-- [50 years since the Marr, Ito, and Albus models of the cerebellum](https://arxiv.org/pdf/2003.05647)
-- [Prediction signals in the cerebellum: Beyond supervised motor learning (eLife)](https://elifesciences.org/articles/54073)
-- [Error detection and representation in the olivo-cerebellar system (Frontiers in Neural Circuits)](https://doi.org/10.3389%2ffncir.2013.00001)
-- [The cerebellum and cognition](https://pubmed.ncbi.nlm.nih.gov/29997061/)
+- [Kawato et al. (2020), 50 years since the Marr, Ito, and Albus models of the cerebellum (arXiv)](https://arxiv.org/pdf/2003.05647)
+- [Hull (2020), Prediction signals in the cerebellum: Beyond supervised motor learning (eLife)](https://elifesciences.org/articles/54073)
+- [Ito (2013), Error detection and representation in the olivo-cerebellar system (Frontiers in Neural Circuits)](https://doi.org/10.3389%2ffncir.2013.00001)
+- [Schmahmann et al. (2019), The cerebellum and cognition (PubMed)](https://pubmed.ncbi.nlm.nih.gov/29997061/)

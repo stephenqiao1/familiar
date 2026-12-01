@@ -2,365 +2,147 @@
 
 Nov 11, 2026 · @Stephen Qiao
 
-How the brain's chemical dials drive human behaviour, and how to model each one in a Familiar bot.
+How the brain's chemical dials shape learning, effort, attention and social bonding, and how Familiar implements them in code.
 
 ## At a glance
 
-A fast neurotransmitter (glutamate, GABA) carries a message from one cell to the next in about 1 to 10 milliseconds. A neuromodulator does not carry the message. It changes how the receiving circuit handles messages: how strongly it responds, how easily it learns, which mode it is in. Modulators are broadcast from tiny clusters of cells to large parts of the brain and act over hundreds of milliseconds to hours ([Marder 2012](https://scholarworks.brandeis.edu/esploro/outputs/journalArticle/Neuromodulation-of-neuronal-circuits-back-to/9923906586701921)). In Familiar, the Arbiter, Jev and the LLM planner are the wiring. A dial never carries content; it only changes their settings.
+Fast neurotransmitters (glutamate, GABA) pass point-to-point messages in 1–10 ms. Neuromodulators carry no specific message: broadcast from small subcortical clusters across wide areas over hundreds of milliseconds to hours, they reconfigure how receiving circuits respond, learn and persist ([Marder 2012](https://scholarworks.brandeis.edu/esploro/outputs/journalArticle/Neuromodulation-of-neuronal-circuits-back-to/9923906586701921)). Four common myths get them backwards: dopamine drives *wanting* and effort rather than pleasure; serotonin tunes *patience* and restraint rather than happiness; acetylcholine switches between *encoding* (high) and *consolidation* (low) rather than simply boosting memory; and oxytocin builds *parochial partner bonds* rather than indiscriminate stranger trust. In Familiar, `@familiar/basal-ganglia`, `@familiar/region-instinct` (Jev), `@familiar/region-motor` and `@familiar/region-prefrontal` are the content wiring; the five `@familiar/neuromodulators` regions never hold world content—they turn global `Workspace` dials.
 
-| Chemical | Made in | What it mainly signals | Timescale | Evidence strength |
-| --- | --- | --- | --- | --- |
-| Dopamine | Midbrain (SNc, VTA) | "Better or worse than expected" and "worth the effort now" | Bursts under 1 s; ramps of seconds; receptor change over months | Strong core, details debated |
-| Serotonin | Brainstem raphe nuclei | "How good does the near future look", so how patient and careful to be | Blips of \~0.3 s; level drifts over tens of seconds to minutes; adaptation over weeks | Mixed; mostly mouse data, theory debated |
-| Noradrenaline | Locus coeruleus (brainstem) | "Something matters or something changed" | Bursts under 1 s; arousal level over seconds to minutes | Strong for arousal and memory; theories debated |
-| Acetylcholine | Basal forebrain, brainstem, striatal interneurons | "Trust your senses and learn this now" | Pulses of 0.2 s to seconds; level over tens to hundreds of seconds | Strong for attention and new learning |
-| Opioids | Many small sites, including "hedonic hotspots" | Pleasure ("liking"), pain relief | Seconds to minutes | Strong in rats, extrapolated to humans |
-| Adrenaline, cortisol | Adrenal glands | Emergency now (adrenaline); "mobilise for a long haul" (cortisol) | Seconds; then hours | Strong |
-| Orexin, histamine | Hypothalamus | "Stay awake" | Minutes to hours | Strong |
-| Adenosine | By-product of energy use everywhere | "You have been awake a long time" | Builds over the waking day | Strong |
-| Ghrelin, leptin | Stomach, fat | Hunger and fuel stores | Minutes to days | Strong |
-| Oxytocin, vasopressin | Hypothalamus | Bonding and social salience | Seconds to days | Strong in animals, weak in humans |
+| Chemical | Origin | Core biological signal | Timescale |
+| --- | --- | --- | --- |
+| Dopamine | Midbrain (SNc, VTA) | Reward prediction error, effort worth, cue wanting | Sub-second bursts; second-to-minute ramps |
+| Serotonin | Brainstem raphe nuclei | Near-future outlook, patience, harm-averse restraint | Sub-second blips; drifts over tens of seconds to minutes |
+| Noradrenaline | Locus coeruleus (brainstem) | Salient change, unexpected uncertainty, crisis handoff | Sub-second bursts; tonic arousal over seconds to minutes |
+| Acetylcholine | Basal forebrain, brainstem, striatum | Sensory focus vs prior memory; encode vs consolidate | Sub-second pulses/pauses; tonic level over minutes |
+| Oxytocin & β-endorphins | Hypothalamus (PVN/SON, arcuate) | Parochial partner bonding, hearth warmth & synchrony | Seconds to days |
+| Companion body signals | Adrenals, hypothalamus, gut | Stress load (cortisol), wake/sleep flip-flop (orexin), hunger (ghrelin/leptin), emergency analgesia (opioids) | Seconds to hours |
 
 ## Dopamine
 
-**Where it comes from**
+**Biological mechanism**
 
-- Two midbrain clusters: the substantia nigra pars compacta (SNc, about 200,000 to 420,000 cells in humans) and the ventral tegmental area (VTA, about 60,000 to 65,000) ([cell-count review](https://pmc.ncbi.nlm.nih.gov/articles/PMC4266033)).
-- SNc feeds the dorsal striatum (movement, habits). VTA feeds the nucleus accumbens (motivation) and prefrontal cortex.
-- In the striatum it boosts "go" cells and quiets "no-go" cells (a useful model, not literal anatomy).
+- Midbrain dopamine neurons in the substantia nigra pars compacta (SNc, projecting to dorsal striatum for movement and habits) and ventral tegmental area (VTA, projecting to nucleus accumbens and prefrontal cortex for motivation) broadcast **reward prediction errors (RPE)**: firing bursts when outcomes beat expectations, dipping when worse, and staying quiet when expected ([Berke 2018](https://pmc.ncbi.nlm.nih.gov/articles/PMC6358212)).
+- Dopamine governs **effort allocation** and **"wanting"**, not hedonic pleasure ("liking", which relies on tiny opioid hotspots; [Berridge & Kringelbach 2015](https://pmc.ncbi.nlm.nih.gov/articles/PMC4425246/)). Blocking dopamine leaves food preference intact while shifting animals from lever-pressing to free chow ([Salamone & Correa 2012](https://pmc.ncbi.nlm.nih.gov/articles/PMC4450094)).
+- In the **OpAL** model, striatal Go (`benefit`) and No-Go (`cost`) weights learn asymmetrically from positive and negative RPEs, while current tonic dopamine tilts action selection toward benefits when high and away from costs when low ([Collins & Frank 2014](https://ski.clps.brown.edu/papers/CollinsFrank_OpAL_psyrev.pdf)).
 
-**What it signals**
+**In Familiar** (`createDopamineRegion` in `@familiar/neuromodulators`, `personality` in `bots.json`, persisted in `data/<bot>/scorebook.json` and `data/<bot>/novelty.json`)
 
-- Reward prediction error (RPE): a brief burst when things go better than expected, a dip when worse, nothing when as expected. Background firing is about 5 Hz; bursts exceed 30 Hz.
-- Burst timing (starts about 70 to 100 ms after the event, lasts under 200 ms) could not be verified in this research.
-- It also ramps up near a goal and reacts to novelty, threats and movement. Different cell groups carry different signals.
-- New (2025, one lab, mice): tail-of-striatum dopamine carries a value-free "action prediction error", a habit signal for "did I do what I usually do here?" ([Sainsbury Wellcome Centre](https://www.sainsburywellcome.org/research-news/scientists-discover-new-way-brain-learns)).
+1. **Need-change rewards:** rewards come from signed shifts across `ws.needs` (`packages/minecraft-brain/src/needs.ts`) via `needChangeReward(before, after) = before² − after²`, so relieving a desperate need pays far more than topping up a mild one, and worsening needs cost symmetrically (`newLife` ignores respawn refills).
 
-**What it does to behaviour**
+   | Need / source | Live reading or rule |
+   | --- | --- |
+   | Hunger (`food_bar`) | Food bar deficit (`1 − food / 20`) |
+   | Safety (`health`, `danger`, `night_light`) | Health lost/healed; reachable threat proximity; night or dusk darkness |
+   | Body upkeep (`illness`) | Medulla `sick` status-effect severity (`bodyNeeds(drives.body)`, `0.05` steps) |
+   | Provision (`tools`, `food_stock`, `torches`) | Shortfall below adaptive stock targets (`data/<bot>/targets.json`) |
+   | Social (`affiliation`) | Isolation rising over dusk/night (`socialNeeds`), relieved via `socialReliefOf` by trusted campmates and hearth light |
+   | Curiosity (`novelty`) | `NoveltyMemory` boredom building over 10 min, relieved by `bonus × 0.5^(times met)` on new sights or hippocampal `newPlace` |
+   | Discrete events | `slept_through_night` (`+1` when rest is not a need), `died` (`-1`, fatal blame capped at `DEATH_OUTCOME = -5` within `BLAME_WINDOW_MS = 10` s), `skill_failed` (`-0.1`), and `wastedEffort` (`effortSpent`, capped at `MAX_WASTE = 0.5`) |
 
-- It sets the exchange rate between effort and reward, not what you prefer. Rats on dopamine blockers still prefer the good food but stop pressing a lever for it and eat the free chow ([Salamone & Correa 2012](https://pmc.ncbi.nlm.nih.gov/articles/PMC4450094)).
-- It drives "wanting", not "liking". Rats with about 1% of normal dopamine still show normal pleasure reactions.
-- It tilts learning. Parkinson's patients off medication learn better from bad outcomes; on medication, better from good ones ([Collins & Frank 2014](https://ski.clps.brown.edu/papers/CollinsFrank_OpAL_psyrev.pdf)).
-- For working memory the effect is an inverted U: too little or too much both hurt.
-
-**Too much / too little**
-
-- Too little (Parkinson's, blockers): slow, low effort, picks the easy option, over-learns from punishment.
-- Too much (agonist drugs, psychosis): impulsive, risk-seeking, sees meaning in noise. In 3,090 treated Parkinson's patients, 13.6% had an impulse-control disorder such as gambling; 17.1% on a dopamine agonist versus 6.9% without ([Voon et al. 2017](https://www.repository.cam.ac.uk/bitstream/1810/263134/1/Voon_et-al-2017-The_Lancet_Neurology-AM.pdf)).
-
-**Still debated**
-
-- Whether RPE should be extended or replaced. The rival ANCCR model (dopamine marks causes by looking backward) beat a simple RPE model in 11 experiments but is contested ([The Transmitter](https://www.thetransmitter.org/dopamine/reconstructing-dopamines-link-to-reward/)).
-- Whether a separate slow "tonic" signal exists, or whether it is the fast signal smoothed over time ([Berke 2018](https://pmc.ncbi.nlm.nih.gov/articles/PMC6358212)).
-
-**For Familiar**
-
-- Two signals from one stream. `da_phasic` is the surprise: reward minus expected reward, where reward is a drop in a drive (hunger falls, danger escaped, a goal reached, a friendly exchange). `DA` (0 to 1) is a leaky average of recent reward over 1 to 5 minutes.
-- `da_phasic` updates skill values. In the Arbiter, keep a learned benefit and a learned cost per skill (the OpAL model): score = benefit weight × benefit − cost weight × cost.
-- `DA` shifts those two weights. High: costly but rich options win (a long expedition, a big build, a trade run). Low: easy options win (stay near base, do simple chores). It also sets vigour and the go threshold.
-- Do not wire `DA` to happiness. Whether dopamine raises exploration is debated, so do not tie it to choice randomness.
-
-### Dopamine plan for Familiar
-
-Dopamine in the bot does two jobs: it teaches the bot which actions pay off, and it sets how much effort the bot will spend right now. It is not a happiness score. Everything below is a design proposal that will need tuning in play.
-
-**1. What counts as a reward**
-
-A reward is any moment a need gets smaller. Scale it by how big the need was: bread is worth a lot when starving and almost nothing when full.
-
-| Need | Minecraft signal that it dropped |
-| --- | --- |
-| Hunger | Food bar goes up |
-| Safety | Health regenerates; a hostile mob dies or is out of range; the bot reaches shelter or light |
-| Rest | Slept through the night |
-| Having enough | Gained an item it was short of (first tools, food stock, torches) |
-| Progress | A planner sub-goal finished; a new tool tier; an advancement unlocked |
-| Curiosity | First time seeing a biome, structure, mob or item |
-| Social | A trade completed; help given or received; a friendly chat |
-
-Negative reward: damage taken, death, lost items, a failed skill, wasted time.
-
-**2. Expectations (the scorebook)**
-
-For each skill in each coarse situation, store how good it usually turns out. Describe the situation with four or five labels only: day or night; safe or threatened; hungry or fed; at base, on the surface or underground; alone or with others. Every entry starts at 0.
-
-**3. Surprise after every skill**
-
-```
-surprise = reward received - reward expected
-expected += 0.1 * surprise
-```
-
-- Positive: do this more in this situation. Negative: do this less here. Zero: nothing to learn.
-- Keep two numbers per skill, a learned benefit and a learned cost. Positive surprises raise the benefit; negative ones raise the cost.
-
-**4. The slow background level**
-
-`DA` (0 to 1) is a fading average of recent rewards over the last few minutes. In the Arbiter:
-
-```
-score = (benefit weight * benefit) - (cost weight * cost)
-```
-
-- High `DA` raises the benefit weight and lowers the cost weight: the bot takes on costly but rewarding tasks and moves with more energy.
-- Low `DA` does the opposite: the bot sticks to cheap, safe options near base.
-
-**5. Wanting what it sees**
-
-Real dopamine fires at the cue that predicts a reward, not only at the reward. When something linked to past reward comes into view (a chest, a village, ripe crops, a friendly player), give a small boost to skills that head toward it, sized from the scorebook.
-
-**6. Novelty bonus that wears off**
-
-The first time the bot meets something new, give a one-off reward. Halve it each time it sees the same thing again.
-
-**7. Guardrails**
-
-- Reward loops (repeating one cheap trick): only reward real drops in a need, and shrink repeated rewards from the same source.
-- Giving up forever: keep a floor on `DA` (for example 0.15) and let it drift back to the bot's resting level.
-- Overreacting to luck: the small learning step (0.1) handles this.
-- Death: a large negative surprise for the skill and situation that led to it.
-
-**8. Personality**
-
-Give each bot its own resting `DA` level (eager or cautious), learning step (quick to change its mind or stubborn) and novelty bonus size (explorer or creature of habit).
-
-**9. Build order**
-
-1. Reward signals from need drops
-2. Scorebook and surprise
-3. `DA` wired into the Arbiter
-4. Guardrails
-5. Novelty bonus
-6. Wanting cues
-7. Per-bot personality settings
-
-**10. Tests**
-
-- Effort: force `DA` low. The bot should still prefer the better option but choose the easy one.
-- Learning: put food in a chest ten times. The surprise should shrink toward zero.
-- Disappointment: empty the chest. The bot should show a negative surprise and gradually stop checking.
-- Ablation: run the same world with dopamine switched off and compare goals completed, deaths and variety of behaviour.
+2. **Hierarchical OpAL `Scorebook`:** `createScorebook` decomposes each skill episode across `skill`, `skill | label` (`situationOf` six labels: `day`/`night`, `safe`/`threatened`, `hungry`/`fed`, `at_base`/`underground`/`surface`, `with_others`/`alone`, `falling`/`burning`/`underwater`/`steady`), `skill → kind`, and `skill → kind # id`, plus `(situation)` baseline worth (1 s trace), `skill ⇒ need` relief, and `skill ⇒ (effort)`. When a skill ends, each level updates from unexplained error (`move = step × unexplained / level.length`, scaled by `surpriseLearning`, `eventLearning` and cingulate `rateScale` within `STEP_BOUNDS = 0.02..0.5`):
+   ```
+   expected += move
+   benefit   = max(0, benefit * (1 + move))
+   cost      = max(0, cost    * (1 - move))
+   ```
+3. **Tonic `dopamine` and cue wanting:** `createTonicDopamine` smooths recent rewards (`FADE_MS = 180_000` ms) around `restingDA` (`DA_FLOOR = 0.15` to `1`). Basal-ganglia `learned-value` adds `0.2 × skillValue` (`2 * da * benefit - 2 * (1 - da) * cost`), and `locomotion.ts` adds `0.3 × (dopamine − 0.5)` to travel pace. Meanwhile `wantNow` and `cueProposals` score visible `approachableThings` and up to 16 `rememberedThings` (discounted by walk distance) to set `ws.wants`, publish `want`, and propose `go_to` / `take_items` up to `MAX_CUE_URGENCY = 0.45` (with `trustAfter` half-life 4 and `retryAfter` 1–60 s backoff against loops), while `holdNow` (`hold-for-want`) scales down non-relieving decider choices (down to `0.5×`). Per-bot `DopaminePersonality` in `bots.json` tunes `restingDA`, `learningRate`, `noveltyBonus`, `wastedEffort`, `situationWorth` and `wanting`; slow `mood` is kept separate in `@familiar/region-insula`.
 
 ## Serotonin
 
-**Where it comes from**
+**Biological mechanism**
 
-- The raphe nuclei in the brainstem, mainly the dorsal raphe, which sprays most of the forebrain. The usual figure is a few hundred thousand cells in humans; the exact counts could not be verified in this research.
-- 14 receptor types. Some calm cells, some excite them, so "more serotonin" has no single meaning at circuit level.
-- About 90% of body serotonin is in the gut, and it cannot cross into the brain. Gut and brain serotonin are separate pools.
+- Dorsal raphe serotonin neurons project across the forebrain, shifting background firing between reward-rich and punishment-rich contexts over tens of seconds to minutes ([Cohen, Amoroso & Uchida 2015](https://pmc.ncbi.nlm.nih.gov/articles/PMC4389268)).
+- Serotonin promotes **waiting and persistence** when expected payoff is credible—active when reward probability is high (75%) rather than uncertain ([OIST 2014](https://www.oist.jp/node/16305); [Miyazaki et al. 2018](https://ideas.repec.org/a/nat/natcom/v9y2018i1d10.1038_s41467-018-04496-y.html))—while helping animals let go of cues whose value has collapsed ([Matias et al. 2017](https://elifesciences.org/articles/20552)) and restraining impulsive costly actions.
 
-**What it signals**
+**In Familiar** (`createPatienceRegion` in `@familiar/neuromodulators`, `patience` in `bots.json`)
 
-- No agreed theory. Live ideas: patience, holding back when harm is predicted, a slow readout of how good things are, flexibility when rules change.
-- Leading synthesis (debated): a 2025 Nature paper says serotonin tracks the expected value of the near future plus how fast that is changing ([University of Ottawa](https://www.uottawa.ca/faculty-medicine/news-all/uottawa-led-research-team-deciphering-what-serotonin-saying-inside-our-brains)).
-- In mouse recordings about 41% of serotonin cells shifted their background firing between reward-rich and punishment-rich blocks, over tens of seconds to minutes. Dopamine cells showed none of this ([Cohen et al. 2015](https://pmc.ncbi.nlm.nih.gov/articles/PMC4389268)).
-
-**What it does to behaviour**
-
-- Patience. Switching on serotonin cells made mice wait longer for a reward that never came: 17.5 s versus 12.0 s (5 mice) ([OIST 2014](https://www.oist.jp/node/16305)).
-- The effect needs confidence. It appeared when reward was 75% likely, not at 50% or 25% ([Miyazaki et al. 2018](https://ideas.repec.org/a/nat/natcom/v9y2018i1d10.1038_s41467-018-04496-y.html)). So it is "keep going, it is worth it", not blind persistence.
-- Letting go. Silencing serotonin cells slowed mice in dropping a cue that had stopped paying ([Matias et al. 2017](https://elifesciences.org/articles/20552)).
-- In people, lowering serotonin by diet shifts style more than mood: more small-soon choices, less holding back, more retaliation to unfair offers. Small studies; treat as suggestive.
-
-**Too much / too little**
-
-- Lower: impatient, reactive, retaliatory. The link to aggression is real but small (debated).
-- Higher: patient, cautious, harm-averse. A sudden rise is not simply calming: a single antidepressant dose raises fear in rodents, while weeks of dosing lowers it.
-
-**Still debated**
-
-- Depression. A 2022 review found no consistent evidence that low serotonin causes depression. A 36-author reply said it went too far. Both sides agree that "one chemical imbalance" was never the real theory ([King's College London](https://www.kcl.ac.uk/news/a-response-to-the-serotonin-theory-of-depression-a-systematic-umbrella-review-of-the-evidence)).
-- Antidepressants seem to shift emotional bias within days; mood follows over 2 to 6 weeks.
-- "Serotonin = discount factor" (how much future rewards count) is a handy engineering metaphor with partial support, not settled biology.
-
-**For Familiar**
-
-- `patience` (0 to 1): a leaky average, over tens of seconds to minutes, of how good the near future looks (safe, fed, lit, tools in hand, goal progress), plus a small term for rising or falling.
-- It changes: the planner's horizon (willing to smelt, farm, build shelter), the Arbiter's bar for abandoning the current skill (scaled by the estimated chance of payoff), and the brake on actions predicted to cause harm.
-- Low: grabs what is in front of it, quits early, rushes the mob, hits back. High: waits, persists, avoids harm, with a risk of over-persisting.
-- Keep `mood` as its own slower variable (a running average of recent surprises). Do not wire "low serotonin = sad bot".
+- Computes near-future `outlook` (`0..1`) as `1 / (1 + Σ (weight × level)²)` over `ws.needs` plus residual hypothalamic `stress` (`stressOnOutlook` in `drives.ts`).
+- Updates asymmetric `patience` (`0.05..0.95`): drops to a worse outlook within `FALL_SECONDS` (`3` s), recovers over `timeConstantSeconds` (`60` s), and adds a 30-second trend nudge (`±0.1`).
+- Drives three mechanisms:
+  1. **`Persistence` (`createPersistence`, `giveUpFactor`):** stretches skill give-up clocks by `(0.5 + patience) × (0.5 + chanceOfPayoff)` (capped at `3×`), grants a `stay` go-bonus while making progress, and shortens under cingulate `leave` (`LEAVE_SHORTENS`).
+  2. **`planningHorizon`:** sets prefrontal `maxSteps` (`2` to `5`) and horizon guidance.
+  3. **`brakeFactor` (`1.2 − 0.6 × patience`):** feeds the basal-ganglia `restraint` no-go term on `risky` or high-`cost` candidates, eased under `desperate-eases-restraint`.
 
 ## Noradrenaline
 
-**Where it comes from**
+**Biological mechanism**
 
-- One tiny brainstem cluster, the locus coeruleus (LC, "blue spot"): roughly 22,000 to 51,000 cells in humans (approximate), about 3,000 in rodents, reaching nearly the whole brain ([Poe et al. 2020](https://pmc.ncbi.nlm.nih.gov/articles/8991985)).
-- Firing range is narrow: near silent in REM sleep, up to 5 to 6 Hz under stress.
+- The brainstem locus coeruleus (LC) broadcasts noradrenaline brain-wide ([Poe et al. 2020](https://pmc.ncbi.nlm.nih.gov/articles/8991985)). Under **adaptive gain** and **unexpected uncertainty** models, phasic bursts sharpen focus on current tasks, whereas rising tonic activity signals that the current situation or strategy has broken down and promotes task-switching and exploration ([Yu & Dayan 2005](https://princetonuniversity.github.io/NEU-PSY-502/_static/pdf/Class%208/Yu2005.pdf); [Gilzenrat et al. 2010](https://pmc.ncbi.nlm.nih.gov/articles/PMC3403821)).
+- Noradrenaline in the amygdala stamps emotionally arousing events into long-term memory ([Cahill & McGaugh 1998](https://personal.utdallas.edu/~tres/memory/emotional/mcgaugh.pdf)), while high stress levels follow an inverted U—taking prefrontal planning offline and handing control to fast defensive and habitual circuits ([Arnsten 2009](https://www.nature.com/nrn/journal/v10/n6/pdf/nrn2648.pdf)).
 
-**What it signals**
+**In Familiar** (`createNoradrenalineRegion` in `@familiar/neuromodulators`, `noradrenaline` in `bots.json`, `alarm.ts`)
 
-- Adaptive gain theory (debated, most influential): the LC turns up the responsiveness of cortex. Short bursts on a low baseline mean focused work. A raised baseline means distractible and ready to switch tasks.
-- Unexpected uncertainty (debated): it rises when the whole current model of the situation looks wrong, as opposed to ordinary known noise ([Yu & Dayan 2005](https://princetonuniversity.github.io/NEU-PSY-502/_static/pdf/Class%208/Yu2005.pdf)).
-- In a human task with shrinking payoff, resting pupil size peaked on the trial where people quit. Effects were modest ([Gilzenrat et al. 2010](https://pmc.ncbi.nlm.nih.gov/articles/PMC3403821)).
-
-**What it does to behaviour**
-
-- Stamps emotional events into memory. Adrenaline just after an event strengthens the memory through noradrenaline in the amygdala, and beta-blockers remove the effect in humans ([Cahill & McGaugh 1998](https://personal.utdallas.edu/~tres/memory/emotional/mcgaugh.pdf)).
-- At high levels it takes the prefrontal cortex (the planning system) offline and hands control to habit and threat circuits. This is reversible ([Arnsten et al.](https://www.scientificamerican.com/article/this-is-your-brain-in-meltdown/)).
-
-**Too much / too little**
-
-- Too low: drowsy, inattentive, stuck on a failing strategy.
-- Too high: jumpy, distractible, plan-hopping, planner offline, over-remembering threats.
-
-**Still debated**
-
-- Pupil size is not a clean noradrenaline gauge. Other brain areas track the pupil just as well.
-- The LC has sub-groups with different targets, so one dial is a simplification.
-- Whether noradrenaline sets exploration, learning rate or both.
-
-**For Familiar**
-
-- Split it in two. `alarm` (fast): rises in under a second on damage, a hostile mob or a big surprise; decays in 20 to 60 s. `search` (slow): rises as reward per minute on the current task falls, or as predictions keep failing; falls with steady success.
-- `alarm` shifts Arbiter weight from the LLM planner to reflexes and Jev, with slow recovery. A large spike fires an interrupt: abort the plan step, clear the working set, re-plan with fresh perception. Rate-limit it.
-- `alarm` in the minute after an event sets how strongly the episode is stored, capped at the top end.
-- `search` raises the Arbiter's willingness to switch goals and widens the options considered: "this isn't working, try something else".
+- **Fast `alarm` (`0..1`):** floored by rank-1 safety needs, amygdala `fear` (`0.5×`), and cingulate `control` / large cerebellar `mismatch`, jumping on sudden need spikes or brainstem `startleOf` and decaying over `alarmDecaySeconds` (`5` s).
+  - Scales `planner_weight = 1 − alarm²` and asserts `planner_offline = 1` above `0.8` until `alarm < 0.5` (recovering over `10` s), while accelerating main-loop ticks down to `150 ms`.
+  - Fires `alarm_jump` and rate-limited `interrupt` (stopping the running skill while keeping the goal; max once per `20` s, raising the jump threshold from `0.5` to `0.7` after 5 interrupts in 5 min), stamps hippocampal `memoryTag`, and sets a protected `RETREAT_GOAL` (`doneWhen: "need safety below 0.5"`) if `alarm > 0.8` persists over `60` s.
+- **Slow `search` (`0.05..0.95`):** integrates `gettingNowhere`, hypothalamic `unmet`, frontopolar counterfactual `explore` and fresh `novelty` bumps over `searchTimeConstantSeconds` (`60` s). Scales down `stay` via `search_switching` (`1.3 − search`), widens `instinct` choices above `0.6` (`widerOptions`), and after `30` s above `0.7` raises `rethink` and `replan` (`replan` also fires immediately on spatial displacement or top-drive shift).
 
 ## Acetylcholine
 
-**Where it comes from**
+**Biological mechanism**
 
-- Three separate brain systems: basal forebrain (to cortex, hippocampus, amygdala), brainstem (to thalamus), and interneurons inside the striatum (only 1 to 2% of striatal cells).
-- Two receptor families: fast nicotinic channels and slower muscarinic receptors. So it works as both a quick signal and a slow dial ([Ballinger et al. 2016](https://pmc.ncbi.nlm.nih.gov/articles/PMC5036520)).
+- Cholinergic projections from the basal forebrain, brainstem and striatal interneurons act across fast nicotinic and slower muscarinic receptors ([Ballinger et al. 2016](https://pmc.ncbi.nlm.nih.gov/articles/PMC5036520)).
+- High acetylcholine weights incoming sensory input over top-down expectations (tracking **expected uncertainty**; [Yu & Dayan 2005](https://princetonuniversity.github.io/NEU-PSY-502/_static/pdf/Class%208/Yu2005.pdf)) and switches hippocampus/cortex into **encoding**, whereas low acetylcholine during quiet rest or deep sleep enables **replay and consolidation** ([Hasselmo 2006](https://confluence.cornell.edu/download/attachments/89461995/Hasselmo%202006.pdf)). Brief prefrontal pulses mark cue detection ([Sarter & Lustig 2019](https://pmc.ncbi.nlm.nih.gov/articles/PMC6609491)), and striatal cholinergic pauses align with dopamine bursts to gate learning ([Zhang & Cragg 2017](https://pmc.ncbi.nlm.nih.gov/articles/PMC5670143)).
 
-**What it signals**
+**In Familiar** (`createFocusRegion` in `@familiar/neuromodulators`, `focus` in `bots.json`, `focus.ts`)
 
-- Encode versus consolidate (well supported): high acetylcholine lets incoming input dominate and switches learning on. Low acetylcholine (quiet rest, deep sleep) lets memory replay and consolidate ([Hasselmo 2006](https://confluence.cornell.edu/download/attachments/89461995/Hasselmo%202006.pdf)).
-- Expected uncertainty (debated): "my cues here are known to be unreliable, lean on the raw senses".
-- Cue detection: a brief pulse in prefrontal cortex marks the moment a cue is detected and behaviour switches from scanning to acting. Creating the pulse artificially makes mice report cues that were not there ([Sarter & Lustig 2019](https://pmc.ncbi.nlm.nih.gov/articles/PMC6609491)).
-- In the striatum, a pause of about 200 ms, starting about 90 ms after a salient event, lines up with dopamine bursts. It may open a "learn now" window (debated) ([Zhang & Cragg 2017](https://pmc.ncbi.nlm.nih.gov/articles/PMC5670143)).
+- `focus` (`0.05..0.95`, forced to `0.05` while `asleep`) rises on `unfamiliar_place`, `predictions_failing` (recent reward surprises), colliculus `orienting` (`justNoticed`), amygdala `appeal` (`promising`), and cingulate `control` (or `conflict`, `mismatch`, `unexpected`), and falls when predictions hold in known areas.
+- **Senses vs memory:** remembered chest contents (`data/<bot>/chests.json`, `trustHalfLifeMinutes = 10`) are trusted only while `trustOf(age) > focus` (`sensesVsMemory`), and `createAttention` shifts `AttentionBudget` toward live perception (`nearby = round(5 + 10 × focus)`, `remembered = round(8 − 6 × focus)`, halving `nearby` for 1 min if state size swamps).
+- **Encoding, consolidation & cues:** scales initial episode strength (`memoryWrite`), restricts hippocampal replay and `consolidation` to safe calm rest (`alarm < 0.2` and `focus < LOW_FOCUS` `0.2`, or `inward`/`quiet` rest), fires a 2-tick confirmed `cuePulse` (`cue` signal, proposing heading skills at urgency `0.6` for `watchFor` targets), and gates dopamine step size via `surpriseLearning` and `eventLearning`.
 
-**What it does to behaviour**
+## Oxytocin and endorphin-like social synchrony
 
-- Supports sustained attention and new memories. Scopolamine (a blocker) stops people forming new memories but spares old ones.
-- Raising it at the wrong time hurts: a booster drug given after learning and before sleep impaired memory after sleep.
+**Biological mechanism**
 
-**Too much / too little**
+- Hypothalamic oxytocin projections to the nucleus accumbens and central amygdala bind **specific partners' identities** to social reward and damp threat reactivity around trusted companions, promoting **parochial** in-group cooperation, food sharing and vigilance against distrusted rivals rather than indiscriminate stranger trust ([De Dreu et al. 2010](https://www.science.org/doi/10.1126/science.1189047); [Nave et al. 2015](https://pubmed.ncbi.nlm.nih.gov/26581735/); [Nature Human Behaviour 2020](https://www.nature.com/articles/s41562-020-0903-0)).
+- Hominin camps scaled cohesion beyond one-on-one grooming through evening firelight, communal eating and synchronous activity, which engage **β-endorphin** warmth across multiple campmates at once ([Wiessner 2014](https://pmc.ncbi.nlm.nih.gov/articles/PMC4183312/); [Tarr, Launay & Dunbar 2016](https://royalsocietypublishing.org/doi/10.1098/rsos.160291)).
 
-- Too low: cannot learn new facts, misses cues, runs on expectations, confabulates (the picture of anticholinergic delirium).
-- Too high: swamped by sensory detail, false detections, poor consolidation.
+**In Familiar** (`createOxytocinRegion` and `BondStore` in `@familiar/neuromodulators`, `oxytocin` in `bots.json`, `playerOxytocinMoment` in `tpj.ts`, `socialNeeds` in `needs.ts`)
 
-**Still debated**
+- **`BondStore` (`data/<bot>/bonds.json`):** maintains dyadic `SavedBond` (`{ trust, familiarity, reciprocity, lastSeen }`) per named player, starting at `strangerTrust` (`0.25`) and decaying slowly toward `strangerTrust` when unseen (`decayPerHour: 0.05`). Co-presence within 12 blocks (`observeCoPresence`) raises `trust` (`hearthRate: 0.08`) and `familiarity`, accelerated `2.5×` beside a lit hearth (`atHearthOf`) and `1.6×` during joint gaze or shared hearth work (`synchrony`). Discrete `recordAct` events update bonds on `shared` (`share_food`), `received` (nearby spoken food offer), `helped`, and `betrayed` (player attack, dropping trust by `betrayalDrop: 0.4`).
+- **Workspace signals and social effects:** `createOxytocinRegion` publishes `oxytocin` (`resting: 0.2`, `timeConstantSeconds: 10` s) and group `synchrony` (`0..1`). `socialReliefOf` quiets the hypothalamic `affiliation` need (`1.45×` stronger at a hearth), `peerVigilanceFactor` damps vigilance for trusted campmates (`trust >= 0.4`, down to `0.35×`) while sharpening it slightly (`up to 1.25×`) toward distrusted peers (`trust < 0.2`), and `playerTpj` supplies partner trust and familiarity to `@familiar/region-tpj` (`ws.social`, gaze-following, joint goals, and grounded root words in `data/<bot>/lexicon.json`).
 
-- "Acetylcholine = learning rate" is the weakest slot in the classic mapping. Attention and the encode/consolidate switch are better supported.
-- What causes the striatal pause, and how much acetylcholine controls dopamine release locally.
+## Companion bodily signals and cross-modulator interactions
 
-**For Familiar**
+- **Body and hormonal companions:** endogenous opioid pain relief maps to brainstem `analgesia` (scaling shared medulla `hurt` by `1 - analgesia` during fight/flight) while hedonic `comfort` and `mood` live in `@familiar/region-insula` (`ws.feeling`); slow cortisol-like wear maps to hypothalamic `stress` (integrating `alarm`, `hurt`, `sick` and `fear`, darkening serotonin `outlook`); orexin/histamine wakefulness vs circadian sleep pressure maps to `reticular` continuous `arousal`, dusk/nightfall `sleepy` (`0.68 × nightness`, `0` by day), bedtime flip-flop (`bedtime.ts`) and `sleptAtAge` (`data/<bot>/body.json`); ghrelin/leptin hunger amplification emerges directly from `before² − after²` on `food_bar`; and endocannabinoid-like negative feedback appears in exponential baseline decay and local `habituation.ts`.
+- **How the dials interact:** Doya (2002) mapped the classic four modulators to RL meta-parameters (reward error, horizon, exploration, learning rate), useful as a first scaffold though each real system spans multiple targets and timescales ([Avery & Krichmar 2017](https://www.frontiersin.org/journals/neural-circuits/articles/10.3389/fncir.2017.00108/full)). In Familiar, hunger and deficits non-linearly amplify dopamine reward; `focus` (expected noise/unfamiliarity) and `noradrenaline` (unexpected breakdown) split perceptual vs strategic adaptation; `focus` and cingulate `changeable` gate dopamine/amygdala/cerebellum plasticity; and prefrontal goals talk back through `watchFor` (`cuePulse`), `holdBack`, and effort/control loops. Per-bot temperaments are set directly via resting baselines and gains in `bots.json` ([DeYoung 2013](https://www.frontiersin.org/articles/10.3389/fnhum.2013.00762/full)).
 
-- `focus` (0 to 1): rises at night, in caves, in unfamiliar biomes, after noisy but not rule-breaking prediction misses, and under task demand. Falls with routine, idling and rest.
-- It sets the weight on live perception versus the stored map. High: re-check the chest. Low: assume its contents.
-- It is the write-enable for memory. High: write new episodes. Low: replay and compress recent episodes into skills. Never consolidate while it is high.
-- Two extras. A cue pulse hands control from "scan" to the cue-linked action. A short pause flag in the Arbiter means value updates only apply inside that window, which separates when to learn (the pause) from how much (dopamine).
-- Rule from Yu & Dayan: declare "the world changed" only when surprise > focus / (0.5 + focus). A bot in a known-chaotic cave then does not reset at every surprise.
+## For Familiar
 
-## Other modulators and hormones
+> **Engineering mappings:** time constants and curves are tuned in play (closest prior art: *Creatures*, where drives and reward followed homeostatic chemistry; [Grand, Cliff & Malhotra 1997](https://www.sussex.ac.uk/informatics/cogslib/reports/csrp/csrp434.pdf)). See [How the Brain Works](../../brain.md) and [Dopamine & Serotonin](../dopamine-and-serotonin.html).
 
-| Chemical | Main job | Timescale | Evidence | Familiar idea |
+All five `@familiar/neuromodulators` regions run at layer 0 every tick in `apps/run-bot/src/brain.ts` without calling one another or importing Minecraft types; every effect strength (`0..1`) degrades cleanly to neutral for `--regions` ablation runs (`pnpm test`, `pnpm dopamine-check`, `pnpm serotonin-check`, `pnpm noradrenaline-check`, `pnpm acetylcholine-check`, `pnpm neuro-check`, `pnpm brain-report`).
+
+| Region | Package & translators | Signals & `Workspace` | Stores & `bots.json` | Live role in Familiar |
 | --- | --- | --- | --- | --- |
-| Opioids | Pleasure itself, pain relief; dynorphin makes stress feel bad | Seconds to minutes | Strong in rats; social role debated | `liking`, kept separate from wanting; strain scales it down |
-| Oxytocin, vasopressin | Birth, nursing, pair bonds in animals | Seconds to days | Human "trust" effect failed replication | Per-relationship bond value, not a niceness dial |
-| Adrenaline | Fast body emergency response | Seconds | Strong | Part of `alarm` |
-| Cortisol | Slow stress wave; wear when chronic | Peaks tens of minutes late; hours | Strong | `strain`: integrates alarm, decays slowly |
-| Orexin, histamine | Hold the brain awake; orexin links hunger to arousal | Minutes to hours | Strong | Computed arousal gate that can override sleep pressure |
-| Adenosine, melatonin | Sleep pressure; time-of-night signal | Builds all day; 24 h | Strong | `sleep_pressure` plus a clock tied to game night |
-| Endocannabinoids | "Turn it down" feedback at synapses; brake on stress | Seconds to minutes | Good | A rule, not a dial: every dial decays to baseline |
-| Ghrelin, leptin | Hunger and fat stores; act on dopamine cells | Minutes to days | Strong | `hunger` multiplies the value of food goals |
-| Testosterone | Small, context-dependent effects on competition | Hours to days | Risk and aggression links near zero | Skip; a status dial is a design choice |
+| `dopamine` (`createDopamineRegion`) | `@familiar/neuromodulators` (`src/dopamine/`); `rewards.ts`, `cues.ts`, `situation-labels.ts`, `effort-spent.ts` | `dopamine`, `reward`, `surprise`, `bad_surprise`, `novelty`, `want`, `ws.wants`, `ws.surprises.reward` | `scorebook.json`, `novelty.json`; `personality` | OpAL `Scorebook` (`expected`, `benefit`, `cost`, `skill ⇒ need`), `skillValue`, `wantNow` / `holdNow` cues, `NoveltyMemory`, `wastedEffort` |
+| `serotonin` (`createPatienceRegion`) | `@familiar/neuromodulators` (`src/serotonin/`); `needs.ts`, `drives.ts`, `selection-inputs.ts` | `patience`, `outlook` | `patience` | Quadratic need/stress `outlookFrom`, `Persistence` (`giveUpFactor`, `stay`, `LEAVE_SHORTENS`), `planningHorizon` (`2`–`5`), `brakeFactor` (`restraint`) |
+| `noradrenaline` (`createNoradrenalineRegion`) | `@familiar/neuromodulators` (`src/noradrenaline/`); `alarm.ts`, `conditions.ts` | `alarm`, `alarm_jump`, `interrupt`, `planner_weight`, `planner_offline`, `search`, `search_switching`, `replan`, `rethink` | `noradrenaline` | Inverted-U `planner_offline` (`> 0.8` until `< 0.5`), rate-limited `interrupt`, 60 s `RETREAT_GOAL`, `memoryTag`, slow `search` & `replan` |
+| `acetylcholine` (`createFocusRegion`) | `@familiar/neuromodulators` (`src/acetylcholine/`); `focus.ts` | `focus`, `cue` | `chests.json`, `memories.json`; `focus` | Chest `trustOf` vs live senses, `AttentionBudget`, `memoryWrite` vs calm `consolidation` (`focus < 0.2`), 2-tick `cuePulse`, surprise-gated learning |
+| `oxytocin` (`createOxytocinRegion`) | `@familiar/neuromodulators` (`src/oxytocin/`); `tpj.ts`, `needs.ts` | `oxytocin`, `synchrony` | `bonds.json`; `oxytocin` | Parochial `BondStore` (`trust`, `familiarity`, `reciprocity` from hearth co-presence, `share_food` & betrayal), `socialReliefOf` (`affiliation`), `peerVigilanceFactor`, trust for `tpj` |
+| Companion body & feeling regions | `@familiar/region-hypothalamus`, `@familiar/region-brainstem` (`medulla`, `reticular`), `@familiar/region-insula` | `ws.needs`, `stress`, `desperate`, `unmet`, `air`, `hunger`, `hurt`, `sick`, `urge`, `arousal`, `sleepy`, `upper_rate`, `analgesia`, `ws.feeling` | `targets.json`, `body.json`; `drives`, `medulla`, `arousal`, `insula` | Needs (`illness`, `affiliation`, `food_bar`, etc.) & `clock`, slow `stress`, `arousal` & dusk bedtime flip-flop, fight/flight `analgesia`, 6-feeling `ws.feeling` & `mood` |
 
-- Pleasure and motivation are separate systems. Opioid "hedonic hotspots" are tiny (about 1 cubic mm in rats), and the same drug a millimetre away cuts liking by half ([Berridge & Kringelbach 2015](https://pmc.ncbi.nlm.nih.gov/articles/PMC4425246/)).
-- Stress comes in two waves: adrenaline within seconds, cortisol later. The cortisol timing could not be verified in this research.
-- "Stress flips the brain from goals to habits" is debated. Two preregistered exact replications of the key human experiments found no difference ([Smeets et al. 2023](https://research.tilburguniversity.edu/en/publications/does-stress-consistently-favor-habits-over-goal-directed-behavior/)).
-- Sleep and wake behave like a flip-flop switch with two stable states. Orexin holds it in "awake"; losing most orexin cells causes narcolepsy.
-- A large registered replication found no overall effect of oxytocin spray on trust ([Nature Human Behaviour 2020](https://www.nature.com/articles/s41562-020-0903-0)). Its sample size (677) could not be verified here.
+## Sources
 
-## How they work together
-
-**Key interactions**
-
-- Hunger re-tunes reward. Ghrelin (empty stomach) raises dopamine cell activity and leptin lowers it, so the same food is worth more when hungry.
-- Orexin sits upstream. It excites all the arousal systems and is itself driven by hunger, the clock and emotion.
-- Acetylcholine gates dopamine: the striatal pause marks when dopamine's teaching signal can stick.
-- Acetylcholine and noradrenaline are two answers to "why did my prediction fail?". Acetylcholine says "it is noisy here as usual". Noradrenaline says "the rules changed". High acetylcholine raises the bar for a noradrenaline reset.
-- Dopamine and serotonin partly oppose each other (pursue versus wait). They are not mirror images: serotonin cells respond to surprise in both directions.
-- Prefrontal cortex talks back. It regulates the raphe, the locus coeruleus and the basal forebrain, so the planner can turn the dials too ([Avery & Krichmar 2017](https://www.frontiersin.org/journals/neural-circuits/articles/10.3389/fncir.2017.00108/full)).
-
-**Timescale layers**
-
-- Sub-second: dopamine bursts and dips, noradrenaline bursts, acetylcholine pulses and pauses.
-- Seconds to minutes: tonic levels of the big four, opioids, adrenaline.
-- Hours: cortisol, sleep pressure, hunger, the body clock.
-- Weeks and longer: receptor adaptation, chronic stress wear, antidepressant effects, personality.
-- The slow layers set the fast ones: body state, then the arousal gate, then the fast modulators, then the content circuits.
-
-**Doya's mapping and its limits**
-
-- Doya (2002) gave each of the big four one setting of a reinforcement-learning agent: dopamine = prediction error, serotonin = how far ahead to look, noradrenaline = randomness of choice, acetylcholine = learning rate.
-- It is a good first template. The dopamine and serotonin slots have reasonable support; the acetylcholine slot is the weakest.
-- Its limit: each modulator does several jobs depending on target, receptor and timing, so no single fixed parameter captures one.
-
-**Personality as resting levels**
-
-- Theories that tie traits to chemicals are hypotheses with partial support, strongest for dopamine and extraversion ([DeYoung 2013](https://www.frontiersin.org/articles/10.3389/fnhum.2013.00762/full)).
-- Single-gene stories failed. In about 620,000 people, 18 famous "depression genes" did no better than random genes.
-- For bots: skip genes. Give each bot its own baselines, gains and decay speeds. Two summary knobs work: plasticity (how hard novelty and reward pull) and stability (how fast the bot returns to baseline).
-
-## For Familiar: the dials
-
-These are design proposals, not published results. No source in this research tested such dials in an LLM game agent, and every time constant needs tuning in play. The closest prior art is Creatures (1996), where drives were chemicals and reward was drive reduction ([Grand et al. 1997](https://www.sussex.ac.uk/informatics/cogslib/reports/csrp/csrp434.pdf)).
-
-| Dial | Modelled on | Goes up when | Goes down when | What it changes | Build when |
-| --- | --- | --- | --- | --- | --- |
-| `hunger` | Ghrelin, leptin | Time, exertion, low food bar | Eating | Multiplies value of food goals; raises arousal gate | 1 |
-| `alarm` | Adrenaline, fast noradrenaline | Damage, hostile mob, big surprise | Safety; decays in 20 to 60 s | Arbiter favours reflexes and Jev over the planner; interrupt and re-plan; memory strength | 1 |
-| `strain` | Cortisol | Sustained alarm, unmet drives, repeated failure | Rest, safety, success | Shorter plans; leans on familiar skills; dampens liking; slow to recover | 1 |
-| `sleep_pressure` + clock | Adenosine, melatonin | Time awake; game night | Sleeping | Lowers alertness and plan quality; "go to bed" with hysteresis (a gap between the on and off thresholds) | 1 |
-| `da_phasic` | Dopamine bursts and dips | Outcome better than expected | Outcome worse than expected | Updates benefit and cost values of skills | 2 |
-| `DA` | Tonic dopamine | Recent reward rate is high | Reward dries up | Effort versus reward weighting; vigour; go threshold | 2 |
-| `search` | Slow noradrenaline | Task payoff falling; predictions failing; novelty | Steady success | Willingness to switch goals; widens options | 2 |
-| `patience` | Serotonin | Near future looks good: safe, fed, progressing | Threat, deprivation | Planner horizon; persistence; brake on harmful actions | 3 |
-| `focus` | Acetylcholine | Unreliable conditions, novelty, task demand | Routine, idle, rest | Senses versus memory weight; memory write-enable; learning window | 3 |
-| `liking` | Opioids | Good outcomes actually received | Strain | The hedonic value fed to learning and mood | 3 |
-| Arousal gate | Orexin | Max of hunger, alarm, goal excitement, clock | Sleep pressure | Overrides sleep for a while; scales `DA` and `search` | 3 |
-| `bond` (per pair) | Oxytocin, vasopressin | Repeated positive contact | Slow decay over game days | Helping the in-group; wariness of strangers | Society phase |
-
-Build order:
-
-1. Write the shared rules first. Dials carry no content. Each one decays toward a per-bot baseline: `x = baseline + (x - baseline) * exp(-dt / tau)`. Reward is drive reduction.
-2. Build the body layer: `hunger`, `alarm`, `strain`, `sleep_pressure`. These rest on well-established physiology.
-3. Add `da_phasic`, `DA` and `search`. Test against the literature: lower `DA` and the bot should switch to the low-effort option without changing its stated preference; drop task payoff and `search` should make it leave.
-4. Add `patience`, `focus`, `liking` and the arousal gate.
-5. Wire the one-line interactions: hunger raises `DA` gain; sustained `alarm` feeds `strain`; `strain` lowers `liking` and `patience`; an `alarm` spike opens the learning window.
-6. Add personality as per-bot baselines, gains and decay speeds, then `bond` for the society phase.
-
-## Myths and sources
-
-- "Dopamine is the pleasure chemical." It drives wanting and learning. Pleasure survives near-total dopamine loss, and the idea's originator retracted it.
-- "Dopamine detox resets your dopamine." Dopamine is not a tank that empties. Salamone calls the label a marketing ploy ([UConn Today](https://today.uconn.edu/?p=157670)).
-- "Serotonin is the happiness chemical." Lowering it in healthy people does not make them sad. It shifts patience and reactivity.
-- "Depression is a chemical imbalance." Not supported as stated by either side.
-- "Noradrenaline is the brain's adrenaline." Related molecules, separate systems.
-- "Acetylcholine is the memory chemical; more is smarter." Timing matters: high helps learning and hurts consolidation.
-- "Oxytocin is the love or trust hormone." The trust effect failed replication, and it can raise in-group bias ([Nave et al. 2015](https://pubmed.ncbi.nlm.nih.gov/26581735/)).
-- "Testosterone makes you a risk-taker." A 2026 meta-analysis of 52 studies and 17,340 people found the link practically zero.
-- "Endorphins cause the runner's high." Blocking opioids does not stop it. Endocannabinoids are the better candidate (debated).
-
-**Sources**
-
-- [Berke 2018, "What does dopamine mean?"](https://pmc.ncbi.nlm.nih.gov/articles/PMC6358212)
-- [Salamone & Correa 2012, dopamine and effort](https://pmc.ncbi.nlm.nih.gov/articles/PMC4450094)
-- [Collins & Frank 2014, the OpAL model](https://ski.clps.brown.edu/papers/CollinsFrank_OpAL_psyrev.pdf)
-- [The Transmitter 2024, the dopamine and reward debate](https://www.thetransmitter.org/dopamine/reconstructing-dopamines-link-to-reward/)
-- [Sainsbury Wellcome Centre 2025, action prediction error](https://www.sainsburywellcome.org/research-news/scientists-discover-new-way-brain-learns)
-- [Cohen, Amoroso & Uchida 2015, serotonin on two timescales](https://pmc.ncbi.nlm.nih.gov/articles/PMC4389268)
-- [OIST 2014, serotonin and patience](https://www.oist.jp/node/16305)
-- [University of Ottawa 2025, serotonin as future value](https://www.uottawa.ca/faculty-medicine/news-all/uottawa-led-research-team-deciphering-what-serotonin-saying-inside-our-brains)
-- [King's College London 2023, the serotonin and depression dispute](https://www.kcl.ac.uk/news/a-response-to-the-serotonin-theory-of-depression-a-systematic-umbrella-review-of-the-evidence)
-- [Poe et al. 2020, locus coeruleus review](https://pmc.ncbi.nlm.nih.gov/articles/8991985)
-- [Gilzenrat et al. 2010, pupil and adaptive gain](https://pmc.ncbi.nlm.nih.gov/articles/PMC3403821)
-- [Yu & Dayan 2005, uncertainty, acetylcholine and noradrenaline](https://princetonuniversity.github.io/NEU-PSY-502/_static/pdf/Class%208/Yu2005.pdf)
-- [Cahill & McGaugh 1998, arousal and memory](https://personal.utdallas.edu/~tres/memory/emotional/mcgaugh.pdf)
-- [Hasselmo 2006, acetylcholine in learning and memory](https://confluence.cornell.edu/download/attachments/89461995/Hasselmo%202006.pdf)
-- [Sarter & Lustig 2019, cholinergic cue detection](https://pmc.ncbi.nlm.nih.gov/articles/PMC6609491)
-- [Berridge & Kringelbach 2015, pleasure systems](https://pmc.ncbi.nlm.nih.gov/articles/PMC4425246/)
-- [Avery & Krichmar 2017, modulator interactions and models](https://www.frontiersin.org/journals/neural-circuits/articles/10.3389/fncir.2017.00108/full)
-- [Grand, Cliff & Malhotra 1997, Creatures](https://www.sussex.ac.uk/informatics/cogslib/reports/csrp/csrp434.pdf)
+- [Marder 2012, Neuromodulation of neuronal circuits: back to the future](https://scholarworks.brandeis.edu/esploro/outputs/journalArticle/Neuromodulation-of-neuronal-circuits-back-to/9923906586701921)
+- [Berke 2018, What does dopamine mean?](https://pmc.ncbi.nlm.nih.gov/articles/PMC6358212)
+- [Salamone & Correa 2012, The mysterious motivational functions of mesolimbic dopamine](https://pmc.ncbi.nlm.nih.gov/articles/PMC4450094)
+- [Collins & Frank 2014, Opponent actor learning (OpAL)](https://ski.clps.brown.edu/papers/CollinsFrank_OpAL_psyrev.pdf)
+- [Berridge & Kringelbach 2015, Pleasure systems in the brain](https://pmc.ncbi.nlm.nih.gov/articles/PMC4425246/)
+- [Cohen, Amoroso & Uchida 2015, Serotonergic neurons signal reward and punishment on multiple timescales](https://pmc.ncbi.nlm.nih.gov/articles/PMC4389268)
+- [Miyazaki et al. 2018, Reward probability and timing uncertainty alter cell firing in dorsal raphe](https://ideas.repec.org/a/nat/natcom/v9y2018i1d10.1038_s41467-018-04496-y.html)
+- [Matias et al. 2017, Activity patterns of serotonin neurons underlying cognitive flexibility](https://elifesciences.org/articles/20552)
+- [Poe et al. 2020, Locus coeruleus: a new look at the blue spot](https://pmc.ncbi.nlm.nih.gov/articles/8991985)
+- [Yu & Dayan 2005, Uncertainty, neuromodulation, and attention](https://princetonuniversity.github.io/NEU-PSY-502/_static/pdf/Class%208/Yu2005.pdf)
+- [Gilzenrat et al. 2010, Pupil diameter tracks changes in control state predicted by adaptive gain theory of locus coeruleus](https://pmc.ncbi.nlm.nih.gov/articles/PMC3403821)
+- [Cahill & McGaugh 1998, Mechanisms of emotional arousal and lasting declarative memory](https://personal.utdallas.edu/~tres/memory/emotional/mcgaugh.pdf)
+- [Arnsten 2009, Stress signalling pathways that impair prefrontal cortex structure and function](https://www.nature.com/nrn/journal/v10/n6/pdf/nrn2648.pdf)
+- [Hasselmo 2006, The role of acetylcholine in learning and memory](https://confluence.cornell.edu/download/attachments/89461995/Hasselmo%202006.pdf)
+- [Sarter & Lustig 2019, Cholinergic transients in prefrontal cortex and cue detection](https://pmc.ncbi.nlm.nih.gov/articles/PMC6609491)
+- [Zhang & Cragg 2017, Pauses in striatal cholinergic interneurons](https://pmc.ncbi.nlm.nih.gov/articles/PMC5670143)
+- [De Dreu et al. 2010, The neuropeptide oxytocin regulates parochial altruism in intergroup conflict](https://www.science.org/doi/10.1126/science.1189047)
+- [Nave, Camerer & McCullough 2015, Does oxytocin increase trust in humans?](https://pubmed.ncbi.nlm.nih.gov/26581735/)
+- [Wiessner 2014, Embers of society: firelight talk among the Ju/'hoansi Bushmen](https://pmc.ncbi.nlm.nih.gov/articles/PMC4183312/)
+- [Tarr, Launay & Dunbar 2016, Silent disco: dancing in synchrony leads to elevated pain thresholds and social closeness](https://royalsocietypublishing.org/doi/10.1098/rsos.160291)
+- [Avery & Krichmar 2017, Neuromodulatory systems and their interactions](https://www.frontiersin.org/journals/neural-circuits/articles/10.3389/fncir.2017.00108/full)
+- [Grand, Cliff & Malhotra 1997, Creatures: artificial life autonomous software agents](https://www.sussex.ac.uk/informatics/cogslib/reports/csrp/csrp434.pdf)

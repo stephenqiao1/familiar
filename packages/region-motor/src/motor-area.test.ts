@@ -59,11 +59,10 @@ describe("the motor area", () => {
   it("the tick its done-when comes true the step is finished, and the next one is under way", async () => {
     const m = setUp([{ text: "walk", skill: "go_to", doneWhen: "has chest" }, { text: "eat", skill: "eat", doneWhen: "has fed" }, { text: "rest", doneWhen: "has rested" }]);
     expect((await m.tick()).trace.advanced).toBeUndefined();
-    const at = Date.now();
     const arrived = await m.tick({ chest: 1 });
     expect(arrived.trace.advanced).toEqual({ step: 0, why: "done when: has chest" });
     expect(m.store.goal()).toMatchObject({ stepsDone: 1, setBy: "prefrontal" });
-    expect(m.store.goal()!.stepDoneAt).toBeGreaterThanOrEqual(at);
+    expect(m.store.goal()!.stepDoneAt).toBe(m.now());
     // The same tick already proposes the next step's skill.
     expect(arrived.proposals.map((p) => p.action)).toEqual([{ skill: "eat" }]);
     // Two conditions true at once: one step a tick.
@@ -104,13 +103,17 @@ describe("the motor area", () => {
     expect(ports.up).toMatchObject({ stuck: { step: 0, text: "walk", why: "give up when: has night", at: m.now() } });
   });
 
-  it("stuck when its skill has failed three times", async () => {
+  it("stuck when its skill has failed three times, and backs off between pre-launch failures", async () => {
     const m = setUp([{ text: "walk", skill: "go_to", doneWhen: "has chest" }]);
     await m.tick();
-    for (const reason of ["no path", "no path"]) {
+    for (const [i, reason] of ["no path", "no path"].entries()) {
       m.event("go_to", "failed", reason);
       m.event("eat", "failed");
-      expect((await m.tick()).ports.up).toEqual({ step: 0, as: "skill" });
+      // Immediately after a pre-launch failure (no "started" event), retryIn holds the proposal back.
+      expect((await m.tick({}, 200)).proposals).toEqual([]);
+      const ready = await m.tick({}, 1000 * (i + 1));
+      expect(ready.ports.up).toEqual({ step: 0, as: "skill" });
+      expect(ready.proposals).toHaveLength(1);
     }
     m.event("go_to", "failed", "blocked");
     expect((await m.tick()).ports.up).toMatchObject({ stuck: { why: "go_to failed 3 times (blocked)" } });

@@ -34,12 +34,14 @@ export const sleep: Skill<MinecraftCtx> = {
 
   async run(ctx, _target, signal) {
     const { bot, base } = ctx;
-    ctx.log(`sleep: heading for bed at ${base.bed}`);
-    const walk = await ctx.locomotion.goTo(base.bed, { range: 2 }, signal);
+    const bedPos = base?.bed;
+    if (!bedPos) return { status: "failed", reason: "no bed known" };
+    ctx.log(`sleep: heading for bed at ${bedPos}`);
+    const walk = await ctx.locomotion.goTo(bedPos, { range: 2 }, signal);
     if (walk.status !== "done") return walk;
 
-    const bed = bot.blockAt(base.bed);
-    if (!bed || !bot.isABed(bed)) return withJourney({ status: "failed", reason: `no bed at ${base.bed}` }, walk);
+    const bed = bot.blockAt(bedPos);
+    if (!bed || !bot.isABed(bed)) return withJourney({ status: "failed", reason: `no bed at ${bedPos}` }, walk);
 
     try {
       await watched(bot, "use_on", { block: bed.position }, () => doUseOnBlock(bot, bed), signal);

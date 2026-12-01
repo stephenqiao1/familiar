@@ -27,7 +27,7 @@ export const recuperate: Skill<MinecraftCtx> = {
     const started = Date.now();
     const from = bot.health;
     try {
-      const home = base?.chest;
+      const home = base ? (base.chest ?? base.camp ?? base.bed) : null;
       const far = home ? bot.entity.position.distanceTo(home) : Infinity;
       let wentHome = false;
       if (home && far > HOME_RANGE + 1 && far <= HOME_WITHIN) {

@@ -1,4 +1,5 @@
 import type { Skill } from "@familiar/contracts";
+import { homeOf } from "../base.js";
 import { hasLineOfSight } from "../line-of-sight.js";
 import type { Entity } from "../mc-types.js";
 import { isStillThere, resolveMobTarget } from "../mobs.js";
@@ -33,7 +34,7 @@ export const flee: Skill<MinecraftCtx> = {
     if (!threat) return { status: "failed", reason: "nothing to flee from" };
     const safe = safeFrom(ctx, threat);
     ctx.log(`flee: running from ${threat.name ?? "entity"} ${threat.id} until ${Math.round(safe)} blocks away`);
-    return ctx.locomotion.awayFrom(threat, { distance: safe, prefer: ctx.base.chest, until: () => isSafe(ctx, threat, safe) }, signal);
+    return ctx.locomotion.awayFrom(threat, { distance: safe, prefer: homeOf(ctx.base), until: () => isSafe(ctx, threat, safe) }, signal);
   },
 };
 

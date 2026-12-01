@@ -119,9 +119,13 @@ describe("focus and arousal", () => {
     expect(Object.keys(frazzled.shown())).toHaveLength(3);
   });
 
-  it("a paused reader gets no view built", () => {
-    const t = thalamus({}, { paused: (reader) => reader === "instinct" });
-    const out = t.tick(herd);
+  it("a paused reader gets no view built, and any stale view from an earlier tick is cleared", () => {
+    let paused = false;
+    const t = thalamus({}, { paused: (reader) => paused && reader === "instinct" });
+    const first = t.tick(herd);
+    expect(first.view("instinct")).not.toBe(t.store.viewFor("x").state);
+    paused = true;
+    const out = t.tick([cow(99)]);
     expect(out.trace.views.instinct).toEqual({ paused: true });
     expect(out.view("instinct")).toBe(t.store.viewFor("x").state);
     expect(out.trace.views.prefrontal.limit).toBe(1000);

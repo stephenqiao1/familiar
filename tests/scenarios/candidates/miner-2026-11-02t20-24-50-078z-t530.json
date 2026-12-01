@@ -1,0 +1,405 @@
+{
+  "name": "miner-2026-11-02t20-24-50-078z-t530",
+  "role": "miner",
+  "source": {
+    "log": "logs/miner-2026-11-02T20-24-50.078Z.jsonl",
+    "tick": 530,
+    "runId": null,
+    "reason": "stuck: mine_block pos:-7,60,-49"
+  },
+  "logged": {
+    "action": {
+      "keepGoing": true
+    },
+    "ruleFired": "confident"
+  },
+  "tick": {
+    "tick": 530,
+    "timestamp": 1793651356081,
+    "state": {
+      "schemaVersion": 2,
+      "tick": 2191,
+      "timestamp": 1793651356070,
+      "data": {
+        "time": {
+          "isNight": false,
+          "lightLevel": 7
+        },
+        "self": {
+          "health": 20,
+          "food": 20,
+          "heldItem": "stone_pickaxe",
+          "bestWeapon": "stone_sword",
+          "pickaxeDurabilityPct": 29,
+          "inventoryFullPct": 19,
+          "torches": 7,
+          "foodItems": 8,
+          "oreItems": 2,
+          "distanceToBase": 12
+        },
+        "nearby": {
+          "ores": [
+            {
+              "id": "pos:-8,60,-49",
+              "type": "coal_ore",
+              "dist": 2
+            },
+            {
+              "id": "pos:-7,60,-49",
+              "type": "coal_ore",
+              "dist": 2
+            },
+            {
+              "id": "pos:-6,57,-48",
+              "type": "copper_ore",
+              "dist": 3
+            },
+            {
+              "id": "pos:-5,57,-48",
+              "type": "copper_ore",
+              "dist": 4
+            },
+            {
+              "id": "pos:-6,56,-48",
+              "type": "copper_ore",
+              "dist": 4
+            },
+            {
+              "id": "pos:-6,56,-49",
+              "type": "copper_ore",
+              "dist": 5
+            },
+            {
+              "id": "pos:-5,56,-48",
+              "type": "copper_ore",
+              "dist": 5
+            },
+            {
+              "id": "pos:-8,62,-52",
+              "type": "coal_ore",
+              "dist": 5
+            },
+            {
+              "id": "pos:-6,56,-50",
+              "type": "copper_ore",
+              "dist": 5
+            },
+            {
+              "id": "pos:-5,56,-49",
+              "type": "copper_ore",
+              "dist": 5
+            }
+          ],
+          "hazards": [],
+          "mobs": [
+            {
+              "id": "entity:987",
+              "type": "cow",
+              "dist": 20,
+              "hostile": false
+            },
+            {
+              "id": "entity:986",
+              "type": "cow",
+              "dist": 22,
+              "hostile": false
+            }
+          ],
+          "nearestHostile": null,
+          "nearestLava": null
+        },
+        "current": {
+          "skill": "mine_block",
+          "target": "pos:-7,60,-49",
+          "secondsRunning": 62
+        }
+      }
+    },
+    "observation": {
+      "observationVersion": 1,
+      "source": "lifted",
+      "tick": 2191,
+      "timestamp": 1793651356070,
+      "time": {
+        "isDay": true,
+        "lightLevel": 7
+      },
+      "self": {
+        "health": 20,
+        "food": 20,
+        "heldItem": "stone_pickaxe",
+        "items": [
+          {
+            "name": "stone_sword",
+            "count": 1,
+            "durabilityUsed": 0,
+            "maxDurability": 0,
+            "food": false
+          },
+          {
+            "name": "wooden_pickaxe",
+            "count": 1,
+            "durabilityUsed": 71,
+            "maxDurability": 100,
+            "food": false
+          },
+          {
+            "name": "torch",
+            "count": 7,
+            "durabilityUsed": 0,
+            "maxDurability": 0,
+            "food": false
+          },
+          {
+            "name": "bread",
+            "count": 8,
+            "durabilityUsed": 0,
+            "maxDurability": 0,
+            "food": true
+          },
+          {
+            "name": "coal",
+            "count": 2,
+            "durabilityUsed": 0,
+            "maxDurability": 0,
+            "food": false
+          },
+          {
+            "name": "dirt",
+            "count": 64,
+            "durabilityUsed": 0,
+            "maxDurability": 0,
+            "food": false
+          },
+          {
+            "name": "dirt",
+            "count": 64,
+            "durabilityUsed": 0,
+            "maxDurability": 0,
+            "food": false
+          }
+        ],
+        "distanceToBase": 12
+      },
+      "ores": [
+        {
+          "id": "pos:-8,60,-49",
+          "type": "coal_ore",
+          "dist": 2
+        },
+        {
+          "id": "pos:-7,60,-49",
+          "type": "coal_ore",
+          "dist": 2
+        },
+        {
+          "id": "pos:-6,57,-48",
+          "type": "copper_ore",
+          "dist": 3
+        },
+        {
+          "id": "pos:-5,57,-48",
+          "type": "copper_ore",
+          "dist": 4
+        },
+        {
+          "id": "pos:-6,56,-48",
+          "type": "copper_ore",
+          "dist": 4
+        },
+        {
+          "id": "pos:-6,56,-49",
+          "type": "copper_ore",
+          "dist": 5
+        },
+        {
+          "id": "pos:-5,56,-48",
+          "type": "copper_ore",
+          "dist": 5
+        },
+        {
+          "id": "pos:-8,62,-52",
+          "type": "coal_ore",
+          "dist": 5
+        },
+        {
+          "id": "pos:-6,56,-50",
+          "type": "copper_ore",
+          "dist": 5
+        },
+        {
+          "id": "pos:-5,56,-49",
+          "type": "copper_ore",
+          "dist": 5
+        }
+      ],
+      "hazards": [],
+      "mobs": [
+        {
+          "id": "entity:987",
+          "type": "cow",
+          "dist": 20,
+          "hostile": false
+        },
+        {
+          "id": "entity:986",
+          "type": "cow",
+          "dist": 22,
+          "hostile": false
+        }
+      ],
+      "current": {
+        "skill": "mine_block",
+        "target": "pos:-7,60,-49",
+        "startedAt": 1793651294070
+      }
+    },
+    "questions": [
+      {
+        "kind": "choice",
+        "id": "next_action",
+        "prompt": "The player is a Minecraft miner bot. Staying alive comes first: when a hostile mob is within 16 blocks, attack it (if healthy and armed) or flee before doing anything else.\nWhich skill should the player do next?\n- return_to_base: Walk back to the base chest.\n- idle: Stand still and look around. Never finishes on its own.\n- mine_block: Mine one block (default nearest:stone) with the right tool and pick up the drops.\n- dig_tunnel: Dig a 1-wide, 2-high tunnel 16 blocks north/south/east/west (default: the way the bot faces).\n- place_torch: Place a torch on the nearest floor or wall within reach, if it's dark.\n- deposit_items: Store everything in the base chest except tools, best weapon, torches and up to 16 food.",
+        "options": [
+          "return_to_base",
+          "idle",
+          "mine_block",
+          "dig_tunnel",
+          "place_torch",
+          "deposit_items"
+        ]
+      },
+      {
+        "kind": "choice",
+        "id": "target",
+        "prompt": "Which target should the chosen skill act on? Pick \"none\" if it needs no target.",
+        "options": [
+          "pos:-8,60,-49",
+          "pos:-7,60,-49",
+          "pos:-6,57,-48",
+          "pos:-5,57,-48",
+          "pos:-6,56,-48",
+          "pos:-6,56,-49",
+          "pos:-5,56,-48",
+          "pos:-8,62,-52",
+          "pos:-6,56,-50",
+          "pos:-5,56,-49",
+          "entity:987",
+          "entity:986",
+          "none"
+        ]
+      },
+      {
+        "kind": "noul",
+        "id": "in_danger",
+        "statement": "The player is in immediate danger."
+      },
+      {
+        "kind": "noul",
+        "id": "return_to_base",
+        "statement": "The player should head back to base now."
+      },
+      {
+        "kind": "score",
+        "id": "mining_spot_quality",
+        "prompt": "How good is the player's current spot for finding ore? 0 = hopeless, 10 = excellent.",
+        "min": 0,
+        "max": 10
+      }
+    ],
+    "answers": [
+      {
+        "kind": "choice",
+        "id": "next_action",
+        "choice": "mine_block",
+        "probabilities": {
+          "return_to_base": 0.03,
+          "idle": 0,
+          "mine_block": 0.95,
+          "dig_tunnel": 0.01,
+          "place_torch": 0,
+          "deposit_items": 0.01
+        },
+        "confidence": 0.94
+      },
+      {
+        "kind": "choice",
+        "id": "target",
+        "choice": "pos:-7,60,-49",
+        "probabilities": {
+          "pos:-8,60,-49": 0.05,
+          "pos:-7,60,-49": 0.86,
+          "pos:-6,57,-48": 0.02,
+          "pos:-5,57,-48": 0,
+          "pos:-6,56,-48": 0,
+          "pos:-6,56,-49": 0,
+          "pos:-5,56,-48": 0,
+          "pos:-8,62,-52": 0,
+          "pos:-6,56,-50": 0,
+          "pos:-5,56,-49": 0,
+          "entity:987": 0,
+          "entity:986": 0,
+          "none": 0.07
+        },
+        "confidence": 0.85
+      },
+      {
+        "kind": "noul",
+        "id": "in_danger",
+        "value": 0.03
+      },
+      {
+        "kind": "noul",
+        "id": "return_to_base",
+        "value": 0.29
+      },
+      {
+        "kind": "score",
+        "id": "mining_spot_quality",
+        "score": 9.533333333333333,
+        "confidence": 0.86
+      }
+    ],
+    "encodeMs": 10.600917000032496,
+    "engineLatencyMs": 153.78320900001563,
+    "engineSkipped": false,
+    "action": {
+      "keepGoing": true
+    },
+    "ruleFired": "confident",
+    "note": "min_skill_time",
+    "skillEvents": [
+      {
+        "skill": "mine_block",
+        "target": "pos:-7,60,-49",
+        "type": "interrupted",
+        "timestamp": 1793651356098
+      },
+      {
+        "skill": "idle",
+        "type": "started",
+        "timestamp": 1793651356098
+      }
+    ],
+    "incidents": [
+      {
+        "type": "stuck",
+        "timestamp": 1793651356098,
+        "details": {
+          "skill": "mine_block",
+          "target": "pos:-7,60,-49",
+          "seconds": 60,
+          "position": {
+            "x": -8,
+            "y": 60,
+            "z": -48
+          }
+        }
+      }
+    ],
+    "currentBefore": {
+      "skill": "idle",
+      "startedAt": 1793651356098
+    }
+  },
+  "expect": null
+}

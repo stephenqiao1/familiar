@@ -1,10 +1,10 @@
 export { arousalStartleFactor, createBrainstemRegion, type Body, type BrainstemMoment, type BrainstemOptions, type StartleDetector, type StartleHit } from "./brainstem-region.js";
 export { createDefenceWatch, type DefenceTick, type OverruledDefence } from "./defence-watch.js";
 export { createReflexGain, HELD_BACK, heldBack, isHeldBack, lapsed, MAX_GAIN, MIN_GAIN, reflexGain, type GainInputs, type Leaning, type ReflexGainOptions } from "./gain.js";
-export { createMedullaRegion, overall, type MedullaOptions, type Vitals } from "./medulla-region.js";
+export { createMedullaRegion, type MedullaOptions, type Vitals } from "./medulla-region.js";
 export { createLoadedResponses, LOADED_URGENCY, type LoadedResponses, type Thing } from "./loaded.js";
 export { brainstemProblem, DEFAULT_BRAINSTEM, type BrainstemSettings } from "./settings.js";
-export { AIR_SIGNAL, AROUSAL_SIGNAL, COLD_SIGNAL, HUNGER_SIGNAL, HURT_SIGNAL, RESERVE_SIGNAL, SICK_SIGNAL, TIRED_SIGNAL, URGE_SIGNAL, VITALS_SIGNAL, ORIENTING_SIGNAL, PAIN_SIGNAL, SORE_SIGNAL, STARTLE_SIGNAL, STUCK_SIGNAL, UNSTEADY_SIGNAL, UPPER_PAUSED_SIGNAL } from "./signals.js";
+export { AIR_SIGNAL, AROUSAL_SIGNAL, HUNGER_SIGNAL, HURT_SIGNAL, SICK_SIGNAL, URGE_SIGNAL, ORIENTING_SIGNAL, SORE_SIGNAL, STARTLE_SIGNAL, STUCK_SIGNAL, UNSTEADY_SIGNAL, UPPER_PAUSED_SIGNAL } from "./signals.js";
 export { createColliculusRegion, COLLICULUS_LIMIT_MS, type ColliculusOptions, type Percept } from "./colliculus-region.js";
 export { AS_BEFORE as COLLICULUS_AS_BEFORE, colliculusProblem, DEFAULT_COLLICULUS, FEATURES, NEW_STRENGTHS as COLLICULUS_NEW_STRENGTHS, type ColliculusSettings, type Feature, type Features } from "./colliculus-settings.js";
 export { FIELD_BEYOND, fieldOf, jumpTo, type Field } from "./field.js";

@@ -81,17 +81,15 @@ describe("createReticularRegion", () => {
       await run(20);
       expect(value("arousal")).toBeLessThan(0.53);
     });
-    it("tired at night with nothing to do, it sinks toward drowsy; by day it sinks less", async () => {
+    it("at night with nothing to do, it sinks toward drowsy; by day it stays awake", async () => {
       const at = async (moment: Moment) => {
-        const { set, run, value } = bot({}, null);
-        set("tired", 0.4);
+        const { run, value } = bot({}, null);
         await run(60, moment);
         return value("arousal")!;
       };
       const [byNight, byDay] = [await at(night), await at(day)];
       expect(byNight).toBeLessThan(0.25);
-      expect(byDay).toBeGreaterThan(0.4);
-      expect(byDay).toBeLessThan(0.5);
+      expect(byDay).toBeCloseTo(0.5, 2);
     });
     it("the band does not flicker: at most one change in 3 seconds, except upward for danger", async () => {
       const { set, tick, run } = bot();
@@ -108,33 +106,29 @@ describe("createReticularRegion", () => {
   });
 
   describe("sleepy and bedtime", () => {
-    const tired = (settings: Partial<ArousalSettings> = {}, bed: Parameters<typeof bot>[1] = {}) => {
-      const b = bot(settings, bed);
-      b.set("tired", 0.33);
-      return b;
-    };
-    it("shares sleepy: tiredness, raised at night and lowered by day; none while a threat is coming", async () => {
+    const tired = (settings: Partial<ArousalSettings> = {}, bed: Parameters<typeof bot>[1] = {}) => bot(settings, bed);
+    it("shares sleepy: raised at night and 0 by day; none while a threat is coming", async () => {
       const { set, tick, value } = tired();
       await tick(night);
       expect(value("sleepy")).toBeCloseTo(0.68);
       await tick(day);
-      expect(value("sleepy")).toBeCloseTo(0.13);
+      expect(value("sleepy")).toBe(0);
       set("threat", 0.8);
       await tick(night);
       expect(value("sleepy")).toBe(0);
     });
     it("proposes bed when sleepy and safe, harder the sleepier it is", async () => {
-      const { set, tick } = tired();
+      const { tick } = tired();
       const out = await tick(night);
       expect(out.proposals).toMatchObject([{ action: { skill: "sleep" } }]);
       expect(out.proposals[0]!.urgency).toBeCloseTo(0.2 + 0.4 * (0.18 / 0.5));
       expect(out.trace?.bedtime).toMatchObject({ proposed: 0.34 });
-      set("tired", 1);
-      expect((await tick(night)).proposals[0]!.urgency).toBeCloseTo(0.6);
+      const fuller = bot({ sleepPressure: 1.5 });
+      expect((await fuller.tick(night)).proposals[0]!.urgency).toBeCloseTo(0.6);
     });
-    it("stays up when not tired, by day, or with bedtime off", async () => {
-      const fresh = bot();
-      expect((await fresh.tick(night)).proposals).toEqual([]);
+    it("stays up by day, at early dusk, or with bedtime off", async () => {
+      const dusk = bot();
+      expect((await dusk.tick({ ...day, nightness: 0.5 })).proposals).toEqual([]);
       expect((await tired().tick(day)).proposals).toEqual([]);
       expect((await tired({ bedtime: 0 }).tick(night)).proposals).toEqual([]);
     });
@@ -153,19 +147,13 @@ describe("createReticularRegion", () => {
       expect(out.trace?.bedtime).toMatchObject({ delayed: "a threat is in view" });
     });
     it("flip-flop: once heading to bed it holds until sleepy falls below 0.3; once up, not again until above 0.5", async () => {
-      const { set, tick } = bot();
-      set("tired", 0.2);
-      expect((await tick(night)).proposals).toHaveLength(1); // sleepy 0.55
-      set("tired", 0.05);
-      expect((await tick(night)).proposals).toHaveLength(1); // sleepy 0.40: between the two, still heading
-      set("tired", 0);
-      expect((await tick(night)).proposals).toHaveLength(1); // 0.35
-      set("tired", 0.1);
+      const { tick } = bot();
+      expect((await tick({ ...night, nightness: 0.81 })).proposals).toHaveLength(1); // sleepy ~0.55
+      expect((await tick({ ...night, nightness: 0.59 })).proposals).toHaveLength(1); // sleepy ~0.40: between the two, still heading
+      expect((await tick({ ...night, nightness: 0.52 })).proposals).toHaveLength(1); // ~0.35
       expect((await tick(day)).proposals).toEqual([]); // by day sleepy is 0: given up
-      set("tired", 0.1);
-      expect((await tick(night)).proposals).toEqual([]); // 0.45: not back to bed below 0.5
-      set("tired", 0.2);
-      expect((await tick(night)).proposals).toHaveLength(1);
+      expect((await tick({ ...night, nightness: 0.66 })).proposals).toEqual([]); // ~0.45: not back to bed below 0.5
+      expect((await tick({ ...night, nightness: 0.81 })).proposals).toHaveLength(1);
     });
     it("a wake drive above 0.5 ends a trip to bed", async () => {
       const { set, tick } = tired();
@@ -195,7 +183,6 @@ describe("createReticularRegion", () => {
       expect(value("sleepy")).toBeCloseTo(0.68);
       expect(out.trace?.bedtime).toEqual({ sleepy: 0.68, delayed: "no bed in reach" });
       const none = bot({}, null);
-      none.set("tired", 0.33);
       expect((await none.tick(night)).trace?.bedtime).toMatchObject({ delayed: "no way to sleep is known" });
     });
   });
@@ -293,7 +280,6 @@ describe("createReticularRegion", () => {
   describe("the graded gate", () => {
     it("is about 0.3 drowsy and 1 awake; anything urgent sets it to 1 at once", async () => {
       const { set, tick, run, value } = bot({}, null);
-      set("tired", 0.33);
       await run(60, night);
       expect(value("arousal")).toBeLessThan(0.35);
       expect(value("upper_rate")).toBeGreaterThan(0.05);
@@ -313,29 +299,26 @@ describe("createReticularRegion", () => {
 
   describe("quiet and frazzled", () => {
     it("quiet appears after 60 drowsy, safe, still seconds and ends on movement", async () => {
-      const { set, tick, run, value } = bot({}, null);
-      set("tired", 0.9);
-      await run(40, day);
+      const { tick, run, value } = bot({}, null);
+      await run(40, night);
       expect(value("arousal")).toBeLessThan(0.35);
       expect(value("quiet")).toBe(0);
-      const out = await run(60, day);
+      const out = await run(60, night);
       expect(value("quiet")).toBe(1);
       expect(out.trace).toMatchObject({ quiet: true, band: "drowsy" });
-      await tick({ ...day, still: false });
+      await tick({ ...night, still: false });
       expect(value("quiet")).toBe(0);
       // And it takes a full minute again.
-      await run(30, day);
+      await run(30, night);
       expect(value("quiet")).toBe(0);
     });
     it("no quiet with a threat in view, or with quietRest off", async () => {
       const seen = bot({}, null);
-      seen.set("tired", 0.9);
       seen.set("threat", 0.5);
-      await seen.run(120, day);
+      await seen.run(120, night);
       expect(seen.value("quiet")).toBe(0);
       const off = bot({ quietRest: 0 }, null);
-      off.set("tired", 0.9);
-      await off.run(120, day);
+      await off.run(120, night);
       expect(off.value("quiet")).toBe(0);
     });
     it("frazzled appears above 0.9, and not with it switched off", async () => {

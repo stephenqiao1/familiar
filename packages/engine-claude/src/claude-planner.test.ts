@@ -56,6 +56,32 @@ describe("what the planner is shown and asked, with the cortex on", () => {
     );
   });
 
+  it("shows a target-scoped hold-back with its `of` kind", () => {
+    const prompt = planPrompt({
+      situation: "s",
+      currentGoal: {
+        text: "spare friendlies",
+        steps: [],
+        specs: [],
+        priority: 0.5,
+        protected: false,
+        doneWhen: null,
+        reason: "",
+        wants: [],
+        watchFor: [],
+        ifThen: [],
+        holdBack: [{ name: "attack", of: "villager", strength: 1 }, { name: "attack", of: "wolf", strength: 0.5, until: 15 }],
+        detail: [],
+        expect: [],
+        stepsDone: 0,
+        stepDoneAt: null,
+        setBy: "prefrontal",
+        setAt: 0,
+      },
+    });
+    expect(prompt).toContain("Holding back: attack of villager, attack of wolf (strength 0.5, for 15 s)");
+  });
+
   it("lists the goals set aside under the current one, and says why a plan was sent back", () => {
     expect(planPrompt({ situation: "s", currentGoal: null, setAside: ["store the iron (step 2 of 4)", "explore"] })).toBe("Current goal: none yet.\nSet aside: store the iron (step 2 of 4)\nSet aside: explore\n\nSituation:\ns\n\nSet the goal.");
     expect(planPrompt({ situation: "s", currentGoal: null, sentBack: "One step looks poor." })).toBe("Current goal: none yet.\n\nSituation:\ns\n\nOne step looks poor.\n\nSet the goal.");

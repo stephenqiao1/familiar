@@ -13,6 +13,7 @@
     "@familiar/engine-jev": "workspace:*",
     "@familiar/memory": "workspace:*",
     "@familiar/minecraft": "workspace:*",
+    "@familiar/minecraft-brain": "workspace:*",
     "@familiar/neuromodulators": "workspace:*",
     "@familiar/region-brainstem": "workspace:*",
     "@familiar/region-amygdala": "workspace:*",
@@ -20,12 +21,15 @@
     "@familiar/region-cerebellum": "workspace:*",
     "@familiar/region-hypothalamus": "workspace:*",
     "@familiar/region-cingulate": "workspace:*",
+    "@familiar/region-frontopolar": "workspace:*",
     "@familiar/region-instinct": "workspace:*",
     "@familiar/region-insula": "workspace:*",
+    "@familiar/region-language": "workspace:*",
     "@familiar/region-motor": "workspace:*",
     "@familiar/region-prefrontal": "workspace:*",
     "@familiar/region-reflex": "workspace:*",
     "@familiar/region-sensory": "workspace:*",
-    "@familiar/region-thalamus": "workspace:*"
+    "@familiar/region-thalamus": "workspace:*",
+    "@familiar/region-tpj": "workspace:*"
   }
 }

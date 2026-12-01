@@ -37,15 +37,18 @@ export class JevEngine implements DecisionEngine {
     });
   }
 
-  async decide(state: State, questions: Question[]): Promise<Answer[]> {
+  async decide(state: State, questions: Question[], signal?: AbortSignal): Promise<Answer[]> {
     validateQuestions(questions);
     const started = performance.now();
     try {
-      const result = await this.client.systemOne({
-        state: asJson(state),
-        questions: toJevQuestions(questions),
-        model: this.model,
-      });
+      const result = await this.client.systemOne(
+        {
+          state: asJson(state),
+          questions: toJevQuestions(questions),
+          model: this.model,
+        },
+        signal ? { signal } : undefined,
+      );
       return fromJevAnswers(questions, result.answers);
     } catch (error) {
       if (error instanceof JevError) throw error;

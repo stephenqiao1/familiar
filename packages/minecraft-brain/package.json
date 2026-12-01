@@ -1,0 +1,41 @@
+{
+  "name": "@familiar/minecraft-brain",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "dependencies": {
+    "@familiar/basal-ganglia": "workspace:*",
+    "@familiar/contracts": "workspace:*",
+    "@familiar/memory": "workspace:*",
+    "@familiar/minecraft": "workspace:*",
+    "@familiar/neocortex": "workspace:*",
+    "@familiar/neuromodulators": "workspace:*",
+    "@familiar/region-amygdala": "workspace:*",
+    "@familiar/region-brainstem": "workspace:*",
+    "@familiar/region-cerebellum": "workspace:*",
+    "@familiar/region-cingulate": "workspace:*",
+    "@familiar/region-frontopolar": "workspace:*",
+    "@familiar/region-hypothalamus": "workspace:*",
+    "@familiar/region-instinct": "workspace:*",
+    "@familiar/region-insula": "workspace:*",
+    "@familiar/region-language": "workspace:*",
+    "@familiar/region-prefrontal": "workspace:*",
+    "@familiar/region-reflex": "workspace:*",
+    "@familiar/region-sensory": "workspace:*",
+    "@familiar/region-thalamus": "workspace:*",
+    "@familiar/region-tpj": "workspace:*",
+    "mineflayer": "^4.39.0",
+    "vec3": "^0.1.10"
+  },
+  "devDependencies": {
+    "@familiar/core": "workspace:*"
+  }
+}

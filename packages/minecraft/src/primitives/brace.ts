@@ -1,9 +1,11 @@
-import { holdMsOf } from "@familiar/region-brainstem";
 import { sleepFor } from "../abort.js";
 import { pointOf } from "./aim.js";
 import { doLookAt } from "./look-at.js";
 import { primitive } from "./primitive.js";
 
+const FULL = 0.6;
+const HOLD_MS = { from: 250, to: 500 };
+const holdMsOf = (m: number) => Math.round(HOLD_MS.from + (HOLD_MS.to - HOLD_MS.from) * Math.min(1, Math.max(0, (Number.isFinite(m) ? m - FULL : -FULL) / (1 - FULL))));
 
 /** Stops moving and faces a point for a moment: the body's answer to a full startle. The bigger the startle, the longer the hold (250 to 500 ms). */
 export const brace = primitive({

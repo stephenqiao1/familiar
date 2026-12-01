@@ -44,6 +44,15 @@
       "path": "packages/region-prefrontal"
     },
     {
+      "path": "packages/region-frontopolar"
+    },
+    {
+      "path": "packages/region-tpj"
+    },
+    {
+      "path": "packages/region-language"
+    },
+    {
       "path": "packages/neuromodulators"
     },
     {
@@ -51,6 +60,9 @@
     },
     {
       "path": "packages/minecraft"
+    },
+    {
+      "path": "packages/minecraft-brain"
     },
     {
       "path": "apps/run-bot"

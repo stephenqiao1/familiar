@@ -1,6 +1,6 @@
 export type { Action } from "./action.js";
 export type { Answer, ChoiceAnswer, NoulAnswer, ScoreAnswer } from "./answer.js";
-export type { Arbiter, AreaPorts, Attended, Feedback, Candidate, Expectation, Feeling, Felt, Goal, GoalOffer, HoldBack, IfThen, ItemWant, NeedReading, Needs, PlaceNow, TopDrive, BodyClock, Proposal, Region, RegionOutput, Signal, Step, Trouble, TroubleEvent, Verdict, Workspace } from "./brain.js";
+export type { Arbiter, AreaPorts, Attended, Feedback, Candidate, Expectation, Feeling, Felt, FeltSurprise, FiredReflex, Frontopolar, Goal, GoalOffer, HoldBack, IfThen, ItemWant, JointGoal, LanguageReading, MeaningFrame, NeedReading, Needs, PeerView, PlaceNow, ProspectiveCue, Social, SocialUtterance, SpeechAct, TopDrive, BodyClock, Proposal, ReflexRule, Region, RegionOutput, Signal, Step, Trouble, TroubleEvent, Verdict, Workspace } from "./brain.js";
 export type { DecisionEngine } from "./engine.js";
 export type { FirstSeen } from "./first-seen.js";
 export type { NameRequest, Plan, Planner, PlanRequest, Review, ReviewRequest } from "./planner.js";

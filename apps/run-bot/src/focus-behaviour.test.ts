@@ -5,19 +5,8 @@
 import type { Skill, State } from "@familiar/contracts";
 import { createWorkspace } from "@familiar/core";
 import { createMemory, createMemoryRegion } from "@familiar/memory";
-import {
-  asleep,
-  createChestMemory,
-  describeSituation,
-  moved,
-  placeOf,
-  playerFocus,
-  playerMemories,
-  SCHEMA_VERSION,
-  watchedThings,
-  withTrust,
-  type MinecraftStateData,
-} from "@familiar/minecraft";
+import { createChestMemory, SCHEMA_VERSION, withTrust, type MinecraftStateData } from "@familiar/minecraft";
+import { asleep, describeSituation, moved, placeOf, playerFocus, playerMemories, watchedThings } from "@familiar/minecraft-brain";
 import { createFocusRegion, DEFAULT_FOCUS, trustOf } from "@familiar/neuromodulators";
 import { describe, expect, it } from "vitest";
 
@@ -138,8 +127,7 @@ describe("focus behaviour", () => {
     }
     expect(focus()).toBeGreaterThan(settled + 0.3);
     for (let i = 0; i < 6; i++) {
-      await new Promise((resolve) => setTimeout(resolve, 2));
-      store.viewFor("dopamine").setSignal("surprise", 0.01);
+      store.viewFor("dopamine").setSurprise("reward", 0);
       await live({}, 20);
     }
     expect(focus()).toBeLessThan(settled + 0.1);

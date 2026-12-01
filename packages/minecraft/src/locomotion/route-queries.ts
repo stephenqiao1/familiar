@@ -2,7 +2,16 @@ import type { Bot } from "mineflayer";
 import pathfinderPkg from "mineflayer-pathfinder";
 import type { goals } from "mineflayer-pathfinder";
 import type { Vec3 } from "vec3";
-import type { Answer, Query, RouteQueries } from "../defence/routes.js";
+
+export type Answer = "yes" | "no" | "unsure";
+/** A route search run one slice at a time: returns `"more"` until it has an answer. */
+export type Query = () => Answer | "more";
+
+/** How the threat sense asks the pathfinder whether a threat can reach the bot or whether the bot has a way out. */
+export interface RouteQueries {
+  reach(entityId: number): Query | null;
+  escape(entityId: number): Query | null;
+}
 
 const { Movements } = pathfinderPkg;
 const { GoalNear } = pathfinderPkg.goals;

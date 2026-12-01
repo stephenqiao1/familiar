@@ -12,7 +12,7 @@
 import { readFileSync } from "node:fs";
 import type { Answer, Feedback, Goal, Plan, Proposal, Question, Region, Skill, State, Workspace } from "@familiar/contracts";
 import { createWorkspace, type WorkspaceStore } from "@familiar/core";
-import { playerInstinct } from "@familiar/minecraft";
+import { playerInstinct } from "@familiar/minecraft-brain";
 import { areaRegions } from "@familiar/neocortex";
 import { createInstinctArea, createInstinctRegion } from "@familiar/region-instinct";
 import { createPrefrontalArea, createPrefrontalRegion } from "@familiar/region-prefrontal";

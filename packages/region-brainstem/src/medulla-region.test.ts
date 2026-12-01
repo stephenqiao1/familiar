@@ -1,11 +1,10 @@
-import type { State } from "@familiar/contracts";
+import type { ReflexRule, State } from "@familiar/contracts";
 import { createWorkspace } from "@familiar/core";
-import type { ReflexRule } from "@familiar/region-reflex";
 import { describe, expect, it } from "vitest";
-import { createMedullaRegion, overall, type MedullaOptions, type Vitals } from "./medulla-region.js";
+import { createMedullaRegion, type MedullaOptions, type Vitals } from "./medulla-region.js";
 
 const signal = new AbortController().signal;
-const well: Vitals = { health: 1, air: 0, hunger: 0, sick: 0, cold: 0, tired: 0, reserve: 0.25 };
+const well: Vitals = { health: 1, air: 0, hunger: 0, sick: 0 };
 const body = (state: State) => ({ ...well, ...(state.data as Partial<Vitals>) });
 
 function medulla(over: Partial<MedullaOptions> = {}) {
@@ -21,76 +20,27 @@ function medulla(over: Partial<MedullaOptions> = {}) {
   return { store, tick, value };
 }
 
-describe("overall", () => {
-  it("is 1 when everything is fine", () => {
-    expect(overall([0, 0, 0, 0])).toBe(1);
-    expect(overall([])).toBe(1);
-  });
-
-  it("follows the single worst reading, not the average", () => {
-    const oneBad = overall([0.9, 0, 0, 0, 0]);
-    const allMiddling = overall([0.3, 0.3, 0.3, 0.3, 0.3]);
-    expect(oneBad).toBeLessThan(0.3);
-    expect(allMiddling).toBeGreaterThan(0.65);
-    // The worst reading decides most of it, whatever the rest are.
-    expect(Math.abs(overall([0.9, 0, 0]) - overall([0.9, 0.2, 0.2]))).toBeLessThan(0.05);
-    expect(overall([1, 1, 1])).toBe(0);
-  });
-});
-
 describe("createMedullaRegion", () => {
   it("runs every tick on the fastest layer", () => {
     expect(createMedullaRegion({ vitals: body, share: 1 })).toMatchObject({ name: "medulla", layer: 0, everyMs: 0 });
   });
 
-  it("shares every vital sign, with the names the rest of the brain already uses", async () => {
+  it("shares only the four vanilla-accessible vital signs: air, hunger, hurt and sick", async () => {
     const { tick, value, store } = medulla();
-    const out = await tick({ health: 0.6, air: 0.4, hunger: 0.7, sick: 0.5, cold: 0.2, tired: 0.3, reserve: 0.1 });
-    expect([value("air"), value("hunger"), value("hurt"), value("sick"), value("cold"), value("tired"), value("reserve")]).toEqual([0.4, 0.7, 0.4, 0.5, 0.2, 0.3, 0.1]);
-    expect(value("pain")).toBe(0);
-    expect(Object.keys(store.signals()).sort()).toEqual(["air", "cold", "hunger", "hurt", "pain", "reserve", "sick", "tired", "vitals"]);
-    expect(out.trace?.vitals).toMatchObject({ hurt: 0.4, sick: 0.5 });
+    const out = await tick({ health: 0.6, air: 0.4, hunger: 0.7, sick: 0.5 });
+    expect([value("air"), value("hunger"), value("hurt"), value("sick")]).toEqual([0.4, 0.7, expect.closeTo(0.4), 0.5]);
+    expect(Object.keys(store.signals()).sort()).toEqual(["air", "hunger", "hurt", "sick"]);
+    expect(out.trace?.vitals).toMatchObject({ hurt: expect.closeTo(0.4), sick: 0.5 });
     expect(out.proposals).toEqual([]);
   });
 
-  it("vitals is 1 when all is well and follows the worst reading", async () => {
-    const { tick, value } = medulla();
-    await tick();
-    expect(value("vitals")).toBe(1);
-    await tick({ hunger: 0.9 });
-    const hungry = value("vitals")!;
-    expect(hungry).toBeLessThan(0.3);
-    await tick({ hunger: 0.9, tired: 0.3, sick: 0.2 });
-    expect(Math.abs(value("vitals")! - hungry)).toBeLessThan(0.1);
-  });
-
-  it("pain is the recent sting: it jumps on a hurt and fades over about 10 seconds; hurt is the standing level", async () => {
-    const { tick, value } = medulla();
-    await tick();
-    await tick({ health: 0.8 });
-    expect(value("pain")).toBeCloseTo(0.6);
-    expect(value("hurt")).toBeCloseTo(0.2);
-    await tick({ health: 0.8 }, 10_000);
-    expect(value("pain")).toBeLessThan(0.05);
-    expect(value("hurt")).toBeCloseTo(0.2);
-  });
-
-  it("leaves out cold when the body cannot feel it", async () => {
-    const { tick, value } = medulla({ vitals: () => ({ health: 1, air: 0, hunger: 0, sick: 0, tired: 0, reserve: 1 }) });
-    await tick();
-    expect(value("cold")).toBeUndefined();
-    expect(value("vitals")).toBe(1);
-  });
-
-  it("after a death every vital sign starts from the fresh body's values", async () => {
+  it("hurt reflects standing missing health, and resets cleanly when a new body spawns whole", async () => {
     const { tick, value } = medulla();
     await tick({ deaths: 0 });
-    await tick({ deaths: 0, health: 0.1, hunger: 0.9, sick: 1 });
-    expect(value("pain")).toBe(1);
-    expect(value("vitals")).toBeLessThan(0.2);
-    // It dies and respawns whole: the old pain does not carry over, and health going back up is not a hurt.
+    await tick({ deaths: 0, health: 0.2, hunger: 0.9, sick: 1 });
+    expect(value("hurt")).toBeCloseTo(0.8);
     await tick({ deaths: 1 });
-    expect([value("pain"), value("hurt"), value("sick"), value("hunger"), value("vitals")]).toEqual([0, 0, 0, 0, 1]);
+    expect([value("hurt"), value("sick"), value("hunger")]).toEqual([0, 0, 0]);
   });
 
   it("shares nothing with sharing off, but still traces the readings", async () => {
@@ -131,23 +81,14 @@ describe("createMedullaRegion", () => {
   });
 
   describe("analgesia", () => {
-    it("scales only the shared pain: the reading, the urges and the other signs see the damage as it is", async () => {
-      let analgesia = 0.7;
+    it("scales only the shared hurt signal: the raw trace and the urges see the damage as it is", async () => {
+      const analgesia = 0.7;
       const starving: ReflexRule = { name: "hurting", kind: "soft", check: (ws) => ((ws.state.data as Partial<Vitals>).health ?? 1) < 0.9 ? { action: { skill: "eat" }, urgency: 0.8, reason: "hurt" } : null };
       const { tick, value } = medulla({ analgesiaOf: () => analgesia, urges: [starving] });
-      await tick();
-      const out = await tick({ health: 0.7 });
-      expect((out.trace?.vitals as { pain: number }).pain).toBeCloseTo(0.9);
-      expect(value("pain")).toBeCloseTo(0.9 * 0.3);
-      expect(out.trace?.painDulled).toMatchObject({ analgesia: 0.7 });
-      expect(value("hurt")).toBeCloseTo(0.3);
-      expect(out.proposals).toMatchObject([{ action: { skill: "eat" }, urgency: 0.8 }]);
-      // Once the analgesia has gone, what is left of the pain is felt in full.
-      analgesia = 0;
-      const after = await tick({ health: 0.7 }, 1000);
-      expect(value("pain")).toBeCloseTo((after.trace?.vitals as { pain: number }).pain);
-      expect(value("pain")).toBeGreaterThan(0.5);
-      expect(after.trace?.painDulled).toBeUndefined();
+      const out = await tick({ health: 0.4 });
+      expect((out.trace?.vitals as { hurt: number }).hurt).toBeCloseTo(0.6);
+      expect(value("hurt")).toBeCloseTo(0.6 * 0.3);
+      expect(out.proposals[0]?.urgency).toBeCloseTo(0.8);
     });
   });
 });

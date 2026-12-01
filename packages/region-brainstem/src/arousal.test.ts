@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { asleepLevel, bandOf, depthOf, rateOf, restful, sleepDrive, sleepyOf, stepArousal, targetOf, wakeDrive, wakes } from "./arousal.js";
 
-const calm = { alarm: 0, threat: 0, startle: 0, pain: 0, urge: 0 };
+const calm = { alarm: 0, threat: 0, startle: 0, hurt: 0, urge: 0 };
 /** Runs arousal toward a target for some seconds, half a second at a time. */
 const run = (from: number, target: number, seconds: number, groggy = false) => {
   let a = from;
@@ -10,10 +10,10 @@ const run = (from: number, target: number, seconds: number, groggy = false) => {
 };
 
 describe("wakeDrive", () => {
-  it("is the largest of alarm, threat, startle, pain and urge, and says which", () => {
+  it("is the largest of alarm, threat, startle, hurt and urge, and says which", () => {
     expect(wakeDrive(calm)).toEqual({ value: 0, by: "nothing" });
     expect(wakeDrive({ ...calm, alarm: 0.4, urge: 0.7 })).toEqual({ value: 0.7, by: "urge" });
-    expect(wakeDrive({ ...calm, threat: 1, pain: 0.5 }).value).toBe(1);
+    expect(wakeDrive({ ...calm, threat: 1, hurt: 0.5 }).value).toBe(1);
   });
   it("adds a little for novelty and for a demanding skill", () => {
     expect(wakeDrive({ ...calm, novel: true })).toEqual({ value: 0.15, by: "novelty" });
@@ -31,14 +31,12 @@ describe("the arousal level", () => {
     expect(run(0.9, 0.5, 2)).toBeGreaterThan(0.75);
     expect(run(0.9, 0.5, 20)).toBeLessThan(0.53);
   });
-  it("sleep pressure at night lowers it; by day it lowers it less", () => {
-    const tired = 0.4;
+  it("sleep pressure at night lowers it; by day it stays at resting", () => {
     const still = { safe: true, idle: true, recovering: false };
-    const night = targetOf(0, sleepDrive(sleepyOf(tired, true, false), restful({ ...still, night: true })));
-    const day = targetOf(0, sleepDrive(sleepyOf(tired, false, false), restful({ ...still, night: false })));
-    expect(night).toBeLessThan(0.2);
-    expect(day).toBeGreaterThan(night + 0.2);
-    expect(day).toBeLessThan(0.5);
+    const night = targetOf(0, sleepDrive(sleepyOf(true, false), restful({ ...still, night: true })));
+    const day = targetOf(0, sleepDrive(sleepyOf(false, false), restful({ ...still, night: false })));
+    expect(night).toBeLessThan(0.25);
+    expect(day).toBe(0.5);
   });
   it("names its bands", () => {
     expect([0.05, 0.2, 0.5, 0.8, 0.95].map(bandOf)).toEqual(["asleep", "drowsy", "awake", "alert", "over-aroused"]);
@@ -50,12 +48,12 @@ describe("the arousal level", () => {
 });
 
 describe("sleepyOf", () => {
-  it("is tiredness raised at night and lowered by day, and none while danger is coming", () => {
-    expect(sleepyOf(0.33, true, false)).toBeCloseTo(0.68);
-    expect(sleepyOf(0.33, false, false)).toBeCloseTo(0.13);
-    expect(sleepyOf(0, true, false)).toBeLessThan(0.5);
-    expect(sleepyOf(0.9, true, true)).toBe(0);
-    expect(sleepyOf(0.33, true, false, 0)).toBe(0);
+  it("rises over dusk/night, is 0 by day, and is 0 while danger is coming", () => {
+    expect(sleepyOf(true, false)).toBeCloseTo(0.68);
+    expect(sleepyOf(0.5, false)).toBeCloseTo(0.34);
+    expect(sleepyOf(false, false)).toBe(0);
+    expect(sleepyOf(true, true)).toBe(0);
+    expect(sleepyOf(true, false, 0)).toBe(0);
   });
 });
 

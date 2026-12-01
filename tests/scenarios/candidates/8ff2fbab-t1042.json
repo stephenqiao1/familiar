@@ -1,0 +1,226 @@
+{
+  "name": "8ff2fbab-t1042",
+  "role": "miner",
+  "source": {
+    "log": "logs/miner-2026-11-07T18-23-47.301Z.jsonl",
+    "tick": 1042,
+    "runId": "8ff2fbab-dd9a-46d9-b2b1-ba2db9a8fd0f",
+    "reason": "3 tick(s) before death (was shot by Pillager)"
+  },
+  "logged": {
+    "action": {
+      "skill": "flee"
+    },
+    "ruleFired": "safety_low_health"
+  },
+  "tick": {
+    "tick": 1042,
+    "timestamp": 1794076347618,
+    "state": {
+      "schemaVersion": 3,
+      "tick": 4486,
+      "timestamp": 1794076347612,
+      "data": {
+        "summary": "Health critical (1/20), pillager close (8 blocks), 0% inventory, 137 blocks from base, unarmed, no pickaxe, doing nothing",
+        "time": {
+          "isNight": false,
+          "lightLevel": 13
+        },
+        "self": {
+          "health": 1,
+          "food": 17,
+          "heldItem": null,
+          "bestWeapon": null,
+          "pickaxeDurabilityPct": null,
+          "inventoryFullPct": 0,
+          "torches": 0,
+          "foodItems": 0,
+          "oreItems": 0,
+          "distanceToBase": 137
+        },
+        "nearby": {
+          "ores": [
+            {
+              "id": "pos:128,66,14",
+              "type": "copper_ore",
+              "dist": 9
+            },
+            {
+              "id": "pos:133,64,9",
+              "type": "coal_ore",
+              "dist": 9
+            },
+            {
+              "id": "pos:143,68,11",
+              "type": "copper_ore",
+              "dist": 9
+            },
+            {
+              "id": "pos:132,64,9",
+              "type": "coal_ore",
+              "dist": 10
+            },
+            {
+              "id": "pos:133,64,8",
+              "type": "coal_ore",
+              "dist": 10
+            },
+            {
+              "id": "pos:131,64,9",
+              "type": "coal_ore",
+              "dist": 10
+            },
+            {
+              "id": "pos:132,64,8",
+              "type": "coal_ore",
+              "dist": 10
+            },
+            {
+              "id": "pos:133,63,9",
+              "type": "coal_ore",
+              "dist": 10
+            },
+            {
+              "id": "pos:134,64,7",
+              "type": "coal_ore",
+              "dist": 10
+            },
+            {
+              "id": "pos:131,64,8",
+              "type": "coal_ore",
+              "dist": 11
+            }
+          ],
+          "hazards": [],
+          "mobs": [
+            {
+              "id": "entity:6884",
+              "type": "pillager",
+              "dist": 8,
+              "hostile": true
+            },
+            {
+              "id": "entity:7006",
+              "type": "sheep",
+              "dist": 20,
+              "hostile": false
+            }
+          ],
+          "nearestHostile": 8,
+          "nearestLava": null
+        },
+        "current": null
+      }
+    },
+    "currentBefore": null,
+    "questions": [],
+    "answers": [],
+    "encodeMs": 6.384459000022616,
+    "engineLatencyMs": 0,
+    "engineSkipped": true,
+    "callsThisHour": 590,
+    "intervalMs": 500,
+    "observation": {
+      "observationVersion": 1,
+      "source": "live",
+      "tick": 4486,
+      "timestamp": 1794076347612,
+      "time": {
+        "isDay": true,
+        "lightLevel": 13
+      },
+      "self": {
+        "health": 1,
+        "food": 17,
+        "heldItem": null,
+        "items": [],
+        "distanceToBase": 137.1
+      },
+      "ores": [
+        {
+          "id": "pos:128,66,14",
+          "type": "copper_ore",
+          "dist": 9.2
+        },
+        {
+          "id": "pos:133,64,9",
+          "type": "coal_ore",
+          "dist": 9.4
+        },
+        {
+          "id": "pos:143,68,11",
+          "type": "copper_ore",
+          "dist": 9.4
+        },
+        {
+          "id": "pos:132,64,9",
+          "type": "coal_ore",
+          "dist": 9.6
+        },
+        {
+          "id": "pos:133,64,8",
+          "type": "coal_ore",
+          "dist": 9.9
+        },
+        {
+          "id": "pos:131,64,9",
+          "type": "coal_ore",
+          "dist": 10
+        },
+        {
+          "id": "pos:132,64,8",
+          "type": "coal_ore",
+          "dist": 10.1
+        },
+        {
+          "id": "pos:133,63,9",
+          "type": "coal_ore",
+          "dist": 10.2
+        },
+        {
+          "id": "pos:134,64,7",
+          "type": "coal_ore",
+          "dist": 10.3
+        },
+        {
+          "id": "pos:131,64,8",
+          "type": "coal_ore",
+          "dist": 10.5
+        }
+      ],
+      "hazards": [],
+      "mobs": [
+        {
+          "id": "entity:6884",
+          "type": "pillager",
+          "dist": 7.7,
+          "hostile": true
+        },
+        {
+          "id": "entity:7006",
+          "type": "sheep",
+          "dist": 20.1,
+          "hostile": false
+        }
+      ],
+      "current": null
+    },
+    "action": {
+      "skill": "flee"
+    },
+    "ruleFired": "safety_low_health",
+    "skillEvents": [
+      {
+        "skill": "flee",
+        "type": "started",
+        "timestamp": 1794076347618
+      },
+      {
+        "skill": "flee",
+        "type": "done",
+        "timestamp": 1794076347618
+      }
+    ]
+  },
+  "expect": null
+}
