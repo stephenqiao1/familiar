@@ -5,7 +5,8 @@ import { breakBlock } from "./break-block.js";
 import { close } from "./close.js";
 import { craft } from "./craft.js";
 import { dropItem } from "./drop-item.js";
-import { equip } from "./equip.js";
+import { equip, doEquip, doEquipSlot, type EquipSlot } from "./equip.js";
+import { doOpenFurnace, doPutFurnaceFuel, doPutFurnaceInput, doTakeFurnaceOutput, type OpenFurnace } from "./furnace.js";
 import { hit } from "./hit.js";
 import { jump } from "./jump.js";
 import { lookAt } from "./look-at.js";
@@ -27,6 +28,8 @@ import { useOn } from "./use-on.js";
  * reason, and reports what it changed. Learned skills are chains of these. Reflexes can always
  * use them; they are off the decision menu unless --primitives is given.
  */
+export { doEquip, doEquipSlot, type EquipSlot, doOpenFurnace, doPutFurnaceFuel, doPutFurnaceInput, doTakeFurnaceOutput, type OpenFurnace };
+
 export const primitives: Skill<MinecraftCtx>[] = [
   // head
   lookAt, turn,

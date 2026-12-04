@@ -39,12 +39,29 @@ export function playerInstinct<Ctx>(skills: Skill<Ctx>[], ctx: Ctx, widen: (ws: 
       const told = ws.view(INSTINCT);
       if (!minecraftDataOf(told)) return [];
       return playerQuestions({
-        nextAction: buildActionQuestion(menuNow(), ctx, withCloserLook(withGoal(PLAYER_CONTEXT, ws, feedback ? feedback.goal : ws.goal, feedback?.step?.text), ws), ws.current?.skill),
+        nextAction: buildActionQuestion(
+          menuNow(),
+          ctx,
+          withCloserLook(withGoal(withNeeds(PLAYER_CONTEXT, ws), ws, feedback ? feedback.goal : ws.goal, feedback?.step?.text), ws),
+          ws.current?.skill,
+        ),
         target: buildTargetQuestion(thingsInView(told).map((t) => t.id)),
       });
     },
     toProposals: (answers, ws) => actionProposal(answers, { acceptsTarget, ...(narrow(ws) ? NARROW : widen(ws) ? WIDE : {}) }),
   };
+}
+
+/** Appends pressing hypothalamic drives so subcortical instinct acts on unmet Survival needs even before a cortical plan arrives. */
+export function withNeeds(context: string, ws: Workspace): string {
+  const readings = (ws.needs?.readings ?? []).filter((r) => r.pressing >= 0.25 && r.name !== "affiliation" && r.name !== "novelty");
+  if (readings.length === 0) return context;
+  const summary = [...readings]
+    .sort((a, b) => b.pressing - a.pressing)
+    .slice(0, 4)
+    .map((r) => `${r.name} (${r.pressing.toFixed(2)})`)
+    .join(", ");
+  return `${context}\nUnmet needs pressing now: ${summary}. Prefer an active skill that relieves them (e.g. harvest, craft_item, place_fixture, smelt, eat, collect_drops) over idle.`;
 }
 
 /** The context, plus one line when the eye has been caught by something small on the ground that is worth a closer look (the colliculus's lean). */

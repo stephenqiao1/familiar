@@ -6,11 +6,11 @@ Background notes pairing the neuroscience and anthropology behind Familiar with 
 
 ![Familiar system diagram](system-diagram.svg)
 
-Early core overview diagram; see [../brain.md](../brain.md) for the complete regional architecture.
+Complete 26-region overview diagram; see [../brain.md](../brain.md) for the full execution order and workspace contracts, or read the compiled PDF volumes ([../familiar-theoretical-foundations.pdf](../familiar-theoretical-foundations.pdf) and [../familiar-system-and-implementation.pdf](../familiar-system-and-implementation.pdf)).
 
 ## Brain regions
 
-Fourteen chapters covering the regional overview, five neuromodulator modules (`dopamine`, `serotonin`, `noradrenaline`, `acetylcholine`, `oxytocin`), and every subcortical and cortical region through the frontopolar cortex and temporoparietal junction.
+Fifteen chapters covering the regional overview, five neuromodulator modules (`dopamine`, `serotonin`, `noradrenaline`, `acetylcholine`, `oxytocin`), and every subcortical and cortical region through the frontopolar cortex, temporoparietal junction, and Broca–Wernicke language areas.
 
 | # | Page |
 |---|---|
@@ -28,6 +28,7 @@ Fourteen chapters covering the regional overview, five neuromodulator modules (`
 | 12 | [Prefrontal cortex](brain-regions/12-prefrontal-cortex.md) |
 | 13 | [Frontopolar cortex (greatly enlarged)](brain-regions/13-frontopolar-cortex.md) |
 | 14 | [Temporoparietal junction and the social brain](brain-regions/14-temporoparietal-junction.md) |
+| 15 | [Language areas (Broca's and Wernicke's)](brain-regions/15-language-areas.md) |
 
 ## Interactive visualiser
 

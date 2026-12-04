@@ -6,9 +6,16 @@ import { primitive } from "./primitive.js";
 
 type Recipe = ReturnType<Bot["recipesFor"]>[number];
 
-/** Makes one batch of a recipe, at a crafting table if it needs one. */
+async function syncPlayerInventory(bot: Bot): Promise<void> {
+  if (bot.currentWindow) return;
+  await (bot as unknown as { _syncWindow?: (w: unknown) => Promise<void> })._syncWindow?.(bot.inventory);
+}
+
+/** Makes one batch of a recipe, at a crafting table if it needs one (syncing 1.21.9+ player inventory stateId before and after). */
 export async function doCraft(bot: Bot, recipe: Recipe, table: Block | null): Promise<void> {
+  await syncPlayerInventory(bot);
   await bot.craft(recipe, 1, table ?? undefined);
+  await syncPlayerInventory(bot);
 }
 
 /** The crafting table within reach, or null. */

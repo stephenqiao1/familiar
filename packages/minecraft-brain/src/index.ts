@@ -25,7 +25,7 @@ export { CONTACT_DISTANCE, couldHarm, ENGAGED_DISTANCE, FAR_DISTANCE, sizeUp, ty
 export { effortSpent } from "./effort-spent.js";
 export { madeProgress } from "./progress.js";
 export { bodyNeeds, livesOf, needsNow, playerDayTime, playerNeeds, sayNeed, socialNeeds, TARGET_ADJUSTMENTS } from "./needs.js";
-export { curiosity, newLife, playerRewards, sleptThroughNight } from "./rewards.js";
+export { curiosity, newLife, playerRewards, sleptThroughNight, toolTierUpgraded } from "./rewards.js";
 export { describeSituation, type Storage } from "./situation.js";
 export { situationOf } from "./situation-labels.js";
 export { createScan, featuresOf, headFree, perceptsOf, playerColliculus, usesNothing, type Physical } from "./colliculus.js";

@@ -34,6 +34,7 @@ export function describeSituation<Ctx>(ws: Workspace, skills: Skill<Ctx>[], stor
       ...(feels ? [`Feels: ${feels}.`] : []),
       self.health === undefined ? `Carrying ${self.foodItems} food items.` : `Health ${self.health}/20, food ${self.food}/20 (${self.foodItems} food items).`,
       `Holding ${self.heldItem ?? "nothing"}; best weapon ${self.bestWeapon ?? "none"}.`,
+      `Tools carried: ${describeTools(self.inventory)}.`,
       `At ${self.position.x},${self.position.y},${self.position.z} in ${self.dimension}. Inventory ${self.inventoryFullPct}% full, ${self.distanceToBase} blocks from base.`,
       `Carrying: ${counts(self.inventory)}.`,
       `It is ${time.isNight ? "night" : "day"}, light level ${time.lightLevel}.`,
@@ -76,4 +77,28 @@ function counts(items: Record<string, number>): string {
 function list(items: Nearby[], full = false): string {
   if (!items.length) return "none";
   return full ? items.map((i) => `${i.type} (${i.id}) at ${i.dist}`).join(", ") : items.slice(0, 5).map((i) => `${i.type} at ${i.dist}`).join(", ");
+}
+
+const PROGRESSION_KINDS = ["pickaxe", "axe", "sword", "shovel"] as const;
+const TIER_RANK: Record<string, number> = { wooden: 0, golden: 1, stone: 2, iron: 3, diamond: 4, netherite: 5 };
+
+function describeTools(inv: Record<string, number>): string {
+  const best: string[] = [];
+  const missing: string[] = [];
+  for (const kind of PROGRESSION_KINDS) {
+    let topName: string | null = null;
+    let topRank = -1;
+    for (const [name, count] of Object.entries(inv)) {
+      if (count <= 0 || !name.endsWith(`_${kind}`)) continue;
+      const rank = TIER_RANK[name.slice(0, -kind.length - 1)] ?? 0;
+      if (rank > topRank) {
+        topRank = rank;
+        topName = name;
+      }
+    }
+    if (topName) best.push(topName);
+    else missing.push(kind);
+  }
+  const have = best.length ? best.join(", ") : "none";
+  return missing.length ? `${have} (missing: ${missing.join(", ")})` : have;
 }

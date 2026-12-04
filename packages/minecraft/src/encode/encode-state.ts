@@ -6,7 +6,7 @@ import type { Hurt } from "../pain.js";
 import { balanceSense } from "./balance.js";
 import { encodeSelf } from "./encode-self.js";
 import { gazeOf, heardThings, peerLookingAt, positionOf, sighted, suddenThings, unseenHostileHeard } from "./perceive.js";
-import { lightAt } from "./bearing.js";
+import { blockLightAt, lightAt } from "./bearing.js";
 import type { Senses } from "../senses.js";
 import { dangerAlong, headInBlock, touchingOf } from "./touching.js";
 import { scanHazards } from "./scan-hazards.js";
@@ -121,8 +121,9 @@ function nightProgressFrom(dayTick: number | undefined, isNight: boolean): { nig
 }
 
 function encodeTime(bot: EncodableBot, now: number): MinecraftStateData["time"] {
-  const feetBlock = bot.blockAt(bot.entity.position.floored());
-  const blockLight = feetBlock?.light ?? 0;
+  const feetPos = bot.entity.position.floored();
+  const feetBlock = bot.blockAt(feetPos);
+  const blockLight = blockLightAt(bot, feetPos);
   if (bot.time.timeOfDay === undefined) {
     return { isNight: !bot.time.isDay, lightLevel: lightLevel(bot), blockLight };
   }

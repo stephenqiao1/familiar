@@ -81,4 +81,15 @@ describe("the player's conditions", () => {
     for (const form of conditions.forms) expect(note).toContain(form);
     expect(note).toContain("Needs: food_bar, hunger.");
   });
+
+  it("supports Survival item and block family aliases across wood, tools, beds, trees, ores, and furnaces", () => {
+    expect(holds("carrying 4 log", { self: { inventory: { oak_log: 2, birch_log: 2 } } })).toBe(true);
+    expect(holds("carrying 4 log", { self: { inventory: { oak_log: 3 } } })).toBe(false);
+    expect(holds("carrying 1 pickaxe", { self: { inventory: { wooden_pickaxe: 1 } } })).toBe(true);
+    expect(holds("carrying 1 bed", { self: { inventory: { red_bed: 1 } } })).toBe(true);
+    expect(holds("carrying 2 cooked_food", { self: { inventory: { cooked_beef: 1, bread: 1 } } })).toBe(true);
+    expect(holds("sees tree", { nearby: { blocks: [{ id: "pos:2,64,0", type: "spruce_log", dist: 2 }] } })).toBe(true);
+    expect(holds("sees ore", { nearby: { blocks: [{ id: "pos:4,62,0", type: "deepslate_iron_ore", dist: 4 }] } })).toBe(true);
+    expect(holds("within 3 of furnace", { nearby: { blocks: [{ id: "pos:2,64,0", type: "smoker", dist: 2 }] } })).toBe(true);
+  });
 });

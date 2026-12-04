@@ -9,7 +9,9 @@ export const PLAYER_CONTEXT =
   "The player is a Minecraft bot. Staying alive comes first: when a hostile mob that can reach " +
   "the player is within 8 blocks, attack it (if healthy and armed) or flee before doing anything " +
   "else. Do not flee from or attack a hostile mob that is more than 8 blocks away or cannot reach " +
-  "the player: it only needs watching, so keep doing what you were doing.";
+  "the player: it only needs watching, so keep doing what you were doing. " +
+  "In survival, progress like a real player: harvest logs/stone/ores/crops, craft_item tools/torches/camp blocks, " +
+  "place_fixture torches/campfire/bed/chest/furnace, smelt raw ores and meat, equip_gear armor/shield, and collect_drops on the ground.";
 
 export const IN_DANGER: Question = {
   kind: "noul",

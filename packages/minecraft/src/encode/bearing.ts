@@ -1,5 +1,6 @@
 import type { Vec3 } from "vec3";
 import type { EncodableBot } from "./encodable-bot.js";
+import { scanBlocks } from "./scan-blocks.js";
 import type { Bearing } from "./state-data.js";
 
 export type { Bearing };
@@ -28,11 +29,65 @@ export function elevationOf(eyes: Vec3, to: Vec3): number {
   return Math.round((Math.atan2(to.y - eyes.y, flat) * 180) / Math.PI) || 0;
 }
 
+const EMITTED_LIGHT: Record<string, number> = {
+  campfire: 15,
+  lantern: 15,
+  glowstone: 15,
+  shroomlight: 15,
+  jack_o_lantern: 15,
+  sea_lantern: 15,
+  torch: 14,
+  wall_torch: 14,
+  end_rod: 14,
+  furnace: 13,
+  smoker: 13,
+  blast_furnace: 13,
+  soul_torch: 10,
+  soul_wall_torch: 10,
+  soul_lantern: 10,
+  soul_campfire: 10,
+  redstone_torch: 7,
+};
+const LIT_DEPENDENT = new Set(["campfire", "soul_campfire", "furnace", "smoker", "blast_furnace", "redstone_torch"]);
+const FURNACE_EMITTERS = new Set(["furnace", "smoker", "blast_furnace"]);
+const isLightEmitter = (name: string): boolean => name in EMITTED_LIGHT;
+
+/**
+ * Effective block light at `at`, combining chunk light with nearby unoccluded light emitters
+ * (Vanilla 1.21+ servers do not send `update_light` packets for single-block torch/campfire placements).
+ */
+export function blockLightAt(bot: EncodableBot, at: Vec3): number {
+  const p = at.floored();
+  const block = bot.blockAt(p);
+  if (!block) return 0;
+  let best = block.light;
+  if (best >= 14) return best;
+  if (Array.isArray(bot.registry?.blocksArray) && bot.registry.blocksArray.length > 0 && typeof bot.world?.getBlockStateId === "function") {
+    for (const src of scanBlocks(bot, isLightEmitter, 8, 12)) {
+      const sb = bot.blockAt(src);
+      if (!sb) continue;
+      const baseLum = EMITTED_LIGHT[sb.name] ?? 0;
+      if (baseLum <= best) continue;
+      if (LIT_DEPENDENT.has(sb.name)) {
+        const lit = sb.getProperties?.()?.lit;
+        if (FURNACE_EMITTERS.has(sb.name) ? lit !== true : lit === false) continue;
+      }
+      const manhattan = Math.abs(src.x - p.x) + Math.abs(src.y - p.y) + Math.abs(src.z - p.z);
+      const level = baseLum - manhattan;
+      if (level <= best) continue;
+      if (manhattan <= 1 || clearLine(bot, src.offset(0.5, 0.5, 0.5))) {
+        best = level;
+      }
+    }
+  }
+  return best;
+}
+
 /** The brighter of block light and sky light at a point, 0 to 15: sky light is dimmed at night the way the game dims it. Unloaded: 0. */
 export function lightAt(bot: EncodableBot, at: Vec3): number {
   const block = bot.blockAt(at.floored());
   if (!block) return 0;
-  return Math.max(block.light, block.skyLight - (bot.time.isDay ? 0 : NIGHT_SKY_DIMMING), 0);
+  return Math.max(blockLightAt(bot, at), block.skyLight - (bot.time.isDay ? 0 : NIGHT_SKY_DIMMING), 0);
 }
 const NIGHT_SKY_DIMMING = 11;
 

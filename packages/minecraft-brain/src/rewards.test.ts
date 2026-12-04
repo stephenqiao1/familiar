@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import type { MinecraftStateData } from "@familiar/minecraft";
 import { fakeState, type StatePatch } from "./state.test-helper.js";
 import { danger, foodBar, foodStock, health, nightLight, playerNeeds, tools, torches } from "./needs.js";
-import { curiosity, died, playerRewards, newLife, skillFailed, sleptThroughNight } from "./rewards.js";
+import { curiosity, died, playerRewards, newLife, skillFailed, sleptThroughNight, toolTierUpgraded } from "./rewards.js";
 import { createNoveltyMemory, needChangeReward } from "@familiar/neuromodulators";
 import { readNeeds, type Need } from "@familiar/region-hypothalamus";
 import type { State } from "@familiar/contracts";
@@ -176,5 +176,17 @@ describe("player rewards", () => {
 
   it("ignores states that are not Minecraft states", () => {
     expect(asRule(foodBar).check({ before: { ...state(), schemaVersion: 1 }, after: state(), events: [] })).toBeNull();
+  });
+
+  it("rewards upgrading a carried tool to a higher material tier without double-paying the first tool", () => {
+    expect(check(toolTierUpgraded, {}, { self: { inventory: { wooden_pickaxe: 1 } } })).toBeNull();
+    expect(
+      check(
+        toolTierUpgraded,
+        { self: { inventory: { wooden_pickaxe: 1 } } },
+        { self: { inventory: { wooden_pickaxe: 1, stone_pickaxe: 1 } } },
+        [event("craft_item", "done")],
+      ),
+    ).toEqual({ amount: 0.25, reason: "upgraded pickaxe to stone", skill: "craft_item" });
   });
 });

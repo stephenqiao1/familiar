@@ -1,6 +1,6 @@
 import { createNoveltyRule, type NoveltyMemory, type Reward, type RewardMoment, type RewardRule } from "@familiar/neuromodulators";
 import { newPlace, noticedIn } from "./cues.js";
-import type { MinecraftStateData } from "@familiar/minecraft";
+import { bestCarriedToolTier, type MinecraftStateData, type ToolKind } from "@familiar/minecraft";
 import { minecraftDataOf } from "./read-state.js";
 
 // The things that happen to the player and count as a reward or a cost: dying, a failed skill, a
@@ -69,14 +69,34 @@ export const skillFailed = rule("skill_failed", "progress", (_a, _b, { events })
   events.filter((e) => e.type === "failed" && !NEVER_STARTED.has(e.reason ?? "")).map((e) => ({ amount: FAILED_SKILL_PENALTY, reason: `${e.skill} failed`, skill: e.skill })),
 );
 
-// TODO(dopamine): rewards to add once the bot can see or do these things:
-// - Progress: a planner sub-goal finished (goals have no "step done" yet); a new tool tier;
-//   an advancement unlocked (Mineflayer has no advancement event).
-// - Curiosity: first time seeing a structure (structures can't be detected yet).
-// - Social: a trade completed; help given or received; a friendly chat. No such skills yet.
-//
-// Wasted time is not a rule here: the dopamine region charges a skill that ended having earned
-// less than the work it took, using the effort measured in effort-spent.ts.
+const UPGRADE_KINDS: readonly ToolKind[] = ["pickaxe", "sword", "axe", "shovel"];
+const TIER_NAMES = ["wooden", "stone", "iron", "diamond", "netherite"] as const;
+const TIER_UPGRADE_REWARD = 0.25;
+
+function inventoryItemsOf(d: MinecraftStateData): { name: string }[] {
+  return Object.entries(d.self.inventory)
+    .filter(([, count]) => count > 0)
+    .map(([name]) => ({ name }));
+}
+
+/** Upgrading an existing carried tool kind to a strictly higher material tier (wood -> stone -> iron -> diamond -> netherite). */
+export const toolTierUpgraded = rule("tool_tier_upgraded", "progress", (a, b, moment) => {
+  if (newLife(moment)) return null;
+  const [beforeItems, afterItems] = [inventoryItemsOf(a), inventoryItemsOf(b)];
+  const craftedDone = moment.events.some((e) => e.skill === "craft_item" && e.type === "done");
+  const rewards: Reward[] = [];
+  for (const kind of UPGRADE_KINDS) {
+    const [was, now] = [bestCarriedToolTier(beforeItems, kind), bestCarriedToolTier(afterItems, kind)];
+    if (was >= 0 && now > was) {
+      rewards.push({
+        amount: (now - was) * TIER_UPGRADE_REWARD,
+        reason: `upgraded ${kind} to ${TIER_NAMES[now] ?? "better"}`,
+        ...(craftedDone ? { skill: "craft_item" } : {}),
+      });
+    }
+  }
+  return rewards.length ? rewards : null;
+});
 
 /** Every player reward rule without memory, checked every tick. Add `curiosity(memory)` too. The needs are paid for separately (needs.ts). */
-export const playerRewards: RewardRule[] = [sleptThroughNight, died, skillFailed];
+export const playerRewards: RewardRule[] = [sleptThroughNight, died, skillFailed, toolTierUpgraded];

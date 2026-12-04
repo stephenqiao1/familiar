@@ -75,8 +75,12 @@ export const gatherAtHearth: Skill<MinecraftCtx> = {
   description: "Gather beside the nearest lit campfire (or campmate) to share warmth, light and company.",
   parts: ["legs", "hands"],
 
-  canRun(ctx) {
-    return nearestLitHearth(ctx) !== null || nearestPeer(ctx) !== null;
+  canRun(ctx, target) {
+    if (nearestPeer(ctx) !== null) return true;
+    if (nearestLitHearth(ctx) === null) return false;
+    if (target !== undefined) return true;
+    const t = ctx.bot.time;
+    return t ? !t.isDay || (typeof t.timeOfDay === "number" && t.timeOfDay >= 11_800 && t.timeOfDay <= 23_600) : false;
   },
 
   async run(ctx, _target, signal) {

@@ -13,8 +13,15 @@ export function isHostile(entity: { type: string; name?: string | undefined }): 
 /** The closest hostile mob within `maxDistance`, or null. */
 export function nearestHostile(bot: Bot, maxDistance: number): Entity | null {
   const me = bot.entity.position;
-  const mob = bot.nearestEntity((e) => isHostile(e) && e.position.distanceTo(me) <= maxDistance);
-  return mob ?? null;
+  if (typeof bot.nearestEntity === "function") {
+    return bot.nearestEntity((e) => isHostile(e) && e.position.distanceTo(me) <= maxDistance) ?? null;
+  }
+  const all = bot.entities ? Object.values(bot.entities) : [];
+  return (
+    all
+      .filter((e): e is Entity => Boolean(e && isHostile(e) && e.position.distanceTo(me) <= maxDistance))
+      .sort((a, b) => a.position.distanceTo(me) - b.position.distanceTo(me))[0] ?? null
+  );
 }
 
 /** The entity a target string points at, or the nearest hostile within `maxDistance` if there is no target. */

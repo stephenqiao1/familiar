@@ -84,8 +84,8 @@ export function selectionInputs<Ctx>(parts: SelectionParts<Ctx>) {
   return {
     /** What a skill is worth here: its learned benefit against its cost, tilted by the dopamine level. */
     valueOf: (skill: string, ws: Workspace) => skillValue(scorebook.get(situation(ws.state), skill), ws.signals[DOPAMINE_SIGNAL]?.value ?? personality.restingDA),
-    /** The bonus for being the skill already running, while it is getting somewhere. */
-    stayOf: (skill: string) => persistence?.stayBonus(skill, now()) ?? 0,
+    /** The bonus for being the skill already running, while it is getting somewhere (rest uses no body parts and never resists starting an active skill). */
+    stayOf: (skill: string) => (parts.skills.find((s) => s.name === skill)?.parts?.length === 0 ? 0 : (persistence?.stayBonus(skill, now()) ?? 0)),
     /** Searching makes switching easier, settling makes it harder. */
     switchingOf: (ws: Workspace) => switchMarginFactor(ws.signals[SWITCHING_SIGNAL]?.value ?? NEUTRAL_SEARCH),
     /** How strongly the body is asking for something. */

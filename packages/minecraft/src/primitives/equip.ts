@@ -2,7 +2,13 @@ import type { Bot } from "mineflayer";
 import { carriedItem, reasonOf } from "./aim.js";
 import { primitive } from "./primitive.js";
 
+export type EquipSlot = "hand" | "head" | "torso" | "legs" | "feet" | "off-hand";
 type InventoryItem = ReturnType<Bot["inventory"]["items"]>[number];
+
+/** Puts an inventory item in the given equipment slot (default: hand). */
+export async function doEquipSlot(bot: Bot, item: InventoryItem, slot: EquipSlot = "hand"): Promise<void> {
+  await bot.equip(item, slot);
+}
 
 /** Puts an inventory item in the hand. */
 export async function doEquip(bot: Bot, item: InventoryItem): Promise<void> {

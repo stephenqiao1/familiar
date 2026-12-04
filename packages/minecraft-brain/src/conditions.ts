@@ -1,6 +1,6 @@
 import type { State, Workspace } from "@familiar/contracts";
 import { createConditions, type ConditionKind, type Conditions } from "@familiar/neocortex";
-import type { MinecraftStateData } from "@familiar/minecraft";
+import { isBedBlock, isContainer, isHearth, isOre, isTreeLog, type MinecraftStateData } from "@familiar/minecraft";
 import { needsNow } from "./needs.js";
 import { minecraftDataOf } from "./read-state.js";
 
@@ -33,8 +33,54 @@ const NUMBER = "(\\d+(?:\\.\\d+)?)";
 /** A kind of thing or an item, by its game name (spaces read as underscores). */
 const named = (words: string) => words.trim().replace(/ /g, "_");
 
-/** Carrying at least so many of an item. */
-const carrying = kind("carrying <count> <item>", new RegExp(`^carrying (?:at least )?(\\d+) (?:of )?(.+)$`), ([, count, item]) => (data) => (data.self.inventory[named(item!)] ?? 0) >= Number(count));
+const COOKED_FOOD_ITEMS = new Set([
+  "cooked_beef",
+  "cooked_porkchop",
+  "cooked_mutton",
+  "cooked_chicken",
+  "cooked_cod",
+  "cooked_salmon",
+  "baked_potato",
+  "bread",
+]);
+const RAW_FOOD_ITEMS = new Set(["beef", "porkchop", "mutton", "chicken", "cod", "salmon", "potato"]);
+const TOOL_FAMILIES = new Set(["pickaxe", "axe", "sword", "shovel", "hoe"]);
+
+function matchesItemFamily(itemName: string, wanted: string): boolean {
+  if (itemName === wanted) return true;
+  if (wanted === "log" || wanted === "logs" || wanted === "wood") return isTreeLog(itemName);
+  if (wanted === "planks" || wanted === "plank") return itemName.endsWith("_planks");
+  if (TOOL_FAMILIES.has(wanted)) return itemName.endsWith(`_${wanted}`);
+  if (wanted === "bed") return isBedBlock(itemName);
+  if (wanted === "coal") return itemName === "coal" || itemName === "charcoal";
+  if (wanted === "cooked_food" || wanted === "cooked_meat") return COOKED_FOOD_ITEMS.has(itemName);
+  if (wanted === "raw_food" || wanted === "raw_meat") return RAW_FOOD_ITEMS.has(itemName);
+  if (wanted === "armor") {
+    return (
+      itemName === "shield" ||
+      itemName.endsWith("_helmet") ||
+      itemName.endsWith("_chestplate") ||
+      itemName.endsWith("_leggings") ||
+      itemName.endsWith("_boots")
+    );
+  }
+  return false;
+}
+
+function carriedFamilyCount(inv: Record<string, number>, wanted: string): number {
+  let total = 0;
+  for (const [name, count] of Object.entries(inv)) {
+    if (matchesItemFamily(name, wanted)) total += count;
+  }
+  return total;
+}
+
+/** Carrying at least so many of an item (or item family like "log", "planks", "pickaxe", "bed"). */
+const carrying = kind(
+  "carrying <count> <item>",
+  new RegExp(`^carrying (?:at least )?(\\d+) (?:of )?(.+)$`),
+  ([, count, item]) => (data) => carriedFamilyCount(data.self.inventory, named(item!)) >= Number(count),
+);
 
 /** How far the bot is from a position, in blocks. */
 const away = (data: MinecraftStateData, at: { x: number; y: number; z: number }) => Math.hypot(at.x - data.self.position.x, at.y - data.self.position.y, at.z - data.self.position.z);
@@ -60,7 +106,14 @@ function thingsOfKind(ws: Workspace, wanted: string): { dist: number }[] {
   if (!data) return [];
   const { hazards, mobs, blocks, players } = data.nearby;
   if (wanted === "hostile") return mobs.filter((m) => m.hostile);
-  return [...hazards, ...mobs, ...blocks, ...players].filter((t) => t.type === wanted);
+  const all = [...hazards, ...mobs, ...blocks, ...players];
+  if (wanted === "log" || wanted === "tree") return all.filter((t) => isTreeLog(t.type));
+  if (wanted === "ore") return all.filter((t) => isOre(t.type));
+  if (wanted === "bed") return all.filter((t) => isBedBlock(t.type));
+  if (wanted === "furnace") return all.filter((t) => t.type === "furnace" || t.type === "smoker" || t.type === "blast_furnace");
+  if (wanted === "hearth" || wanted === "fire") return all.filter((t) => isHearth(t.type));
+  if (wanted === "container" || wanted === "chest") return all.filter((t) => isContainer(t.type));
+  return all.filter((t) => t.type === wanted);
 }
 
 /** A need (by its name, or by what it is about: every need of that sort) below a level from 0 to 1. */
@@ -100,7 +153,7 @@ export function playerConditions(places: () => NamedPlace[] = () => []): Conditi
 export function conditionsNote(conditions: Conditions, needs: readonly string[]): string {
   return (
     `Conditions (for a step's doneWhen and giveUpWhen, and for what you expect), each written exactly in one of these forms: ${conditions.forms.join("; ")}. ` +
-    `For example: "carrying 3 bread", "within 3 of chest", "within 2 of base chest", "need hunger below 0.3", "time is night", "sees zombie", "not sees zombie". ` +
+    `For example: "carrying 3 bread", "carrying 4 log", "carrying 1 pickaxe", "within 3 of chest", "within 2 of base chest", "need hunger below 0.3", "time is night", "sees tree", "sees zombie", "not sees zombie". ` +
     `Needs: ${needs.join(", ")}. ` +
     // Planners wrote these backwards ("give up when: need health below 0.3" to mean badly hurt), and such a step was given up the tick it began.
     `A need is how hard it presses, from 0 (met) to 1 (desperate), so it is low when all is well: "need hunger below 0.3" is true while the agent is fed, and "not need health below 0.5" is true once it is badly hurt.`

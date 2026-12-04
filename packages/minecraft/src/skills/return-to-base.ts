@@ -3,6 +3,7 @@ import { homeOf } from "../base.js";
 import type { MinecraftCtx } from "../skill-context.js";
 
 const RANGE = 2;
+const ALREADY_HOME = 6;
 
 /** Walks back to within 2 blocks of home (base chest, camp, or bed). */
 export const returnToBase: Skill<MinecraftCtx> = {
@@ -12,8 +13,8 @@ export const returnToBase: Skill<MinecraftCtx> = {
 
   canRun(ctx) {
     const anchor = ctx.base ? (ctx.base.chest ?? ctx.base.camp ?? ctx.base.bed) : null;
-    // Already there: walking back would end at once.
-    return anchor != null && ctx.bot.entity.position.distanceTo(anchor) > RANGE + 1;
+    // Already within camp radius: walking back would interrupt work right beside base.
+    return anchor != null && ctx.bot.entity.position.distanceTo(anchor) > ALREADY_HOME;
   },
 
   async run(ctx, _target, signal) {

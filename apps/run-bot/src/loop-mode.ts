@@ -216,6 +216,9 @@ export async function runLoop(server: ServerArgs, brainArgs: BrainArgs): Promise
     }
   };
   namePlaces();
+  const baseSig = () => JSON.stringify({ chest: base.chest, bed: base.bed, camp: base.camp });
+  let savedBaseSig = baseSig();
+  let syncAdoptedBase = () => {};
   // Learned skills are chains of abilities the bot already has, kept as data; none ship with the bot. A chain may
   // use anything but what only reflexes may use. The bot saves new ones for itself (chunks), and retires those that fail.
   const chainable = minecraftSkills.filter((s) => !s.reflexOnly);
@@ -358,6 +361,14 @@ export async function runLoop(server: ServerArgs, brainArgs: BrainArgs): Promise
     log: (msg) => console.log(`    ${msg}`),
   };
   const storage = { chests: believedChests, baseChest: base.chest ? posId(base.chest) : null };
+  syncAdoptedBase = () => {
+    const next = baseSig();
+    if (next === savedBaseSig) return;
+    savedBaseSig = next;
+    storage.baseChest = base.chest ? posId(base.chest) : null;
+    namePlaces();
+    void saveBase(base, baseFileFor(server.name)).catch(() => {});
+  };
   const cingulateRead = cingulate.gather > 0 && (!brainArgs.regions || brainArgs.regions.includes("cingulate"));
   const leaveStrength = cingulateRead ? cingulate.readers.patience : 0;
   const persistence = createPersistence({
@@ -521,6 +532,7 @@ export async function runLoop(server: ServerArgs, brainArgs: BrainArgs): Promise
     pendingEvents.push(event);
     workspace.addEvent(event);
     persistence.observe(event);
+    syncAdoptedBase();
     logEvent(event);
   };
   const logEvent = (event: SkillEvent) => {
@@ -670,6 +682,7 @@ export async function runLoop(server: ServerArgs, brainArgs: BrainArgs): Promise
           }
         }
       }
+      syncAdoptedBase();
       if (focusSettings.attention > 0) {
         const hitLimit = [nearby.hazards, nearby.mobs, nearby.blocks, nearby.players].some((list) => list.length >= limit);
         swamped = attention.report(hitLimit, Date.now()) ?? swamped;

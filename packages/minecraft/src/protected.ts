@@ -3,4 +3,14 @@ export function isProtectedBlock(name: string): boolean {
   return PROTECTED.has(name) || name.endsWith("_bed");
 }
 
-const PROTECTED = new Set(["chest", "trapped_chest", "barrel", "crafting_table", "furnace", "blast_furnace", "smoker"]);
+const PROTECTED = new Set([
+  "chest",
+  "trapped_chest",
+  "barrel",
+  "crafting_table",
+  "furnace",
+  "blast_furnace",
+  "smoker",
+  "campfire",
+  "soul_campfire",
+]);

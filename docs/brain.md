@@ -3,7 +3,8 @@
 Familiar builds embodied agents whose decisions emerge from independent **regions** (brain parts) rather than scripted loops. Regions never call each other directly. Every region reads from and writes to one shared **workspace** (`Workspace`), and the **basal ganglia** (`Arbiter`) select which proposed actions drive the body and head each tick. Across time, the same architecture scales from individual homeostatic survival to campfire-centered parochial bonding, joint attention, grounded root-word speech, dyadic shared goals, and self-saved routines.
 
 ```
-Workspace (state · views · goal & goals · signals · wants · damped · surprises · attended · needs · place · feeling · trouble · frontopolar · language · social · cortex · recent events)
+Workspace (state · views · goal & goals · signals · wants · damped · surprises · attended
+           needs · place · feeling · trouble · frontopolar · language · social · cortex · events)
    ▲ read/write            ▲ read/write          ▲ read/write
 Spinal cord and brainstem  Instinct (layer 1)    Prefrontal cortex (layer 2)
 (layer 0, every tick)      Jev, every tick       LLM, every 15 s in the background
@@ -85,7 +86,7 @@ All shared brain interfaces live in `packages/contracts/src/brain.ts`.
 | `LADDER` | Ordered cortical hierarchy in `apps/run-bot/src/brain.ts`, lowest first: `["sensory", "instinct", "motor", "prefrontal"]`. `up` flows upward; `feedback` flows downward. |
 | `Feedback` | Top-down cortical message `{ goal, step? }` written by an upper area to guide the area below it (`step` focuses `instinct` when `motor` delegates a step without a named skill). |
 | `Step` | Structured goal step (`{ text, skill?, target?, doneWhen?, giveUpWhen? }`). `goal.steps` stores plain strings; `goal.specs` stores full `Step` objects. |
-| `Condition` | Deterministic workspace predicate (`carrying 3 bread`, `within 3 of chest`, `need safety below 0.5`, `time is day`, `sees zombie`, `not <condition>`), parsed by `createConditions` (`packages/neocortex`) using `packages/minecraft-brain/src/conditions.ts`. |
+| `Condition` | Deterministic workspace predicate (`carrying 3 bread`, `carrying 4 log`, `carrying 1 pickaxe`, `within 3 of chest`, `within 3 of furnace`, `need safety below 0.5`, `time is day`, `sees tree`, `sees zombie`, `not <condition>`), parsed by `createConditions` (`packages/neocortex`) using `packages/minecraft-brain/src/conditions.ts` (including item/block family shorthands across wood species, tool tiers, beds, trees, ores, and workstations). |
 | `HoldBack` | Goal-scoped damping or veto entry `{ name, of?, strength, until?, step?, since? }`. `strength` is `0..1`; `until` is `"step"`, seconds, or omitted (goal lifetime); `of` narrows an ability veto to one target kind. |
 | `Expectation` | Goal-scoped sensory prediction `{ what, when? }` (up to 3 on `goal.expect`), both written as `Condition` strings. `sensory` flags a violation when `when` holds and `what` is false. |
 | `Surprise` | Sensory prediction error `{ what, kind, ids, size, why, at }` (`what` in `"new" \| "missing" \| "changed" \| "expectation"`). Strongest active surprise scales `unexpected`. |
@@ -421,7 +422,7 @@ Non-decider regions read `ws.state` (capped at `NEARBY_CAP = 32` per nearby list
   | `threats` | Hostile mobs or entities sized up by `defence` | `0.45` |
   | `players` | Nearby players | `0.35` |
   | `changes` | Unlisted sudden events (projectiles, block placements/breaks) | `0.35` |
-  | `things` | Chests, ripe crops, bells | `0.30` |
+  | `things` | Chests, hearths, workstations, beds, exposed ores, quota-capped accessible tree logs (`<= 3`) & pickaxe-harvestable stone (`<= 2`), ripe crops, bells | `0.30` |
   | `hazards` | Lava, fire, steep drops, blocks known to hurt | `0.30` |
   | `sounds` | Entries in `nearby.heard` | `0.30` |
   | `creatures` | Passive/neutral mobs | `0.25` |
@@ -457,7 +458,7 @@ Non-decider regions read `ws.state` (capped at `NEARBY_CAP = 32` per nearby list
 - **Spatial fields on mobs, players, and listed blocks:** `bearing` (`{ side: "ahead" \| "left" \| "right" \| "behind", angle }` in degrees, left `+`), `seen` (`±110°` horizontal, `±30°` fovea), `closing` & `speed` (own movement in blocks/s, discounting the bot's own walking), `elevation` (degrees from eye height `1.6 m`), `height`, and `light` (`0..15`).
 - **`nearby.sudden`:** `appeared`, `started_moving`, `changed` (block placed/broken/toggled `<= 8` blocks), `looming` (`closing >= 4` blocks/s or incoming projectile).
 - **`nearby.heard` & `nearby.spoken`:** Last `2 s` of reliable 1.21.11 sound categories (`explosion`, `thunder`, `hurt`, `door`, `shot`, generic `sound` with `{ type, bearing, dist, position, loudness }`), `unseenHostileHeard` (`presence` within `8` blocks as a footsteps stand-in), and `nearby.spoken` (player chat heard only within `<= 24` blocks earshot, kept for `12 s` and paired with speaker `pointingAt`).
-- **`time` (`encode-state.ts`):** `isNight`, `lightLevel`, `blockLight`, `dayTick`, and `nightProgress`. Underground (`skyLight == 0`), `dayTick` and `isNight` run on an entrained circadian clock from the last sky-lit reading unless carrying a `clock`.
+- **`time` (`encode-state.ts`, `bearing.ts`):** `isNight`, `lightLevel`, `blockLight` (combining chunk light with unoccluded local light emitters via `blockLightAt`), `dayTick`, and `nightProgress`. Underground (`skyLight == 0`), `dayTick` and `isNight` run on an entrained circadian clock from the last sky-lit reading unless carrying a `clock`.
 - **`self.gaze`:** Nearest seen target within `12°` of centre (or `null`), compass `yaw`, and `pitch`.
 
 ### Salience, priority, fields, and habituation
@@ -732,13 +733,13 @@ Every cortical region implements one 5-port `Area` interface (`packages/neocorte
 | Area | Layer & cadence | `input` | `feedback` in | `up` out | `action` out | `ask` out |
 |---|---|---|---|---|---|---|
 | `sensory` | `0`, every tick | `ws.view("sensory")` (whole) | `goal.expect` | `{ unexpected: Surprise[] }` | — | — |
-| `instinct` | `1`, every tick | `ws.view("instinct")` | `{ goal, step? }` | — | Top Jev/Echo proposals | — |
+| `instinct` | `1`, every tick | `ws.view("instinct")` + `withNeeds(ws.needs)` | `{ goal, step? }` | — | Top Jev/Echo proposals | — |
 | `motor` | `1`, every tick | `ws.state` (full) | `goal`, `stepsDone` | `{ as, step, stuck? }` | Step skill at `<= 0.8` | — |
 | `prefrontal` | `2`, `15 s` (`prefrontal-hold` every tick) | `ws.view("prefrontal")` | — (top) | — | None (`ws.setGoal` only) | `goal.detail` |
 
 ### Checkable steps, conditions, and hold-backs
 
-- **Condition grammar (`packages/minecraft-brain/src/conditions.ts`, `createConditions`):** `carrying <count> <item>`, `within <blocks> of <pos:x,y,z | base | knownPlace | kind>`, `need <name|kind> below <0..1>` (`0` = met, `1` = desperate), `time is day`, `time is night`, `sees <kind>`, and `not <condition>`. Unparseable strings return `null` (`unread` in trace, falling back to planner-judged text steps).
+- **Condition grammar (`packages/minecraft-brain/src/conditions.ts`, `createConditions`):** `carrying <count> <item>` (supporting both exact items and Survival families `log`, `planks`, `pickaxe`/`axe`/`sword`/`shovel`/`hoe`, `bed`, `coal`, `cooked_food`, `raw_food`, `armor`), `within <blocks> of <pos:x,y,z | base | knownPlace | kind>`, `need <name|kind> below <0..1>` (`0` = met, `1` = desperate), `time is day`, `time is night`, `sees <kind>` (including `tree`, `ore`, `bed`, `furnace`, `hearth`, `chest`), and `not <condition>`. Unparseable strings return `null` (`unread` in trace, falling back to planner-judged text steps).
 - **Motor area (`packages/region-motor/src/motor-area.ts`, `step-run.ts`):** Inspects `goal.specs[goal.stepsDone]`:
   - Checkable `doneWhen` + valid `skill`: proposes `skill` at `min(0.8, cortex.motor × goal.priority × plannerWeight)` (`up.as = "skill"`). Calls `ws.finishStep()` the tick `doneWhen` holds (`1` step/tick).
   - Checkable `doneWhen`, no skill: passes `{ index, text }` as `feedback.step` to `instinct` (`up.as = "focus"`).

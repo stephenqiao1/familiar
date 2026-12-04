@@ -5,8 +5,8 @@ import { isUsefulBlock, USEFUL_BLOCK_RADIUS } from "@familiar/minecraft";
 import { WORK_PER_BLOCK } from "./effort-spent.js";
 import { isPerceived, minecraftDataOf } from "./read-state.js";
 
-/** Skills that head toward a thing (take_items only accepts containers). */
-const HEADING_SKILLS = ["go_to", "take_items"];
+/** Skills that head toward a thing (take_items only accepts containers; harvest and smelt accept harvestable blocks and stations). */
+const HEADING_SKILLS = ["go_to", "take_items", "harvest", "smelt"];
 
 /** A block stays where it is, so what is learned about that one is kept; a mob or a player is known only by its kind. */
 const thing = (t: { id: string; type: string }, fixed: boolean): Thing => ({ id: t.id, kind: t.type, ...(fixed ? { fixed } : {}) });

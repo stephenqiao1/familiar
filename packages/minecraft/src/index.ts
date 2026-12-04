@@ -19,7 +19,22 @@ export { connect } from "./connect.js";
 export { encodeState, NEARBY_CAP, SCHEMA_VERSION, type EncodeContext } from "./encode/encode-state.js";
 export type { EncodableBot, EncodableEntity, EncodableItem } from "./encode/encodable-bot.js";
 export { DEFAULT_LIMIT } from "./encode/scan-mobs.js";
-export { CONTAINERS, HEARTHS, isContainer, isHearth, isUsefulBlock, USEFUL_BLOCK_RADIUS } from "./encode/scan-useful-blocks.js";
+export {
+  CONTAINERS,
+  HEARTHS,
+  isBedBlock,
+  isContainer,
+  isHearth,
+  isMineableStone,
+  isOre,
+  isRipeCrop,
+  isTreeLog,
+  isUsefulBlock,
+  isWorkstation,
+  scanUsefulBlocks,
+  USEFUL_BLOCK_RADIUS,
+} from "./encode/scan-useful-blocks.js";
+export { bestCarriedToolTier, bestToolForBlock, canHarvestBlock, type ToolKind } from "./tools.js";
 export { createFirstSeenTracker } from "./encode/first-seen.js";
 export { isSignificantChange } from "./encode/is-significant-change.js";
 export { posId, scanBlocks } from "./encode/scan-blocks.js";
@@ -28,7 +43,19 @@ export type { Danger, Defence, DefenceChoice, DefenceMode, DefenceStage, Minecra
 export { setupBase } from "./setup-base.js";
 export type { MinecraftCtx } from "./skill-context.js";
 export { primitives } from "./primitives/index.js";
-export { aimNow, CHAIN_RUN, menuSkills, minecraftSkills, tidyBody } from "./skills/index.js";
+export {
+  aimNow,
+  CHAIN_RUN,
+  collectDrops,
+  craftItem,
+  equipGear,
+  harvest,
+  menuSkills,
+  minecraftSkills,
+  placeFixture,
+  smelt,
+  tidyBody,
+} from "./skills/index.js";
 export { sleepProblem } from "./skills/sleep.js";
 export { trackSenses, headingFor, type HeardEvent, type Senses } from "./senses.js";
 export { bearingOf, FIELD, sightOf, type Bearing } from "./encode/bearing.js";
