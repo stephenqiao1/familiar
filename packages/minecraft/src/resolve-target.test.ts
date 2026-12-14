@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { Vec3 } from "vec3";
 import { neighbour, stepOf } from "./facing.js";
 import { entity, fakeBot, item } from "./primitives/fake-bot.test-helper.js";
-import { resolveTarget } from "./resolve-target.js";
+import { isOutOfReach, markOutOfReach, normalizeBasePlaceTarget, resolveTarget } from "./resolve-target.js";
 import { parseTarget } from "./target.js";
 
 const resolve = (bot: ReturnType<typeof fakeBot>["bot"], target: string) => resolveTarget(bot, parseTarget(target)!);
@@ -100,5 +100,43 @@ describe("nearest targets respect sight and touch boundaries", () => {
 
     expect(resolve(bot, "nearest:skeleton")).toBeNull();
     expect(resolve(bot, "nearest:zombie")).toEqual({ kind: "entity", entity: visible });
+  });
+
+  it("resolves semantic block families (nearest:log, nearest:ore, nearest:bed) and named base places ('base chest', 'bed', 'base')", () => {
+    const { bot } = fakeBot({
+      blocks: {
+        "3,63,0": "oak_log",
+        "0,63,4": "coal_ore",
+        "-2,63,1": "white_bed",
+      },
+    });
+    expect(resolve(bot, "nearest:log")).toMatchObject({ kind: "block", block: { name: "oak_log", position: new Vec3(3, 63, 0) } });
+    expect(resolve(bot, "nearest:tree")).toMatchObject({ kind: "block", block: { name: "oak_log" } });
+    expect(resolve(bot, "nearest:ore")).toMatchObject({ kind: "block", block: { name: "coal_ore", position: new Vec3(0, 63, 4) } });
+    expect(resolve(bot, "nearest:bed")).toMatchObject({ kind: "block", block: { name: "white_bed", position: new Vec3(-2, 63, 1) } });
+
+    const base = {
+      camp: new Vec3(-8, 68, 16),
+      chest: new Vec3(-8, 68, 16),
+      bed: new Vec3(-6, 68, 14),
+    };
+    expect(normalizeBasePlaceTarget(base, "base chest", "container")).toBe("pos:-8,68,16");
+    expect(normalizeBasePlaceTarget(base, "base", "container")).toBe("pos:-8,68,16");
+    expect(normalizeBasePlaceTarget(base, "bed")).toBe("pos:-6,68,14");
+    expect(normalizeBasePlaceTarget(base, "camp")).toBe("pos:-8,68,16");
+  });
+});
+
+describe("places that could not be got to", () => {
+  it("the nearest of a kind is the nearest not known to be out of reach, for a while", () => {
+    const { bot } = fakeBot({ blocks: { "1,64,0": "oak_log", "8,64,0": "oak_log" } });
+    expect(resolve(bot, "nearest:oak_log")).toMatchObject({ kind: "block", block: { position: new Vec3(1, 64, 0) } });
+    markOutOfReach(bot, new Vec3(1, 64, 0), 1000);
+    expect(isOutOfReach(bot, new Vec3(1, 66, 0), 2000)).toBe(true); // close by it is the same spot
+    expect(isOutOfReach(bot, new Vec3(8, 64, 0), 2000)).toBe(false);
+    expect(isOutOfReach(bot, new Vec3(1, 64, 0), 1000 + 181_000)).toBe(false); // forgotten after a while
+    expect(resolve(bot, "nearest:oak_log")).toMatchObject({ kind: "block", block: { position: new Vec3(1, 64, 0) } }); // (marked long ago by the clock)
+    markOutOfReach(bot, new Vec3(1, 64, 0));
+    expect(resolve(bot, "nearest:oak_log")).toMatchObject({ kind: "block", block: { position: new Vec3(8, 64, 0) } });
   });
 });

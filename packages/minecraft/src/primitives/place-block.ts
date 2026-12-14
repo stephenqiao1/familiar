@@ -25,6 +25,10 @@ export async function doPlace(bot: Bot, against: Block, face: Vec3): Promise<voi
 export async function doPlaceNearby(bot: Bot, item: InventoryItem, twoLong = false): Promise<Vec3> {
   const spot = findPlacementSpot(bot, twoLong);
   if (!spot) throw new Error(`no clear flat ground next to the bot to place ${item.name}`);
+  const occupant = bot.blockAt(spot.target);
+  if (occupant && occupant.name !== "air" && occupant.name !== "cave_air" && typeof bot.dig === "function") {
+    await bot.dig(occupant).catch(() => {});
+  }
   await doEquip(bot, item);
   await doLookAt(bot, spot.target.offset(0.5, 0, 0.5));
   await bot.placeBlock(spot.floor, new Vec3(0, 1, 0));

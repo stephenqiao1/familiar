@@ -5,6 +5,7 @@ import { SCHEMA_VERSION } from "@familiar/minecraft";
 import type { MinecraftStateData } from "@familiar/minecraft";
 import { fakeData } from "./state.test-helper.js";
 import { createChestMemory } from "@familiar/minecraft";
+import { needWordsFor } from "./needs.js";
 import { describeSituation } from "./situation.js";
 import type { ReflexRule } from "@familiar/region-reflex";
 import { drowning, inLavaOrFire, lastStand, playerReflexes } from "./reflexes.js";
@@ -118,7 +119,8 @@ describe("describeSituation", () => {
     expect(plain).not.toContain("entity:0");
     expect(plain).not.toContain("at 8");
     expect(plain).not.toContain("Blocks nearby:");
-    expect(plain).not.toContain("Players nearby:");
+    // Who is about is said at every level of detail (without ids in the plain report).
+    expect(plain).toContain("People nearby: player at 9.");
     expect(plain).not.toContain("Heard nearby:");
 
     const fuller = describeSituation(workspace(d).viewFor("prefrontal"), [], undefined, [], "prefrontal", 1);
@@ -126,7 +128,7 @@ describe("describeSituation", () => {
     expect(fuller).toContain("hostile zombie (entity:5) at 8.");
     expect(fuller).toContain("Blocks nearby: chest (pos:0,63,0) at 2");
     expect(fuller).toContain("chest (pos:5,63,0) at 7.");
-    expect(fuller).toContain("Players nearby: player (entity:42) at 9.");
+    expect(fuller).toContain("People nearby: player (entity:42) at 9.");
     expect(fuller).toContain("Heard nearby: explosion (left, at 14).");
   });
 
@@ -135,9 +137,40 @@ describe("describeSituation", () => {
     chests.remember("pos:9,9,9", { torch: 16 }, 20);
     chests.remember("pos:1,2,3", { bread: 8 }, 10);
     const text = describeSituation(workspace(data()).viewFor("prefrontal"), [], { chests, baseChest: "pos:1,2,3" });
-    expect(text).toContain("Storage (as last seen):\n- base chest pos:1,2,3: 8 bread\n- chest pos:9,9,9: 16 torch");
+    expect(text).toContain("Storage (each chest stands where it is listed; as last seen):\n- base chest pos:1,2,3 (opened 0 s ago): 8 bread\n- chest pos:9,9,9 (opened 0 s ago): 16 torch");
     const noBase = describeSituation(workspace(data()).viewFor("prefrontal"), [], { chests, baseChest: null });
-    expect(noBase).toContain("Storage (as last seen):\n- chest pos:9,9,9: 16 torch\n- chest pos:1,2,3: 8 bread");
+    expect(noBase).toContain("- chest pos:9,9,9 (opened 0 s ago): 16 torch\n- chest pos:1,2,3 (opened 0 s ago): 8 bread");
+    expect(noBase).not.toContain("Inedible bad foods");
     expect(describeSituation(workspace(data()).viewFor("prefrontal"), [], { chests: createChestMemory(), baseChest: "pos:1,2,3" })).toContain("Storage: no chest opened yet");
+
+    chests.remember("pos:1,2,3", { rotten_flesh: 12 }, 30);
+    const withBad = describeSituation(workspace(data()).viewFor("prefrontal"), [], { chests, baseChest: "pos:1,2,3" });
+    expect(withBad).toContain("Inedible bad foods (rotten_flesh):");
+  });
+
+  it("reports tools available in remembered storage and grounds food_stock separately from stomach fullness", () => {
+    const chests = createChestMemory();
+    chests.remember("pos:1,2,3", { wooden_pickaxe: 2, wooden_axe: 1, wooden_shovel: 1 }, 10);
+    const d = data({ self: { inventory: { stone_sword: 1 }, foodItems: 0, food: 20, health: 20 } });
+    const ws = workspace(d);
+    const view = ws.viewFor("prefrontal");
+    const text = describeSituation(view, [], { chests, baseChest: "pos:1,2,3" });
+    expect(text).toContain("Tools carried: stone_sword (in storage: wooden_pickaxe, wooden_axe, wooden_shovel — use take_items to equip).");
+
+    const words = needWordsFor(view.state);
+    expect(words("food_bar")).toBe("stomach food bar");
+    expect(words("food_stock")).toContain("spare food stockpile (0 of 8 food items stored for later, separate from stomach fullness)");
+  });
+
+  it("says who each person is, from the kind the state gives them, and what that sort of person is once", () => {
+    const d = data();
+    d.nearby.players = [
+      { id: "entity:12", type: "campmate", name: "Alpha", dist: 4 },
+      { id: "entity:13", type: "campmate", name: "Beta", dist: 6 },
+      { id: "entity:14", type: "stranger", name: "Zed", dist: 9 },
+    ];
+    const text = describeSituation(workspace(d).viewFor("prefrontal"), [], undefined, [], undefined, 0);
+    expect(text).toContain("People nearby: campmate Alpha at 4 (a campmate lives at this camp and shares its chest and beds; no threat, carry on with your work around them), campmate Beta at 6, stranger Zed at 9 (a stranger is not yet known to you; neither friend nor threat so far).");
+    expect(text).not.toMatch(/\bplayer (Alpha|Beta|Zed)\b/);
   });
 });

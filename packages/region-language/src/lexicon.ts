@@ -50,6 +50,22 @@ export const CORE_CONCEPTS: Readonly<Record<string, string>> = {
   sheep: "sheep",
   chicken: "chicken",
   villager: "villager",
+  lava: "lava",
+  obsidian: "obsidian",
+  leather: "leather",
+  feather: "feather",
+  string: "string",
+  shell: "nautilus_shell",
+  nautilus: "nautilus_shell",
+  bow: "bow",
+  arrow: "arrow",
+  boat: "oak_boat",
+  lantern: "lantern",
+  sign: "oak_sign",
+  snare: "sweet_berry_bush",
+  trap: "sweet_berry_bush",
+  berries: "sweet_berries",
+  snow: "powder_snow",
 };
 
 /** Function words, articles, pronouns, and auxiliaries stripped when tokenizing speech. */

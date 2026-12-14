@@ -219,6 +219,28 @@ describe("the locomotion controller: speed and caution", () => {
     expect(t.calls.filter((c) => c.startsWith("rules")).at(-1)).toBe("rules normal");
   });
 
+  it("escalates from careful to structure-safe escape rules on noPath so a trapped bot can climb out", async () => {
+    const t = fakeTraveller();
+    t.world.noPathInCareful = true;
+    t.locomotion.setDrive({ caution: 0.8 });
+    const journey = t.locomotion.goTo(t.at(0, -10), {}, never);
+    await t.run(4000);
+    expect(await journey).toMatchObject({ status: "done" });
+    expect(t.calls.filter((c) => c.startsWith("rules"))).toEqual(["rules normal", "rules careful", "rules escape"]);
+  });
+
+  it("escalates the same way when the careful search runs out of time with nothing: in open country a way that is not there is never found to be none", async () => {
+    const t = fakeTraveller();
+    t.world.noPathInCareful = true;
+    t.world.noPathAs = "timeout";
+    t.locomotion.setDrive({ caution: 0.8 });
+    const journey = t.locomotion.goTo(t.at(0, -10), {}, never);
+    await t.run(4000);
+    expect(await journey).toMatchObject({ status: "done" });
+    expect(t.calls.filter((c) => c.startsWith("rules"))).toEqual(["rules normal", "rules careful", "rules escape"]);
+    expect(t.logged).toContain("locomotion: no careful path (Took too long to decide a path to the goal) — escalating to structure-safe escape rules");
+  });
+
   it("being careful sneaks within one block of a drop of 3 or more, and only there", async () => {
     // A pit three deep, just west of the bot's path, eight blocks north.
     const pit = Object.fromEntries([62, 61, 60].map((y) => [`-1,${y},-8`, "air"]));
@@ -324,6 +346,27 @@ describe("the locomotion controller: feeling the ground", () => {
     expect([...patterns]).toEqual(["walk", "swim"]);
     expect(t.logged.filter((l) => l.includes("→"))).toEqual(["locomotion: walk → swim", "locomotion: swim → walk"]);
     expect(t.keysDown()).toEqual([]);
+  });
+
+  it("steering straight that gets nowhere hands the rest of the journey to the planned route", async () => {
+    const pond: Record<string, string> = {};
+    for (let z = -13; z <= -8; z++) for (const y of [62, 63]) pond[`0,${y},${z}`] = "water";
+    const t = fakeTraveller({ blocks: pond });
+    const journey = t.locomotion.goTo(t.at(0, -24), {}, never);
+    for (let i = 0; i < 60 && t.locomotion.status().pattern !== "swim"; i++) await t.run(100);
+    expect(t.locomotion.status().pattern).toBe("swim");
+    // Held against a bank it cannot climb.
+    t.world.blocked = true;
+    await t.run(2500);
+    expect(t.logged).toContain("locomotion: steering straight is getting nowhere: the rest of the way is by a planned route");
+    expect(t.locomotion.status().pattern).toBe("walk");
+    // The route gets it out; still in the water, it does not go back to steering straight.
+    t.world.blocked = false;
+    await t.run(300);
+    expect(t.locomotion.status().pattern).toBe("walk");
+    for (let i = 0; i < 120 && t.locomotion.status().moving; i++) await t.run(100);
+    expect(await journey).toMatchObject({ status: "done" });
+    expect(t.logged.filter((l) => l.includes("→"))).toEqual(["locomotion: walk → swim", "locomotion: swim → walk"]);
   });
 
   it("sets late when a journey overruns twice its estimate, and not otherwise", async () => {

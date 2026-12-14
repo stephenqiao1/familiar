@@ -9,9 +9,9 @@ import { desperateEasesRestraint, givenUp, holdForWant, learnedValue, restraint,
 
 const cand = (skill: string, urgency: number, layer = 1, region = layer === 0 ? "reflex" : "instinct"): Candidate => ({ region, layer, urgency, action: { skill }, reason: skill });
 const keepGoing: Candidate = { region: "instinct", layer: 1, urgency: 0.5, action: { keepGoing: true }, reason: "carry on" };
-function ws(current: string | null = null): Workspace {
+function ws(current: string | null = null, target?: string): Workspace {
   const store = createWorkspace();
-  store.update({ schemaVersion: 1, timestamp: 0, game: "test", data: {} } as never, current ? { skill: current, target: undefined, startedAt: 0 } : null);
+  store.update({ schemaVersion: 1, timestamp: 0, game: "test", data: {} } as never, current ? { skill: current, target, startedAt: 0 } : null);
   return store.viewFor("arbiter");
 }
 const effects = (c: Candidate, terms: Term[]) => Object.fromEntries(score(c, terms, ws()).effects.map((e) => [e.term, e.effect]));
@@ -54,6 +54,20 @@ describe("the terms, one by one", () => {
     const out = contest([cand("mine", 0.9), cand("idle", 0.2), cand("mine", 0.5, 0)], [term], ws());
     expect(out.removed.map((r) => [r.candidate.layer, r.by])).toEqual([[1, "given-up"]]);
     expect(out.winner).toMatchObject({ layer: 0, action: { skill: "mine" } });
+  });
+
+  it("the running action is a skill at its target: the same skill aimed elsewhere gets no stay bonus and is no standing choice", () => {
+    const aimed = (target?: string): Candidate => ({ ...cand("go_to", 0.4), action: { skill: "go_to", ...(target ? { target } : {}) } });
+    const bonus = stay({ bonusOf: (skill) => (skill === "go_to" ? 0.15 : 0) });
+    const at = (c: Candidate) => Object.fromEntries(score(c, [bonus], ws("go_to", "pos:1,2,3")).effects.map((e) => [e.term, e.effect]));
+    expect(at(aimed("pos:1,2,3"))).toEqual({ stay: 0.15 });
+    expect(at(aimed("pos:9,9,9"))).toEqual({});
+    // (Naming no target leaves the aim to the skill: any run of it is that action.)
+    expect(at(aimed())).toEqual({ stay: 0.15 });
+    const term = standingChoice();
+    term.settled!(aimed("pos:1,2,3"), ws());
+    expect(contest([cand("look", 0.3, 0)], [term], ws("go_to", "pos:1,2,3")).recalled).toHaveLength(1);
+    expect(contest([cand("look", 0.3, 0)], [term], ws("go_to", "pos:9,9,9")).recalled).toEqual([]);
   });
 
   it("standing-choice keeps the running skill's choice in the vote while its layer is silent", () => {

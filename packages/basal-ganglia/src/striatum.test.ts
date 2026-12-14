@@ -188,4 +188,26 @@ describe("the striatum", () => {
     expect(b.strength()).toBe(0);
     expect(b.turn("eat")).toMatchObject({ proposals: [], paused: false });
   });
+
+  it("canHabit excludes non-motor skills (never learned, never proposed even if pre-seeded) and progressing gates STILL_GOING_MS wins", () => {
+    const preseeded = createHabits({ home: { idle: { strength: 0.95, urgency: 0.5, drive: "hunger", usedAt: 0, wins: 20 } } });
+    let rewardNow = false;
+    const b = bot({
+      habits: preseeded,
+      canHabit: (s) => s !== "idle" && s !== "attack",
+      progressing: () => rewardNow,
+    });
+
+    // Even with a pre-seeded 0.95 idle habit, Striatum refuses to propose it or pause instinct
+    expect(b.turn("idle")).toMatchObject({ proposals: [], paused: false });
+    for (let i = 0; i < 30; i++) b.turn("idle");
+    expect(b.striatum.counts().used).toBe(0);
+
+    // An ongoing motor skill (`forage`) does NOT gain STILL_GOING_MS wins without progress, and DOES once progress occurs
+    for (let i = 0; i < 20; i++) b.turn("forage");
+    expect(b.strength("forage")).toBe(0);
+    rewardNow = true;
+    for (let i = 0; i < 20; i++) b.turn("forage");
+    expect(b.strength("forage")).toBeGreaterThan(0);
+  });
 });

@@ -6,9 +6,10 @@ import { keepsMovements, noteMovement, type MovementFacts } from "../movements.j
 import { asExpected } from "../primitives/expect.js";
 import { releaseKeys } from "../primitives/keys.js";
 import { findDoorWay, passDoor } from "./door.js";
-import { createStuckSense, recoveryFor } from "./feel.js";
+import { createStuckSense, NOWHERE, recoveryFor } from "./feel.js";
 import { canSprint, gaitOf, SPEED } from "./gait.js";
 import { awayJourney, followJourney, goToJourney, type Planned } from "./journeys.js";
+import { disembarkBoat, ridingBoat, steerBoat } from "./boat.js";
 import { choosePattern } from "./patterns.js";
 import { recover } from "./recover.js";
 import { createRules, type RuleSets } from "./rules.js";
@@ -81,6 +82,12 @@ interface Active {
   fixedEstimateMs: number | null;
   estimatedAt: number;
   startFacts: MovementFacts | null;
+  /** Steering straight went nowhere: the rest of this journey is walked by a planned route (which can go round, dig or build). */
+  byRoute: boolean;
+  /** No way was found round the areas to keep clear of: this journey goes through them. */
+  through: boolean;
+  /** Whether this journey escalated from `careful` to structure-safe `escape` after `noPath`. */
+  escalated: boolean;
   /** For the body's movement log: the ground covered by what was underfoot, and the health it set out with. */
   stretches: Stretches | null;
   health: number;
@@ -90,15 +97,18 @@ interface Active {
 export function createLocomotion(bot: Bot, options: LocomotionOptions = {}): Locomotion {
   const log = options.log ?? (() => {});
   const spots = createStuckSpots();
-  const avoid = (pos: { x: number; y: number; z: number }) => spots.avoid(pos, Date.now());
+  // (An area the body is in or the journey is bound for is not gone round: spots.ts.)
+  const avoid = (pos: { x: number; y: number; z: number }) => spots.avoid(pos, Date.now(), active?.through ? "through" : active ? [bot.entity.position, active.journey.aim()] : []);
   const rules = options.rules ? options.rules(avoid) : createRules(bot, avoid);
   const walk = createWalk(bot, log, () => Date.now());
   const sense = createStuckSense();
+  // The same sense on a longer scale, kept across changes of pattern and from one journey to the next that follows at once (feel.ts, NOWHERE).
+  const nowhere = createStuckSense(NOWHERE);
   let drive: Drive = { ...DEFAULT_DRIVE };
   let active: Active | null = null;
   let head: HeadOverride | null = null;
   let stuckUntil = 0;
-  let usingCareful: boolean | null = null;
+  let activeRuleMode: "normal" | "careful" | "escape" | null = null;
   let pausedUntil = 0;
 
   /** Falling this far behind what it follows, the bot sprints to catch up whatever its speed. */
@@ -108,12 +118,14 @@ export function createLocomotion(bot: Bot, options: LocomotionOptions = {}): Loc
   };
   const gait = (): Gait => (!canSprint(bot.food) ? "walk" : fallenBehind() ? "sprint" : gaitOf(drive.speed));
   const careful = () => drive.caution > CAREFUL_ABOVE;
-  /** Uses the careful rules when caution is high or home is close; only touches the pathfinder when that changes. */
-  function applyRules(): void {
-    const want = careful() || (options.home != null && bot.entity.position.distanceTo(options.home) <= CAREFUL_NEAR_HOME);
-    if (want === usingCareful) return;
-    usingCareful = want;
-    bot.pathfinder.setMovements(want ? rules.careful : rules.normal);
+  /** Uses the careful rules when caution is high or home is close, escalating to structure-safe `escape` if trapped (`noPath`). */
+  function applyRules(run: Active | null = active): void {
+    const wantCareful = careful() || (options.home != null && bot.entity.position.distanceTo(options.home) <= CAREFUL_NEAR_HOME);
+    const mode: "normal" | "careful" | "escape" = run?.escalated ? "escape" : wantCareful ? "careful" : "normal";
+    if (mode === activeRuleMode) return;
+    activeRuleMode = mode;
+    const chosen = mode === "escape" ? (rules.escape ?? rules.normal) : mode === "careful" ? rules.careful : rules.normal;
+    bot.pathfinder.setMovements(chosen);
   }
   applyRules();
   installTick(bot, walk, { walking: () => active?.pattern === "walk", gait, careful, head: () => head });
@@ -123,6 +135,9 @@ export function createLocomotion(bot: Bot, options: LocomotionOptions = {}): Loc
     walk.stop();
     releaseKeys(bot);
     if (bot.targetDigBlock) bot.stopDigging();
+    if (!ridingBoat(bot) && (bot as unknown as { physicsEnabled?: boolean }).physicsEnabled === false) {
+      (bot as unknown as { physicsEnabled?: boolean }).physicsEnabled = true;
+    }
   }
 
   function setGoal(run: Active): void {
@@ -133,6 +148,9 @@ export function createLocomotion(bot: Bot, options: LocomotionOptions = {}): Loc
   }
 
   function switchTo(run: Active, next: PatternName): void {
+    if (run.pattern === "boat" && next !== "boat") {
+      disembarkBoat(bot, log);
+    }
     if (run.pattern !== null) {
       run.switches++;
       log(`locomotion: ${run.pattern} → ${next}`);
@@ -140,7 +158,10 @@ export function createLocomotion(bot: Bot, options: LocomotionOptions = {}): Loc
     halt();
     run.pattern = next;
     sense.reset();
-    if (next === "walk") setGoal(run);
+    if (next === "walk") {
+      applyRules(run);
+      setGoal(run);
+    }
   }
 
   /** The journey's result, with what it did in `changes`. */
@@ -168,7 +189,16 @@ export function createLocomotion(bot: Bot, options: LocomotionOptions = {}): Loc
     const stretches = run.stretches!.all();
     const hurt = bot.health < run.health;
     const base = { status, at, ...(hurt ? { hurt } : {}) };
-    for (const s of stretches) noteMovement(bot, { ...base, kind: "pace", name: s.facts.pattern ?? "walk", seconds: s.seconds, facts: s.facts, measures: { secondsPerBlock: s.seconds / s.blocks }, today: { secondsPerBlock: 1 / (s.facts.pattern === "swim" ? SPEED.swim : SPEED[gait()]) } });
+    for (const s of stretches)
+      noteMovement(bot, {
+        ...base,
+        kind: "pace",
+        name: s.facts.pattern ?? "walk",
+        seconds: s.seconds,
+        facts: s.facts,
+        measures: { secondsPerBlock: s.seconds / s.blocks },
+        today: { secondsPerBlock: 1 / (s.facts.pattern === "boat" ? SPEED.boat : s.facts.pattern === "swim" ? SPEED.swim : SPEED[gait()]) },
+      });
     noteMovement(bot, {
       ...base,
       kind: "journey",
@@ -191,7 +221,9 @@ export function createLocomotion(bot: Bot, options: LocomotionOptions = {}): Loc
     const me = bot.entity.position;
     const expected = run.pattern === "walk" ? walk.expectedToMove() : farFrom(bot, run.journey.aim());
     // The allowance goes by the pace the body has learned on this ground (slow ground covers less in the time).
-    if (!sense.feel(me, expected, Date.now(), stumbleScale(groundFacts(bot, run.pattern ?? "walk", gait()), gait(), options.learned))) {
+    const stumbled = sense.feel(me, expected, Date.now(), stumbleScale(groundFacts(bot, run.pattern ?? "walk", gait()), gait(), options.learned));
+    const circling = nowhere.feel(me, expected, Date.now());
+    if (!stumbled && !circling) {
       if (run.stuckAt && me.distanceTo(run.stuckAt) >= RECOVERED_AFTER) {
         run.tries = 0;
         run.stuckAt = null;
@@ -208,7 +240,12 @@ export function createLocomotion(bot: Bot, options: LocomotionOptions = {}): Loc
     run.tries++;
     run.stuckAt ??= me.clone();
     run.recoveries.push(kind);
-    log(`locomotion: stuck at ${where}, trying ${kind} (${run.tries} of 3)`);
+    log(`locomotion: ${stumbled ? "stuck" : "going nowhere"} at ${where}, trying ${kind} (${run.tries} of 3)`);
+    // A pattern that steers straight has no other way to offer: the route planner takes the rest of the journey.
+    if (run.pattern !== "walk" && run.pattern !== "boat" && !run.byRoute) {
+      run.byRoute = true;
+      log("locomotion: steering straight is getting nowhere: the rest of the way is by a planned route");
+    }
     run.recovering = true;
     try {
       await recover(kind, bot, () => walk.stop(), signal);
@@ -217,6 +254,7 @@ export function createLocomotion(bot: Bot, options: LocomotionOptions = {}): Loc
     } finally {
       run.recovering = false;
       sense.reset();
+      nowhere.reset();
     }
     return null;
   }
@@ -235,6 +273,7 @@ export function createLocomotion(bot: Bot, options: LocomotionOptions = {}): Loc
         if (run.paused) {
           run.paused = false;
           sense.reset();
+          nowhere.reset();
           try {
             if (run.pattern === "walk") setGoal(run);
             log("locomotion: carrying on after a pause");
@@ -244,16 +283,34 @@ export function createLocomotion(bot: Bot, options: LocomotionOptions = {}): Loc
           }
         }
         const { journey } = run;
-        if (journey.arrived(run.pattern === "walk" && walk.reached(), run.pattern !== null && run.pattern !== "walk")) return report(run, "done");
-        const next = choosePattern(bot, journey.urgent, run.pattern);
+        if (journey.arrived(run.pattern === "walk" && walk.reached(), run.pattern !== null && run.pattern !== "walk")) {
+          if (ridingBoat(bot)) disembarkBoat(bot, log);
+          return report(run, "done");
+        }
+        const next = run.byRoute && !ridingBoat(bot) ? "walk" : choosePattern(bot, journey.urgent, run.pattern, journey.aim());
         if (next !== run.pattern) switchTo(run, next);
 
         if (run.pattern === "walk") {
-          applyRules();
+          applyRules(run);
           const noRoute = journey.failsWithoutPath ? walk.failure(Date.now()) : null;
-          // A journey by known spots: on to the next leg, or straight for the end if a leg has no route.
-          if (journey.advance?.(noRoute !== null)) setGoal(run);
-          else if (noRoute) return report(run, "failed", noRoute);
+          // Least-destructive locomotion escalation: if `careful` (walk-only) has no path (e.g. trapped in a pit/crater near camp),
+          // retry once with structure-safe `escape` rules (pillar/staircase through natural terrain while protecting camp buildings).
+          // (Found to be none, or not found in the time allowed: in open country a search for a way that is not there never runs out of places to look, it runs out of time.)
+          if (noRoute !== null && activeRuleMode === "careful" && !run.escalated) {
+            run.escalated = true;
+            log(`locomotion: no careful path (${noRoute}) — escalating to structure-safe escape rules`);
+            applyRules(run);
+            setGoal(run);
+          } else if (noRoute !== null && !run.through && spots.hasAreas(Date.now())) {
+            // Going round an area is a wish, not a wall: with no way found that keeps clear, the way through is looked for before giving up.
+            run.through = true;
+            log(`locomotion: no way round (${noRoute}); looking for one through what was being kept clear of (${spots.describe(Date.now())})`);
+            setGoal(run);
+          } else if (journey.advance?.(noRoute !== null)) setGoal(run);
+          else if (noRoute) {
+            log(`locomotion: no route by the ${activeRuleMode} rules (${noRoute}); keeping clear of ${spots.describe(Date.now())}`);
+            return report(run, "failed", noRoute);
+          }
           if (journey.replanMs !== undefined && Date.now() - run.goalSetAt >= journey.replanMs) setGoal(run);
           const aim = journey.aim();
           const way = aim && journey.kind === "goTo" ? findDoorWay(bot, aim, run.doors) : null;
@@ -265,6 +322,8 @@ export function createLocomotion(bot: Bot, options: LocomotionOptions = {}): Loc
             sense.reset();
           }
           if (run.estimateMs === null) estimate(run);
+        } else if (run.pattern === "boat") {
+          await steerBoat(bot, journey.aim(), log, signal);
         } else {
           await steer(bot, journey.aim(), journey.urgent ? canSprint(bot.food) : gait() !== "walk");
         }
@@ -327,8 +386,9 @@ export function createLocomotion(bot: Bot, options: LocomotionOptions = {}): Loc
     const aim = journey.aim();
     const run: Active = {
       journey, cancel: new AbortController(), pattern: null, finished: Promise.resolve({ status: "done" }), startedAt: Date.now(),
-      from: me, last: me, distance: 0, switches: 0, recoveries: [], tries: 0, stuckAt: null, recovering: false, paused: false,
+      from: me, last: me, distance: 0, switches: 0, recoveries: [], tries: 0, stuckAt: null, recovering: false, paused: false, byRoute: false, through: false,
       startGap: aim ? aim.distanceTo(me) : 0, goalSetAt: 0, doors: new Set(), estimateMs: null, fixedEstimateMs: null, estimatedAt: 0, startFacts: null,
+      escalated: false,
       stretches: keepsMovements(bot) ? createStretches(bot) : null, health: bot.health,
     };
     active = run;
@@ -393,6 +453,7 @@ export function createLocomotion(bot: Bot, options: LocomotionOptions = {}): Loc
     forget() {
       spots.clear();
       sense.reset();
+      nowhere.reset();
       stuckUntil = 0;
     },
     setHeadOverride(override) {

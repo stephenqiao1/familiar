@@ -5,8 +5,19 @@ import { access, copyFile, mkdir, readFile, rename, writeFile } from "node:fs/pr
 import { dirname } from "node:path";
 import { parseLearnedSkills, type LearnedSkill } from "@familiar/core";
 import { createMap, createMemory, type Fact, type KnownPlace, type MapOptions, type MapStore, type Memory, type MemoryOptions, type MemoryStore, type SavedMap } from "@familiar/memory";
-import { createChestMemory, type ChestMemory, type ChestRecord, type SurfaceCounts } from "@familiar/minecraft";
-import type { ThreatEntries } from "@familiar/minecraft-brain";
+import {
+  createChestMemory,
+  createRecipeBook,
+  createThermalBook,
+  type ChestMemory,
+  type ChestRecord,
+  type RecipeBook,
+  type SavedRecipeBook,
+  type SavedThermalBook,
+  type SurfaceCounts,
+  type ThermalBook,
+} from "@familiar/minecraft";
+import { createBallisticCalibrator, createKnown, createSources, type BallisticCalibrator, type Known, type SavedBallistics, type Sources, type ThreatEntries } from "@familiar/minecraft-brain";
 import { createAssociations, isAssociation, type Associations, type AssociationStore } from "@familiar/region-amygdala";
 import { createModels, isModel, type ModelStore } from "@familiar/region-cerebellum";
 import { createTargetMemory, type TargetMemory } from "@familiar/region-hypothalamus";
@@ -36,6 +47,9 @@ export const learnedSkillsFile = (bot: string) => `data/${bot}/learned-skills.js
 export const chainsFile = (bot: string) => `data/${bot}/chains.json`;
 export const bondsFile = (bot: string) => `data/${bot}/bonds.json`;
 export const lexiconFile = (bot: string) => `data/${bot}/lexicon.json`;
+export const knownRecipesFile = (bot: string) => `data/${bot}/known-recipes.json`;
+export const knownTransformsFile = (bot: string) => `data/${bot}/known-transforms.json`;
+export const ballisticsFile = (bot: string) => `data/${bot}/ballistics.json`;
 
 /** What the bot has learned about how much is enough: need → how many times the usual, and when. A missing file means nothing yet; a broken entry is left out. */
 export async function loadTargets(file: string): Promise<TargetMemory> {
@@ -112,6 +126,26 @@ export async function loadLearnedSkills(file: string, primitiveNames: string[], 
 /** Writes the learned skills back, retired ones too, in the format the loader reads. */
 export async function saveLearnedSkills(skills: LearnedSkill[], file: string): Promise<void> {
   await writeJson(file, skills);
+}
+
+/** The names of the things the bot has come to know of, and the ways it has got things by its own doing. */
+export const knownFile = (bot: string) => `data/${bot}/known.json`;
+export const sourcesFile = (bot: string) => `data/${bot}/sources.json`;
+
+export async function loadKnown(file: string): Promise<Known> {
+  return createKnown(await readJson(file));
+}
+
+export async function saveKnown(known: Known, file: string): Promise<void> {
+  await writeJson(file, known.entries());
+}
+
+export async function loadSources(file: string, gives?: (skill: string) => boolean, innate?: readonly { skill: string; kind: string; item: string }[]): Promise<Sources> {
+  return createSources(await readJson(file), gives, innate);
+}
+
+export async function saveSources(sources: Sources, file: string): Promise<void> {
+  await writeJson(file, sources.entries());
 }
 
 /** How each kind of step has ended: finished, or stuck. */
@@ -248,11 +282,26 @@ async function readJson(file: string): Promise<unknown> {
   }
 }
 
-/** Writes to a temporary file first, so a crash mid-write never leaves a broken file. */
+const writeQueues = new Map<string, Promise<void>>();
+let writeSeq = 0;
+
+/** Serializes writes per target path and uses a unique temp file so concurrent saves never race or corrupt JSON. */
 async function writeJson(file: string, value: unknown): Promise<void> {
-  await mkdir(dirname(file), { recursive: true });
-  await writeFile(`${file}.tmp`, JSON.stringify(value, null, 2) + "\n");
-  await rename(`${file}.tmp`, file);
+  const prev = writeQueues.get(file) ?? Promise.resolve();
+  const next = prev
+    .catch(() => {})
+    .then(async () => {
+      await mkdir(dirname(file), { recursive: true });
+      const tmp = `${file}.${process.pid}.${++writeSeq}.tmp`;
+      await writeFile(tmp, JSON.stringify(value, null, 2) + "\n");
+      await rename(tmp, file);
+    });
+  writeQueues.set(file, next);
+  try {
+    await next;
+  } finally {
+    if (writeQueues.get(file) === next) writeQueues.delete(file);
+  }
 }
 
 function isSavedScore(e: unknown): e is SavedScore {
@@ -368,4 +417,34 @@ export async function loadLexicon(file: string): Promise<GroundedLexicon> {
 
 export async function saveLexicon(lexicon: GroundedLexicon, file: string): Promise<void> {
   await writeJson(file, lexicon.entries());
+}
+
+/** Personal recipe notebook (`data/<bot>/known-recipes.json`). A missing file means zero recipes known yet. */
+export async function loadKnownRecipes(file: string): Promise<RecipeBook> {
+  const raw = await readJson(file);
+  return createRecipeBook(raw !== null && typeof raw === "object" && !Array.isArray(raw) ? (raw as Partial<SavedRecipeBook>) : null);
+}
+
+export async function saveKnownRecipes(recipes: RecipeBook, file: string): Promise<void> {
+  await writeJson(file, recipes.entries());
+}
+
+/** Personal pyrotechnic notebook (`data/<bot>/known-transforms.json`). A missing file means zero thermal transforms known yet. */
+export async function loadKnownTransforms(file: string): Promise<ThermalBook> {
+  const raw = await readJson(file);
+  return createThermalBook(raw !== null && typeof raw === "object" && !Array.isArray(raw) ? (raw as Partial<SavedThermalBook>) : null);
+}
+
+export async function saveKnownTransforms(transforms: ThermalBook, file: string): Promise<void> {
+  await writeJson(file, transforms.entries());
+}
+
+/** Cerebellar forward-model ballistic calibration table (`data/<bot>/ballistics.json`). */
+export async function loadBallistics(file: string): Promise<BallisticCalibrator> {
+  const raw = await readJson(file);
+  return createBallisticCalibrator(raw !== null && typeof raw === "object" && !Array.isArray(raw) ? (raw as SavedBallistics) : null);
+}
+
+export async function saveBallistics(ballistics: BallisticCalibrator, file: string): Promise<void> {
+  await writeJson(file, ballistics.entries());
 }

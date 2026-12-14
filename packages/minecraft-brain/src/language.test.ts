@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { createWorkspace } from "@familiar/core";
 import { createBondStore } from "@familiar/neuromodulators";
 import { createGroundedLexicon, createLanguageRegion } from "@familiar/region-language";
+import { comprehendUtterances, createBroca, formulateSpeech } from "@familiar/region-language";
 import { playerLanguage, withLanguage } from "./language.js";
 import { fakeState, inView } from "./state.test-helper.js";
 
@@ -173,5 +174,34 @@ describe("playerLanguage & withLanguage", () => {
     expect(langSummary.line).toContain("vocab");
     expect(Array.isArray(langSummary.heard)).toBe(true);
     expect(typeof langSummary.innerSpeech).toBe("string");
+  });
+});
+
+describe("a thing needed, said to campmates", () => {
+  const stateWith = (players: { name: string; dist: number }[]) =>
+    fakeState({ self: { position: { x: 0, y: 64, z: 0 }, gaze: { id: null, yaw: 0, pitch: 0 } }, nearby: { players: players.map((p, i) => ({ id: `entity:${i + 2}`, type: "player", ...p, ...inView() })) } }, 10_000);
+  const bonds = () => createBondStore({ Ada: { trust: 0.8, familiarity: 0.8, reciprocity: 0.7, lastSeen: 1_000 }, Rogue: { trust: 0.1, familiarity: 0.2, reciprocity: 0, lastSeen: 1_000 } });
+
+  it("is said to trusted campmates within earshot, once for each gathering of them, and not to others", () => {
+    const read = playerLanguage(bonds(), "Bea", { toAskFor: () => ["coal_ore"] }).read;
+    const reportsTo = (players: { name: string; dist: number }[]) => {
+      const store = createWorkspace();
+      store.update(stateWith(players), null);
+      return [read(store.viewFor("language"))?.displacedReport ?? []].flat();
+    };
+    expect(reportsTo([{ name: "Ada", dist: 5 }])).toMatchObject([{ key: "ask:coal_ore>Ada", words: ["need", "coalore"], speechAct: "request" }]);
+    expect(reportsTo([{ name: "Rogue", dist: 5 }])).toEqual([]);
+    expect(reportsTo([{ name: "Ada", dist: 40 }])).toEqual([]);
+  });
+
+  it("is said again when the words were never got out", () => {
+    const lexicon = createGroundedLexicon();
+    const broca = createBroca();
+    const input = (now: number, didSpeak: boolean) => ({ now, strength: 1, peersInEarshot: 1, peers: [{ name: "Ada", dist: 5, trust: 0.8 }], comprehended: [], lexicon, displacedReport: [{ key: "k", words: ["need", "coal"], speechAct: "request" as const, reason: "" }], didSpeak: () => didSpeak });
+    expect(broca.formulate(input(20_000, false)).utterance).not.toBeNull();
+    expect(broca.formulate(input(22_000, false)).utterance).toBeNull(); // the wait ran out, unsaid
+    expect(broca.formulate(input(40_000, false)).utterance?.text).toBe("need coal");
+    expect(broca.formulate(input(40_500, true)).utterance).toBeNull(); // said
+    expect(broca.formulate(input(60_000, false)).utterance).toBeNull();
   });
 });

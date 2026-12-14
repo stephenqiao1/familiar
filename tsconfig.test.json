@@ -4,6 +4,15 @@
     "composite": false,
     "noEmit": true,
     "paths": {
+      "@familiar/track-*": [
+        "./tracks/*/src/index.ts"
+      ],
+      "@familiar/run-bot": [
+        "./apps/run-bot/src/index.ts"
+      ],
+      "@familiar/broadcast": [
+        "./apps/broadcast/src/index.ts"
+      ],
       "@familiar/*": [
         "./packages/*/src/index.ts"
       ]
@@ -13,6 +22,8 @@
   "include": [
     "packages/*/src/**/*.test.ts",
     "apps/*/src/**/*.test.ts",
-    "apps/*/scripts/**/*.ts"
+    "apps/*/scripts/**/*.ts",
+    "tracks/*/src/**/*.test.ts",
+    "tracks/*/scripts/**/*.ts"
   ]
 }

@@ -117,10 +117,21 @@ export interface Scorebook {
 
 const FRESH: ScoreEntry = { expected: 0, benefit: 1, cost: 1, runs: 0, successes: 0 };
 
+const finiteOr = (n: unknown, fallback: number): number => (typeof n === "number" && Number.isFinite(n) ? n : fallback);
+
 /** A scorebook, optionally filled from saved adjustments. */
 export function createScorebook(saved: SavedScore[] = []): Scorebook {
   const book = new Map<string, SavedScore & ScoreEntry>();
-  for (const entry of saved) book.set(entry.feature, { runs: 0, successes: 0, ...entry });
+  for (const entry of saved) {
+    book.set(entry.feature, {
+      ...entry,
+      expected: finiteOr(entry.expected, FRESH.expected),
+      benefit: Math.max(0, finiteOr(entry.benefit, FRESH.benefit)),
+      cost: Math.max(0, finiteOr(entry.cost, FRESH.cost)),
+      runs: Math.max(0, Math.round(finiteOr(entry.runs, FRESH.runs))),
+      successes: Math.max(0, Math.round(finiteOr(entry.successes, FRESH.successes))),
+    });
+  }
 
   /** The things learned about, read off the features; worked out again only when a feature is added. */
   let things: { of: number; list: Required<Aim>[] } = { of: -1, list: [] };
@@ -151,6 +162,7 @@ export function createScorebook(saved: SavedScore[] = []): Scorebook {
     },
     aimed: (skill, aim) => together(aimFeatures(skill, aim)),
     learn(situation, skill, outcome, step, aim) {
+      if (!Number.isFinite(outcome) || !Number.isFinite(step)) return 0;
       const levels = levelsOf(situation, skill, aim);
       const surprise = outcome - together(levels.flat()).expected;
       let unexplained = surprise;

@@ -176,6 +176,18 @@ importers:
         specifier: ^4.1.12
         version: 4.1.12(@opentelemetry/api@1.10.0)(@types/node@22.20.5)(vite@8.3.5(@types/node@22.20.5))
 
+  apps/broadcast:
+    dependencies:
+      '@familiar/minecraft':
+        specifier: workspace:*
+        version: link:../../packages/minecraft
+      mineflayer:
+        specifier: ^4.39.0
+        version: 4.39.0
+      vec3:
+        specifier: ^0.1.10
+        version: 0.1.10
+
   apps/run-bot:
     dependencies:
       '@familiar/arbiter':
@@ -199,6 +211,9 @@ importers:
       '@familiar/engine-jev':
         specifier: workspace:*
         version: link:../../packages/engine-jev
+      '@familiar/engine-openai':
+        specifier: workspace:*
+        version: link:../../packages/engine-openai
       '@familiar/memory':
         specifier: workspace:*
         version: link:../../packages/memory
@@ -314,6 +329,15 @@ importers:
       '@typesafe-ai/sdk':
         specifier: ^0.7.0
         version: 0.7.0
+
+  packages/engine-openai:
+    dependencies:
+      '@familiar/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@familiar/engine-claude':
+        specifier: workspace:*
+        version: link:../engine-claude
 
   packages/memory:
     dependencies:
@@ -596,6 +620,57 @@ importers:
         specifier: workspace:*
         version: link:../core
 
+  tracks/emergent:
+    dependencies:
+      '@familiar/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
+      '@familiar/minecraft':
+        specifier: workspace:*
+        version: link:../../packages/minecraft
+      '@familiar/minecraft-brain':
+        specifier: workspace:*
+        version: link:../../packages/minecraft-brain
+      '@familiar/neuromodulators':
+        specifier: workspace:*
+        version: link:../../packages/neuromodulators
+      '@familiar/run-bot':
+        specifier: workspace:*
+        version: link:../../apps/run-bot
+
+  tracks/staged:
+    dependencies:
+      '@familiar/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
+      '@familiar/core':
+        specifier: workspace:*
+        version: link:../../packages/core
+      '@familiar/memory':
+        specifier: workspace:*
+        version: link:../../packages/memory
+      '@familiar/minecraft':
+        specifier: workspace:*
+        version: link:../../packages/minecraft
+      '@familiar/minecraft-brain':
+        specifier: workspace:*
+        version: link:../../packages/minecraft-brain
+      '@familiar/neuromodulators':
+        specifier: workspace:*
+        version: link:../../packages/neuromodulators
+      '@familiar/region-language':
+        specifier: workspace:*
+        version: link:../../packages/region-language
+      '@familiar/run-bot':
+        specifier: workspace:*
+        version: link:../../apps/run-bot
+      mineflayer:
+        specifier: ^4.39.0
+        version: 4.39.0
+      vec3:
+        specifier: ^0.1.10
+        version: 0.1.10
+
 packages:
 
   '@anthropic-ai/sdk@1.7.0':
@@ -745,9 +820,6 @@ packages:
 
   '@types/node-rsa@1.1.4':
     resolution: {integrity: sha512-dB0ECel6JpMnq5ULvpUTunx3yNm8e/dIkv8Zu9p2c8me70xIRUUG3q+qXRwcSf9rN3oqamv4116iHy90dJGRpA==}
-
-  '@types/node@20.19.43':
-    resolution: {integrity: sha512-6oYBAi5ikg4Pl+kGsoYtawUMBT2zZMCvPNF7pVLnHZfd1zf38DRiWn/gT01RYCdUqkv7Fhr+C9ot4/tb+2sVvA==}
 
   '@types/node@22.20.5':
     resolution: {integrity: sha512-U2+DNr+wSjpsTS/wZGYHq7GcwfuSmKiKvoPvK22zwTlRhU91yOniN4qRR5KhIjvif7ysw/dz/hKmfDH0Ris4aA==}
@@ -1580,11 +1652,7 @@ snapshots:
 
   '@types/node-rsa@1.1.4':
     dependencies:
-      '@types/node': 20.19.43
-
-  '@types/node@20.19.43':
-    dependencies:
-      undici-types: 6.21.0
+      '@types/node': 22.20.5
 
   '@types/node@22.20.5':
     dependencies:
@@ -1592,7 +1660,7 @@ snapshots:
 
   '@types/readable-stream@4.0.25':
     dependencies:
-      '@types/node': 20.19.43
+      '@types/node': 22.20.5
 
   '@typesafe-ai/sdk@0.7.0': {}
 

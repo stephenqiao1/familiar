@@ -33,15 +33,78 @@ import { craftItem } from "./craft-item.js";
 import { placeFixture } from "./camp.js";
 import { smelt } from "./smelt.js";
 import { equipGear } from "./equip-gear.js";
+import { tinker } from "./tinker.js";
+import { forage } from "./forage.js";
+import { lookFor } from "./look-for.js";
 
-export { collectDrops, harvest, craftItem, placeFixture, smelt, equipGear };
+export {
+  attack,
+  collectDrops,
+  harvest,
+  craftItem,
+  placeFixture,
+  smelt,
+  equipGear,
+  tinker,
+  forage,
+  lookFor,
+  depositItems,
+  takeItems,
+  gatherAtHearth,
+  shareFood,
+  speak,
+  eat,
+  consume,
+  goTo,
+  returnToBase,
+  idle,
+  flee,
+  sleep,
+};
+
+/** Protective spinal/brainstem reflexes shared by all tracks. */
+export const reflexBodySkills: Skill<MinecraftCtx>[] = [
+  escapeHazard,
+  surface,
+  withdraw,
+  digOut,
+  recoil,
+  steady,
+  airSteer,
+  flinch,
+  freeze,
+  holdStill,
+  takeCover,
+  recuperate,
+];
 
 /**
- * Every Minecraft skill, for registering with a skill executor: the learned-style skills, the
- * reflex-only ones, and the primitives. Use `menuSkills` for what the deciding layers may choose.
+ * Pure frozen-hardware skill repertoire for `@familiar/track-emergent`:
+ * ONLY doorway motor `primitives`, protective `reflexBodySkills`, and irreducible innate bodily acts
+ * (`go_to`, `look_for`, `idle`, `eat`, `consume`, `flee`, `sleep`, `collect_drops`, `speak`) — ZERO authored crafting,
+ * shelter, trapping, chest-banking, or barter macro-skills!
+ */
+export const emergentSubstrateSkills: Skill<MinecraftCtx>[] = [
+  goTo,
+  lookFor,
+  idle,
+  eat,
+  consume,
+  flee,
+  sleep,
+  collectDrops,
+  speak,
+  ...reflexBodySkills,
+  ...primitives,
+];
+
+/**
+ * Baseline embodied skills for `@familiar/run-bot` diagnostic checks (Stage-specific extensions such as
+ * `build_shelter`, `set_trap`, `fish`, `inscribe`, and `exchange` live in `@familiar/track-staged`).
  */
 export const minecraftSkills: Skill<MinecraftCtx>[] = [
   goTo,
+  lookFor,
   returnToBase,
   idle,
   eat,
@@ -60,18 +123,9 @@ export const minecraftSkills: Skill<MinecraftCtx>[] = [
   placeFixture,
   smelt,
   equipGear,
-  escapeHazard,
-  surface,
-  withdraw,
-  digOut,
-  recoil,
-  steady,
-  airSteer,
-  flinch,
-  freeze,
-  holdStill,
-  takeCover,
-  recuperate,
+  tinker,
+  forage,
+  ...reflexBodySkills,
   ...primitives,
 ];
 

@@ -95,7 +95,7 @@ try {
     console.log(`    watch: ${scene.watch}`);
     stage.camera(scene.camera);
     hud.setPhase(`${scene.chapter}: ${scene.title} — ${scene.subtitle}`, "summary", 0);
-    stage.title(`${scene.chapter}: ${scene.title}`, scene.subtitle, "gold");
+    stage.title(scene.chapter, `${scene.title} · ${scene.subtitle}`, "gold");
     stage.say(`━━━ ${scene.chapter}: ${scene.title} (${scene.subtitle}) ━━━`, "gold");
     stage.say(scene.watch, "white");
     if (!headless) await sleep(2600);
@@ -105,7 +105,7 @@ try {
       results.push({ scene, outcome });
       if (!outcome.passed) failed = true;
       const badge = outcome.passed ? "✓ A/B PASS" : "✗ A/B FAIL";
-      stage.title(`${badge}: ${scene.title}`, outcome.onSummary, outcome.passed ? "green" : "red");
+      stage.title(badge, `${scene.title} · ${outcome.onSummary}`, outcome.passed ? "green" : "red");
       stage.say(`${badge} ${scene.title} — ${outcome.summary}`, outcome.passed ? "green" : "red");
       console.log(`    ${badge} ${outcome.summary}`);
     } catch (err) {

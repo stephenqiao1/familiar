@@ -98,5 +98,131 @@ export const toolTierUpgraded = rule("tool_tier_upgraded", "progress", (a, b, mo
   return rewards.length ? rewards : null;
 });
 
+const RECIPE_DISCOVERY_REWARD = 0.35;
+
+/** Discovering one or more brand-new recipes via `tinker`: an immediate Eureka reward on curiosity. */
+export const recipeDiscovered = rule("recipe_discovered", "curiosity", (_a, _b, { events }) => {
+  const rewards: Reward[] = [];
+  for (const e of events) {
+    if (e.skill !== "tinker" || e.type !== "done") continue;
+    const raw = e.changes?.discovered;
+    const found = Array.isArray(raw) ? raw.filter((x): x is string => typeof x === "string") : [];
+    if (found.length > 0) {
+      rewards.push({
+        amount: Math.min(1, found.length * RECIPE_DISCOVERY_REWARD),
+        reason: `discovered recipe for ${found.join(", ")}`,
+        skill: "tinker",
+      });
+    }
+  }
+  return rewards.length ? rewards : null;
+});
+
+const FORAGE_SUCCESS_REWARD = 0.2;
+
+/** Locating unseen game/crops or collecting wild animal spoor via `forage` reinforces patch/acoustic tracking. */
+export const forageSucceeded = rule("forage_succeeded", "food_stock", (_a, _b, { events }) => {
+  const rewards: Reward[] = [];
+  for (const e of events) {
+    if (e.skill !== "forage" || e.type !== "done") continue;
+    const spotted = typeof e.changes?.spotted === "string" ? e.changes.spotted : null;
+    const collected = typeof e.changes?.spoorCollected === "number" ? e.changes.spoorCollected : 0;
+    if (spotted || collected > 0) {
+      rewards.push({
+        amount: FORAGE_SUCCESS_REWARD,
+        reason: spotted ? `tracked and spotted ${spotted}` : `collected ${collected} wild spoor`,
+        skill: "forage",
+      });
+    }
+  }
+  return rewards.length ? rewards : null;
+});
+
+const TRANSFORM_DISCOVERY_REWARD = 0.35;
+
+/** Discovering one or more brand-new thermal/pyrotechnic transformations via `smelt`: an immediate Eureka reward on curiosity. */
+export const transformDiscovered = rule("transform_discovered", "curiosity", (_a, _b, { events }) => {
+  const rewards: Reward[] = [];
+  for (const e of events) {
+    if (e.skill !== "smelt" || e.type !== "done") continue;
+    const raw = e.changes?.discoveredTransforms;
+    const found = Array.isArray(raw) ? raw.filter((x): x is string => typeof x === "string") : [];
+    if (found.length > 0) {
+      rewards.push({
+        amount: Math.min(1, found.length * TRANSFORM_DISCOVERY_REWARD),
+        reason: `discovered thermal transform for ${found.join(", ")}`,
+        skill: "smelt",
+      });
+    }
+  }
+  return rewards.length ? rewards : null;
+});
+
+/** Arming a passive delayed-return snare (`set_trap`) or catching river/ocean fish (`fish`). */
+export const trapOrFishSucceeded = rule("trap_or_fish_succeeded", "food_stock", (_a, _b, { events }) => {
+  const rewards: Reward[] = [];
+  for (const e of events) {
+    if (e.type !== "done") continue;
+    if (e.skill === "set_trap" && typeof e.changes?.trapBuilt === "string") {
+      rewards.push({
+        amount: 0.25,
+        reason: `armed passive ${e.changes.trapBuilt} snare`,
+        skill: "set_trap",
+      });
+    } else if (e.skill === "fish" && typeof e.changes?.fished === "number" && e.changes.fished > 0) {
+      rewards.push({
+        amount: 0.25,
+        reason: `caught ${e.changes.fished} aquatic catch`,
+        skill: "fish",
+      });
+    }
+  }
+  return rewards.length ? rewards : null;
+});
+
+/** Offloading a symbolic proposition onto a physical wooden sign (`inscribe`). */
+export const symbolInscribed = rule("symbol_inscribed", "curiosity", (_a, _b, { events }) => {
+  const rewards: Reward[] = [];
+  for (const e of events) {
+    if (e.skill !== "inscribe" || e.type !== "done") continue;
+    const text = typeof e.changes?.inscribed === "string" ? e.changes.inscribed : null;
+    if (text) {
+      rewards.push({
+        amount: 0.2,
+        reason: `inscribed external symbol "${text}"`,
+        skill: "inscribe",
+      });
+    }
+  }
+  return rewards.length ? rewards : null;
+});
+
+/** Completing a mutually beneficial inter-peer barter or alliance gift (`exchange`). */
+export const exchangeCompleted = rule("exchange_completed", "affiliation", (_a, _b, { events }) => {
+  const rewards: Reward[] = [];
+  for (const e of events) {
+    if (e.skill !== "exchange" || e.type !== "done") continue;
+    const partner = typeof e.changes?.exchangedWith === "string" ? e.changes.exchangedWith : "peer";
+    const received = typeof e.changes?.received === "string" ? e.changes.received : null;
+    rewards.push({
+      amount: received ? 0.3 : 0.2,
+      reason: received ? `exchanged with ${partner} for ${received}` : `fulfilled alliance exchange with ${partner}`,
+      skill: "exchange",
+    });
+  }
+  return rewards.length ? rewards : null;
+});
+
 /** Every player reward rule without memory, checked every tick. Add `curiosity(memory)` too. The needs are paid for separately (needs.ts). */
-export const playerRewards: RewardRule[] = [sleptThroughNight, died, skillFailed, toolTierUpgraded];
+export const playerRewards: RewardRule[] = [
+  sleptThroughNight,
+  died,
+  skillFailed,
+  toolTierUpgraded,
+  recipeDiscovered,
+  transformDiscovered,
+  forageSucceeded,
+  trapOrFishSucceeded,
+  symbolInscribed,
+  exchangeCompleted,
+];

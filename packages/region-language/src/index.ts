@@ -10,8 +10,23 @@ export {
   type BrocaInput,
   type BrocaOutput,
   type BrocaPeer,
+  type DisplacedSpeechPlan,
   type UtterancePlan,
 } from "./broca.js";
+export {
+  DISPLACED_GRAMMAR_WORDS,
+  distanceToWords,
+  formatDisplacedOffset,
+  parseDisplacedOffset,
+  parseDisplacedTense,
+  parseLunarCue,
+  parseReputationVerdict,
+  type CardinalCompass,
+  type DisplacedTense,
+  type LunarCue,
+  type ReputationVerdict,
+  spokenName,
+} from "./displaced.js";
 export {
   createInnerSpeech,
   INNER_SPEECH_HOLD_MS,
@@ -24,6 +39,7 @@ export {
 } from "./inner-speech.js";
 export {
   createLanguageRegion,
+  LANGUAGE_SEMANTIC_HABITUATION_MS,
   LANGUAGE_WAKE_GAP_MS,
   type LanguageInput,
   type LanguageRegionOptions,

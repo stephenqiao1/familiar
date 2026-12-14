@@ -9,8 +9,8 @@ export interface ServerArgs {
 
 export type EngineName = "echo" | "jev";
 const ENGINES: readonly EngineName[] = ["echo", "jev"];
-export type PlannerName = "echo" | "claude";
-const PLANNERS: readonly PlannerName[] = ["echo", "claude"];
+export type PlannerName = "echo" | "claude" | "openai";
+const PLANNERS: readonly PlannerName[] = ["echo", "claude", "openai"];
 
 /** How to build the brain for the decision loop. */
 export interface BrainArgs {
@@ -37,7 +37,7 @@ export type Command =
 
 /**
  * (no command) [--engine echo|jev]                   run the decision loop (default engine: echo)
- *   [--planner echo|claude]                          what the prefrontal cortex plans with (default: echo)
+ *   [--planner echo|claude|openai]                   what the prefrontal cortex plans with (default: echo)
  *   [--regions reflex,instinct,...]                  run only these regions (default: all)
  *   [--choices '[{"when":"carrying 1 bread","choose":"eat"}]']   the echo engine's fixed rules of choice (the first whose condition holds)
  *   [--plan '{"goal":"...","ifThen":[...]}']         the echo planner's fixed plan, as JSON (or a list of plans: the next one each time a stuck step wakes it)

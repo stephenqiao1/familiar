@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { cleanWants, namePrompt, planPrompt } from "./claude-planner.js";
+import type Anthropic from "@anthropic-ai/sdk";
+import { ClaudePlanner, cleanWants, estimateClaudeCostUsd, namePrompt, planPrompt, splitStaticPlannerPrompt } from "./claude-planner.js";
 
 describe("planPrompt", () => {
   it("puts the current goal before the situation", () => {
@@ -100,5 +101,235 @@ describe("what the planner is shown and asked, with the cortex on", () => {
     expect(namePrompt({ steps: [{ skill: "go_to", target: "nearest:chest" }, { skill: "take_items" }], doneWhen: "carrying 1 bread", taken: ["go_to", "eat"] })).toBe(
       "The agent has done this routine several times, and each time it brought about: carrying 1 bread\n1. go_to (nearest:chest)\n2. take_items\n\nIt will be kept as one ability of its own. Names already in use: go_to, eat.\nName it in one word and describe it in one line.",
     );
+  });
+
+  it("defaults to low effort and attaches an ephemeral prompt-cache breakpoint on the static system prompt", async () => {
+    const calls: Record<string, unknown>[] = [];
+    const fakeClient = {
+      beta: {
+        messages: {
+          parse: async (params: Record<string, unknown>) => {
+            calls.push(params);
+            return {
+              stop_reason: "end_turn",
+              parsed_output: {
+                goal: "Gather wood",
+                steps: ["chop oak_log"],
+                reason: "Need timber",
+                stepsDone: 0,
+                watchFor: [],
+                ifThen: [],
+                detail: [],
+                holdBack: [],
+                wants: [],
+              },
+            };
+          },
+        },
+      },
+    } as unknown as Anthropic;
+
+    const planner = new ClaudePlanner({ client: fakeClient });
+    await planner.plan({ situation: "health 20/20", currentGoal: null });
+    await planner.plan({ situation: "health 19/20", currentGoal: null });
+
+    expect(calls).toHaveLength(2);
+    const first = calls[0]!;
+    expect(first.max_tokens).toBe(4000);
+    expect((first.output_config as { effort: string }).effort).toBe("low");
+    expect(first.system).toEqual([
+      {
+        type: "text",
+        text: expect.stringContaining("You are the planning part of an agent's brain."),
+        cache_control: { type: "ephemeral" },
+      },
+    ]);
+    // Pre-computed schema format object is reused identically across calls for deterministic prompt-cache hits.
+    expect((first.output_config as { format: unknown }).format).toBe(
+      (calls[1]!.output_config as { format: unknown }).format,
+    );
+  });
+
+  it("moves Abilities, conditionsNote, and REFLEX_NOTE out of user planPrompt into the cached system prompt", async () => {
+    const realisticSituation = [
+      "You plan for a Minecraft player bot. It stays alive and keeps its things at base.",
+      "Feels: focused.",
+      "Health 18/20, food 16/20 (3 food items).",
+      "Carrying: 4 oak_log, 3 cooked_beef.",
+      "It is night, light level 9.",
+      "Reflexes you may hold back (holdBack): flee, flinch, eat. Life-saving reflexes (surface, escape_hazard) cannot be held back.",
+      'Conditions (for a step\'s doneWhen and giveUpWhen, and for what you expect), each written exactly in one of these forms: carrying <N> <item>; within <N> of <thing>; time is day|night.',
+      "Recent: forage done.",
+      "Abilities:",
+      "- forage: Gather nearby natural resources such as logs, flint, or wild crops.",
+      "- sleep: Go to an unoccupied bed and sleep through the night.",
+      "What you have learned:",
+      "- forage: worked 8 of 8 times.",
+      "Keep the plan short.",
+    ].join("\n");
+
+    const split = splitStaticPlannerPrompt(realisticSituation);
+    expect(split.staticSystem).toContain("Reflexes you may hold back (holdBack):");
+    expect(split.staticSystem).toContain("Conditions (for a step's doneWhen and giveUpWhen");
+    expect(split.staticSystem).toContain("Abilities:\n- forage:");
+    expect(split.staticSystem).toContain("- sleep:");
+
+    expect(split.dynamicSituation).not.toContain("Abilities:");
+    expect(split.dynamicSituation).not.toContain("Reflexes you may hold back");
+    expect(split.dynamicSituation).not.toContain("Conditions (for a step's doneWhen");
+    expect(split.dynamicSituation).toContain("Health 18/20, food 16/20");
+    expect(split.dynamicSituation).toContain("What you have learned:\n- forage: worked 8 of 8 times.");
+    expect(split.dynamicSituation).toContain("Keep the plan short.");
+
+    const calls: Record<string, unknown>[] = [];
+    const fakeClient = {
+      beta: {
+        messages: {
+          parse: async (params: Record<string, unknown>) => {
+            calls.push(params);
+            return {
+              stop_reason: "end_turn",
+              parsed_output: {
+                goal: "Craft planks",
+                steps: ["tinker planks"],
+                reason: "Have logs",
+                stepsDone: 0,
+                watchFor: [],
+                ifThen: [],
+                detail: [],
+                holdBack: [],
+                wants: [],
+              },
+            };
+          },
+        },
+      },
+    } as unknown as Anthropic;
+
+    const planner = new ClaudePlanner({ client: fakeClient });
+    await planner.plan({ situation: realisticSituation, currentGoal: null });
+
+    const sent = calls[0]!;
+    const sysBlocks = sent.system as { type: string; text: string; cache_control: { type: string } }[];
+    const userMessages = sent.messages as { role: string; content: string }[];
+
+    expect(sysBlocks[0]!.cache_control).toEqual({ type: "ephemeral" });
+    expect(sysBlocks[0]!.text).toContain("Abilities:\n- forage:");
+    expect(sysBlocks[0]!.text).toContain("Reflexes you may hold back (holdBack):");
+    expect(sysBlocks[0]!.text).toContain("Conditions (for a step's doneWhen and giveUpWhen");
+
+    expect(userMessages[0]!.content).not.toContain("Abilities:");
+    expect(userMessages[0]!.content).not.toContain("Reflexes you may hold back");
+    expect(userMessages[0]!.content).not.toContain("Conditions (for a step's doneWhen");
+    expect(userMessages[0]!.content).toContain("Health 18/20, food 16/20");
+  });
+
+  it("accumulates exact Anthropic token usage (including prompt cache write/read discounts) and drains via takeUsage()", async () => {
+    let callIdx = 0;
+    const fakeClient = {
+      beta: {
+        messages: {
+          parse: async () => {
+            callIdx++;
+            return {
+              model: "claude-sonnet-5-5",
+              stop_reason: "end_turn",
+              usage:
+                callIdx === 1
+                  ? {
+                      input_tokens: 600,
+                      cache_creation_input_tokens: 2000,
+                      cache_read_input_tokens: 0,
+                      output_tokens: 200,
+                    }
+                  : {
+                      input_tokens: 550,
+                      cache_creation_input_tokens: 0,
+                      cache_read_input_tokens: 2000,
+                      output_tokens: 180,
+                    },
+              parsed_output: {
+                goal: "Gather wood",
+                steps: ["forage"],
+                reason: "Need logs",
+                stepsDone: 0,
+                watchFor: [],
+                ifThen: [],
+                detail: [],
+                holdBack: [],
+                wants: [],
+              },
+            };
+          },
+        },
+      },
+    } as unknown as Anthropic;
+
+    const planner = new ClaudePlanner({ client: fakeClient });
+    expect(planner.takeUsage()).toBeNull();
+
+    await planner.plan({ situation: "Day 1", currentGoal: null });
+    await planner.plan({ situation: "Day 1 retry", currentGoal: null });
+
+    const drained = planner.takeUsage();
+    expect(drained).not.toBeNull();
+    expect(drained!.calls).toBe(2);
+    expect(drained!.inputTokens).toBe(1150);
+    expect(drained!.cacheWriteTokens).toBe(2000);
+    expect(drained!.cacheReadTokens).toBe(2000);
+    expect(drained!.outputTokens).toBe(380);
+    const expectedUsd = estimateClaudeCostUsd("claude-sonnet-5-5", {
+      inputTokens: 1150,
+      cacheWriteTokens: 2000,
+      cacheReadTokens: 2000,
+      outputTokens: 380,
+    });
+    // 1150*$3 + 2000*$3.75 + 2000*$0.30 + 380*$15 = (3450 + 7500 + 600 + 5700)/1e6 = $0.01725
+    expect(expectedUsd).toBe(0.01725);
+    expect(drained!.costUsd).toBe(0.01725);
+    expect(planner.takeUsage()).toBeNull();
+  });
+
+  it("constrains steps[].skill and ifThen[].skill to active Abilities enum while adapting to newly learned skills", async () => {
+    const formats: unknown[] = [];
+    const fakeClient = {
+      beta: {
+        messages: {
+          parse: async (params: Record<string, unknown>) => {
+            formats.push((params.output_config as { format: unknown }).format);
+            return {
+              stop_reason: "end_turn",
+              parsed_output: {
+                goal: "Chop logs",
+                steps: [{ text: "Chop oak", skill: "harvest", doneWhen: "carrying 4 oak_log" }],
+                reason: "Need wood",
+                stepsDone: 0,
+                watchFor: [],
+                ifThen: [{ when: "zombie", skill: "flee" }],
+                detail: [],
+                holdBack: [],
+                wants: [],
+              },
+            };
+          },
+        },
+      },
+    } as unknown as Anthropic;
+
+    const planner = new ClaudePlanner({ client: fakeClient, extras: { steps: true } });
+    const baseSit = "Health 20/20.\nAbilities:\n- harvest: Chop logs.\n- flee: Run from threats.";
+    expect(splitStaticPlannerPrompt(baseSit).abilityNames).toEqual(["harvest", "flee"]);
+
+    await planner.plan({ situation: baseSit, currentGoal: null });
+    await planner.plan({ situation: "Health 19/20.\nAbilities:\n- harvest: Chop logs.\n- flee: Run from threats.", currentGoal: null });
+    // Cached format reference is identical while the Abilities menu is unchanged
+    expect(formats[0]).toBe(formats[1]);
+    expect(JSON.stringify(formats[0])).toContain('"enum":["harvest","flee"]');
+
+    // When a runtime-learned skill is added to Abilities, the enum updates automatically
+    const learnedSit = `${baseSit}\n- chop_and_bank: Learned routine.`;
+    await planner.plan({ situation: learnedSit, currentGoal: null });
+    expect(formats[2]).not.toBe(formats[0]);
+    expect(JSON.stringify(formats[2])).toContain('"enum":["harvest","flee","chop_and_bank"]');
   });
 });

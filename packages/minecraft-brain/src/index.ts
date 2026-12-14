@@ -23,10 +23,23 @@ export { createThreatSense, type ThreatSense, type ThreatSenseOptions } from "./
 export { assessDefence, cheapDefence, possibleDanger, USUAL as USUAL_ASSESS, withLooming, type AssessOptions } from "./defence/assess.js";
 export { CONTACT_DISTANCE, couldHarm, ENGAGED_DISTANCE, FAR_DISTANCE, sizeUp, type ThreatFacts, type ThreatView } from "./defence/size-up.js";
 export { effortSpent } from "./effort-spent.js";
-export { madeProgress } from "./progress.js";
-export { bodyNeeds, livesOf, needsNow, playerDayTime, playerNeeds, sayNeed, socialNeeds, TARGET_ADJUSTMENTS } from "./needs.js";
-export { curiosity, newLife, playerRewards, sleptThroughNight, toolTierUpgraded } from "./rewards.js";
+export { createGroundTrail, madeProgress, TRAIL, type GroundTrail } from "./progress.js";
+export { bodyNeeds, capabilityNeeds, developmentalMaturityOf, encumbrance, exposure, livesOf, needsNow, needWordsFor, playerDayTime, playerNeeds, sayNeed, socialNeeds, TARGET_ADJUSTMENTS, type SocialNeedsOptions } from "./needs.js";
+export {
+  curiosity,
+  exchangeCompleted,
+  forageSucceeded,
+  newLife,
+  playerRewards,
+  recipeDiscovered,
+  sleptThroughNight,
+  symbolInscribed,
+  toolTierUpgraded,
+  transformDiscovered,
+  trapOrFishSucceeded,
+} from "./rewards.js";
 export { describeSituation, type Storage } from "./situation.js";
+export { relationFrom } from "./tpj.js";
 export { situationOf } from "./situation-labels.js";
 export { createScan, featuresOf, headFree, perceptsOf, playerColliculus, usesNothing, type Physical } from "./colliculus.js";
 export { createFieldOfView, type FieldOfView } from "./field-of-view.js";
@@ -49,7 +62,20 @@ export { createDriveWatch, createReliefIndex, stressOnOutlook } from "./drives.j
 export { createPlayerStriatum, HABIT_YIELDS_AT } from "./habits.js";
 export { playerLearned, SURE_ENOUGH, type LearnedParts, type PlayerLearned } from "./prefrontal.js";
 export { playerFrontopolar, TRUSTED_ALTERNATIVE_RUNS, type PlayerFrontopolarParts } from "./frontopolar.js";
-export { atHearthOf, playerOxytocinMoment, playerTpj, withSocial } from "./tpj.js";
-export { playerLanguage, withLanguage } from "./language.js";
-export { MOST_VETOES, patienceOf, selectionInputs, type SelectionParts } from "./selection-inputs.js";
+export { atHearthOf, inferObservablePeerDistress, playerOxytocinMoment, playerTpj, withSocial, type PlayerTpjExtras } from "./tpj.js";
+export { createMirrorLearner, linkFromObservedAction, type MirrorLearner, type MirrorLearnerOptions, type MirrorLink } from "./mirror-imitation.js";
+export {
+  integrateComprehendedClaims,
+  playerLanguage,
+  withLanguage,
+  type PlayerLanguageExtras,
+} from "./language.js";
+export {
+  createBallisticCalibrator,
+  type BallisticBandEntry,
+  type BallisticCalibrator,
+  type SavedBallistics,
+} from "./ballistics.js";
+export { MOST_VETOES, patienceOf, selectionInputs, stateFingerprintOf, type SelectionParts } from "./selection-inputs.js";
 export { surpriseKept } from "./surprise.js";
+export { createKnown, createSources, gained, isUnknownName, namesIn, PLAIN_WORDS, unknownIn, withoutUnknown, type Explanation, type Known, type LetDown, type RuledOut, type Source, type Sources } from "./known.js";

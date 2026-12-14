@@ -25,7 +25,7 @@ export function fakeTraveller(options: { blocks?: Record<string, string>; food?:
   const nameAt = (p: Vec3) => blocks.get(`${Math.floor(p.x)},${Math.floor(p.y)},${Math.floor(p.z)}`) ?? (Math.floor(p.y) <= 62 ? "stone" : "air");
   let goal: (goals.Goal & { x?: number; y?: number; z?: number; entity?: { position: Vec3 } }) | null = null;
   let dynamic = false;
-  const world = { blocked: false, noPath: false, pathLength: null as number | null, failSetGoal: false };
+  const world = { blocked: false, noPath: false, noPathInCareful: false, /** How a search with no way ends: found to be none, or out of time with nothing. */ noPathAs: "noPath" as "noPath" | "timeout", pathLength: null as number | null, failSetGoal: false };
 
   const state = {
     entity: { id: 1, position: new Vec3(0.5, 63, 0.5), yaw: 0, pitch: 0, height: 1.8, isValid: true, onGround: true, isCollidedHorizontally: false, isInWater: false },
@@ -62,8 +62,9 @@ export function fakeTraveller(options: { blocks?: Record<string, string>; food?:
         calls.push(next ? "goal set" : "goal cleared");
         if (!next) return keys.clear(); // as the real one's full stop does
         const to = target();
-        const path = world.noPath ? [] : Array.from({ length: world.pathLength ?? Math.ceil(to?.distanceTo(state.entity.position) ?? 0) }, () => ({}));
-        queueMicrotask(() => events.emit("path_update", { status: world.noPath ? "noPath" : "success", path, time: 5 }));
+        const blockedByRule = world.noPath || (world.noPathInCareful && (this.movements as { name?: string } | null)?.name === "careful");
+        const path = blockedByRule ? [] : Array.from({ length: world.pathLength ?? Math.ceil(to?.distanceTo(state.entity.position) ?? 0) }, () => ({}));
+        queueMicrotask(() => events.emit("path_update", { status: blockedByRule ? world.noPathAs : "success", path, time: 5 }));
       },
       isMoving: () => goal !== null && !goal.isEnd(state.entity.position.floored() as never),
       isMining: () => false,
@@ -102,7 +103,7 @@ export function fakeTraveller(options: { blocks?: Record<string, string>; food?:
   }
 
   const bot = state as unknown as Bot;
-  const rules = { normal: { name: "normal" }, careful: { name: "careful" } } as unknown as RuleSets;
+  const rules = { normal: { name: "normal" }, careful: { name: "careful" }, escape: { name: "escape" } } as unknown as RuleSets;
   let avoiding: (pos: { x: number; y: number; z: number }) => boolean = () => false;
   const locomotion = createLocomotion(bot, {
     log: (msg) => logged.push(msg),

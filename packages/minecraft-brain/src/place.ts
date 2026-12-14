@@ -34,7 +34,7 @@ export const dayOrNight = (time: MinecraftStateData["time"]) => (time.isNight ? 
 export function changesIn(data: MinecraftStateData): { id: string; kind: string; what: string }[] {
   const { mobs, blocks, players, sudden } = data.nearby;
   const kindOf = new Map([...mobs, ...blocks].map((t) => [t.id, t.type] as const));
-  for (const p of players) kindOf.set(p.id, "player");
+  for (const p of players) kindOf.set(p.id, p.type);
   return sudden.filter((s) => s.what !== "appeared").map((s) => ({ id: s.id, kind: kindOf.get(s.id) ?? "block", what: s.what }));
 }
 
@@ -44,7 +44,7 @@ export function thingsCounted(data: MinecraftStateData): { id: string; kind: str
   return [
     ...mobs.filter(isPerceived).map((m) => ({ id: m.id, kind: m.type })),
     ...blocks.filter(isPerceived).map((b) => ({ id: b.id, kind: b.type })),
-    ...players.filter(isPerceived).map((p) => ({ id: p.id, kind: "player" })),
+    ...players.filter(isPerceived).map((p) => ({ id: p.id, kind: p.type })),
   ];
 }
 

@@ -1,4 +1,5 @@
-import { describe, expectTypeOf, it } from "vitest";
+import { describe, expect, expectTypeOf, it } from "vitest";
+import { isDoing } from "./index.js";
 import type {
   Action,
   Answer,
@@ -75,5 +76,17 @@ describe("contracts", () => {
     // @ts-expect-error noul answers have no confidence
     const badNoul: NoulAnswer = { kind: "noul", id: "x", value: 1, confidence: 1 };
     void [badQuestion, badAction, badNoul];
+  });
+
+  it("isDoing: a run is the doing of an action when it is the same skill aimed where the action says", () => {
+    const run = { skill: "go_to", target: "pos:1,2,3", startedAt: 0 };
+    expect(isDoing(run, { skill: "go_to", target: "pos:1,2,3" })).toBe(true);
+    // The same skill aimed elsewhere is another action; one that names no target leaves the aim to the skill.
+    expect(isDoing(run, { skill: "go_to", target: "pos:9,9,9" })).toBe(false);
+    expect(isDoing(run, { skill: "go_to" })).toBe(true);
+    expect(isDoing({ skill: "go_to", target: undefined }, { skill: "go_to", target: "pos:1,2,3" })).toBe(false);
+    expect(isDoing(run, { skill: "mine", target: "pos:1,2,3" })).toBe(false);
+    expect(isDoing(run, { keepGoing: true })).toBe(false);
+    expect(isDoing(null, { skill: "go_to" })).toBe(false);
   });
 });

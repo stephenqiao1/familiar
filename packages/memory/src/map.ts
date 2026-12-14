@@ -26,6 +26,23 @@ export interface CellNow {
   changes?: string[];
 }
 
+export interface ReportedClaim {
+  kind: string;
+  sign: "good" | "harm";
+  informant: string;
+  /** Trust in the informant at the moment the report was received (`0..1`). */
+  trust: number;
+  at: number;
+  verified?: boolean;
+}
+
+export interface VerifiedReportOutcome {
+  cellKey: string;
+  informant: string;
+  kind: string;
+  verified: boolean;
+}
+
 export interface MapCell {
   key: string;
   /** The last spot the bot stood on here. */
@@ -41,6 +58,8 @@ export interface MapCell {
   seen: Record<string, { count: number; at: number }>;
   /** Left by replay: how strongly passing through here led to good, or to harm (each 0 to 1). */
   led?: { good: number; harm: number };
+  /** Secondhand displaced spatial claims reported by peers or read from signs before firsthand inspection. */
+  reported?: ReportedClaim[];
   /** How many times the bot has looked about here, by part of the day (once on coming in, then once every half minute it stays). */
   looks?: Record<string, number>;
   /** Of those looks, how many had each kind of thing in view: part of the day → kind → looks. */
@@ -104,6 +123,10 @@ export interface MapStore {
   mark(key: string, sign: "good" | "harm", amount: number): void;
   /** Replay at rest: a link gone over again counts toward its strength. */
   rehearse(a: string, b: string, amount: number): boolean;
+  /** Records a displaced spatial report (`"danger lava north sixty"`, `"find obsidian west eighty"`) weighted by `trust`. */
+  noteReport?(key: string, spot: Spot, claim: Omit<ReportedClaim, "verified">): void;
+  /** Drains any firsthand epistemic verifications triggered when entering cells that held unverified peer reports. */
+  consumeVerifiedReports?(): VerifiedReportOutcome[];
   entries(): SavedMap;
 }
 
@@ -124,6 +147,7 @@ export function createMap(options: MapOptions = {}): MapStore {
   let here: { key: string; since: number; last: number } | null = null;
   /** When the bot last looked about in the cell it is in. */
   let lookedAt = -Infinity;
+  let verifiedQueue: VerifiedReportOutcome[] = [];
   const faded = (s: { count: number; at: number }, now: number) => s.count * 0.5 ** (Math.max(0, now - s.at) / seenHalfLifeMs);
   const settingOf = (c: MapCell) => Object.entries(c.settings).sort((x, y) => y[1] - x[1])[0]?.[0] ?? "";
   const relabel = () => void (nextArea = labelAreas([...cells.values()], [...links.values()], settingOf, nextArea));
@@ -168,6 +192,19 @@ export function createMap(options: MapOptions = {}): MapStore {
       cell.lastAt = now;
       for (const [kind, count] of Object.entries(now_.seen)) cell.seen[kind] = { count: Math.max(count, cell.seen[kind] ? faded(cell.seen[kind], now) : 0), at: now };
       for (const [kind, s] of Object.entries(cell.seen)) if (faded(s, now) < SEEN_GONE) delete cell.seen[kind];
+      // Verify any secondhand displaced reports once the bot physically inspects this cell!
+      if (cell.reported?.length) {
+        for (const r of cell.reported) {
+          if (r.verified !== undefined) continue;
+          const matchesSeen = Object.keys(now_.seen).some(
+            (seenKind) => seenKind === r.kind || seenKind.includes(r.kind) || r.kind.includes(seenKind),
+          );
+          if (matchesSeen || cell.visits >= 2) {
+            r.verified = matchesSeen;
+            verifiedQueue.push({ cellKey: cell.key, informant: r.informant, kind: r.kind, verified: matchesSeen });
+          }
+        }
+      }
       // What is usual here: every kind's first sighting, and a count of looks with and without it.
       const first = (cell.first ??= {});
       for (const kind of Object.keys(now_.seen)) first[kind] ??= now;
@@ -222,6 +259,40 @@ export function createMap(options: MapOptions = {}): MapStore {
       const link = links.get(linkKey(a, b));
       if (link) link.rehearsed += amount;
       return link !== undefined;
+    },
+    noteReport(key, spot, claim) {
+      if (claim.trust < 0.2) return;
+      let cell = cells.get(key);
+      if (!cell) {
+        cell = {
+          key,
+          spot: { ...spot },
+          area: "",
+          settings: {},
+          visits: 0,
+          dwellMs: 0,
+          lastAt: claim.at,
+          seen: {},
+        };
+        cells.set(key, cell);
+      }
+      const list = (cell.reported ??= []);
+      const existing = list.find((r) => r.informant === claim.informant && r.kind === claim.kind && r.sign === claim.sign);
+      if (existing) {
+        existing.trust = claim.trust;
+        existing.at = claim.at;
+      } else {
+        list.push({ ...claim });
+      }
+      if (claim.sign === "harm") {
+        cell.led ??= { good: 0, harm: 0 };
+        cell.led.harm = Math.min(1, Math.max(cell.led.harm, Math.round(claim.trust * 0.75 * 1000) / 1000));
+      }
+    },
+    consumeVerifiedReports() {
+      const out = verifiedQueue;
+      verifiedQueue = [];
+      return out;
     },
     entries: () => ({ cells: [...cells.values()].map((c) => structuredClone(c)), links: [...links.values()].map((l) => ({ ...l })), nextArea, changes: { ...changes } }),
   };

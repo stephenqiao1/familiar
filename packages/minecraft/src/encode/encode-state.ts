@@ -4,15 +4,17 @@ import type { EncodableBot } from "./encodable-bot.js";
 import type { Heading } from "../body-events.js";
 import type { Hurt } from "../pain.js";
 import { balanceSense } from "./balance.js";
-import { encodeSelf } from "./encode-self.js";
+import { encodeSelf, type StoredContainerView } from "./encode-self.js";
 import { gazeOf, heardThings, peerLookingAt, positionOf, sighted, suddenThings, unseenHostileHeard } from "./perceive.js";
 import { blockLightAt, lightAt } from "./bearing.js";
 import type { Senses } from "../senses.js";
 import { dangerAlong, headInBlock, touchingOf } from "./touching.js";
 import { scanHazards } from "./scan-hazards.js";
 import { scanMobs, scanPlayers } from "./scan-mobs.js";
+import { posId, scanBlocks } from "./scan-blocks.js";
 import { scanUsefulBlocks } from "./scan-useful-blocks.js";
 import type { Defence, MinecraftStateData } from "./state-data.js";
+import type { Relation } from "./people.js";
 
 export const SCHEMA_VERSION = 19;
 /**
@@ -51,6 +53,10 @@ export interface EncodeContext {
   defence?: (data: MinecraftStateData, now: number) => Defence;
   /** The most of each kind of nearby thing to keep. Default: `NEARBY_CAP`. (What a deciding layer is told is cut further by the thalamus, not here.) */
   limit?: number;
+  /** Who a player is to the bot, by name (see people.ts). Default: nobody is known, and each is a plain "player". */
+  relationOf?: (name: string | undefined) => Relation | null;
+  /** Remembered storage containers with their current trust `[0, 1]`, for computing universal `self.accessible` wealth. */
+  storedContainers?: readonly StoredContainerView[];
 }
 
 /** Not travelling. */
@@ -64,21 +70,29 @@ export function encodeState(bot: EncodableBot, tick: number, ctx: EncodeContext)
   const { senses } = ctx;
   const mobs = scanMobs(bot, limit).map((m) => sighted(bot, m, senses));
   const blocks = scanUsefulBlocks(bot, limit).map((b) => sighted(bot, b, senses));
-  const rawPlayers = scanPlayers(bot, limit).map((p) => sighted(bot, p, senses));
+  // Who each player is goes into their kind here, once, so every reader of the state reads the same.
+  const rawPlayers = scanPlayers(bot, limit).map((p) => ({ ...sighted(bot, p, senses), type: ctx.relationOf?.(p.name) ?? p.type }));
   const things = [...mobs, ...rawPlayers, ...blocks];
   const players: MinecraftStateData["nearby"]["players"] = rawPlayers.map((p) => {
     const lookingAt = peerLookingAt(bot, p.id, things);
-    return lookingAt === undefined ? p : { ...p, lookingAt };
+    const numId = Number(p.id.slice(7));
+    const trauma = senses?.peerTrauma?.(numId, now) ?? 0;
+    return {
+      ...p,
+      ...(lookingAt === undefined ? {} : { lookingAt }),
+      ...(trauma > 0 ? { trauma } : {}),
+    };
   });
   const spokenRaw = senses?.spoken?.(now) ?? [];
   const spoken = spokenRaw.map((u) => {
     const speaker = players.find((p) => p.name === u.speaker);
     return { speaker: u.speaker, text: u.text, pointingAt: speaker?.lookingAt ?? null, at: u.at };
   });
+  const signs = scanPerceivedSigns(bot, senses);
   const data: MinecraftStateData = {
     time: encodeTime(bot, now),
     self: {
-      ...encodeSelf(bot, homeOf(ctx.base), ctx.deaths, ctx.lastHurt ?? null, now),
+      ...encodeSelf(bot, homeOf(ctx.base), ctx.deaths, ctx.lastHurt ?? null, now, ctx.storedContainers),
       locomotion: ctx.locomotion ?? STANDING,
       touching: touchingOf(bot),
       inBlock: headInBlock(bot),
@@ -97,6 +111,7 @@ export function encodeState(bot: EncodableBot, tick: number, ctx: EncodeContext)
       blocks,
       players,
       ...(spoken.length > 0 ? { spoken } : {}),
+      ...(signs.length > 0 ? { signs } : {}),
       sudden: senses ? suddenThings(bot, things, senses, now) : [],
       heard: [...(senses ? heardThings(bot, senses, now) : []), ...unseenHostileHeard(mobs, (id) => positionOf(bot, id))],
     },
@@ -124,8 +139,25 @@ function encodeTime(bot: EncodableBot, now: number): MinecraftStateData["time"] 
   const feetPos = bot.entity.position.floored();
   const feetBlock = bot.blockAt(feetPos);
   const blockLight = blockLightAt(bot, feetPos);
+  const rainField = bot.isRaining === true ? { isRaining: true } : {};
+  const dayCount =
+    typeof bot.time.day === "number"
+      ? bot.time.day
+      : typeof bot.time.age === "number"
+        ? Math.floor(bot.time.age / 24_000)
+        : undefined;
+  const moonPhase =
+    typeof bot.time.moonPhase === "number"
+      ? ((bot.time.moonPhase % 8) + 8) % 8
+      : dayCount !== undefined
+        ? ((dayCount % 8) + 8) % 8
+        : undefined;
+  const lunarFields = {
+    ...(moonPhase !== undefined ? { moonPhase } : {}),
+    ...(dayCount !== undefined ? { dayCount } : {}),
+  };
   if (bot.time.timeOfDay === undefined) {
-    return { isNight: !bot.time.isDay, lightLevel: lightLevel(bot), blockLight };
+    return { isNight: !bot.time.isDay, lightLevel: lightLevel(bot), blockLight, ...rainField, ...lunarFields };
   }
   const skyLight = feetBlock?.skyLight ?? 15;
   const hasClock = bot.inventory.items().some((i) => i.name === "clock");
@@ -141,7 +173,35 @@ function encodeTime(bot: EncodableBot, now: number): MinecraftStateData["time"] 
     dayTick = estTick;
     isNight = estTick >= 12_542 && estTick <= 23_458;
   }
-  return { isNight, lightLevel: lightLevel(bot), ...nightProgressFrom(dayTick, isNight), dayTick, blockLight };
+  return { isNight, lightLevel: lightLevel(bot), ...nightProgressFrom(dayTick, isNight), dayTick, blockLight, ...rainField, ...lunarFields };
+}
+
+function scanPerceivedSigns(
+  bot: EncodableBot,
+  senses: Senses | undefined,
+): NonNullable<MinecraftStateData["nearby"]["signs"]> {
+  const hits = scanBlocks(bot, (name) => name.endsWith("_sign"), 14, 12);
+  const out: NonNullable<MinecraftStateData["nearby"]["signs"]> = [];
+  for (const pos of hits) {
+    const blk = bot.blockAt(pos);
+    if (!blk || typeof blk.getSignText !== "function") continue;
+    const rawPair = blk.getSignText();
+    const combined = [rawPair?.[0] ?? "", rawPair?.[1] ?? ""]
+      .join(" ")
+      .replace(/\s+/g, " ")
+      .trim();
+    if (!combined) continue;
+    const dist = Math.round(bot.entity.position.distanceTo(pos));
+    const view = sighted(bot, { id: posId(pos), type: blk.name, dist }, senses);
+    if (view.seen === false) continue;
+    out.push({
+      id: posId(pos),
+      text: combined,
+      position: { x: pos.x, y: pos.y, z: pos.z },
+      dist,
+    });
+  }
+  return out;
 }
 
 /** How much darker the sky is at night: the game dims sky light by this much. */

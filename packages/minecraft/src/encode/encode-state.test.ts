@@ -204,6 +204,14 @@ describe("encodeState", () => {
     ]);
   });
 
+  it("gives each player the kind the bot knows them by, when it is told who is who", () => {
+    const bot = fakeBot({ entities: [mob(6, "Steve", "player", 2, 0)] });
+    const told = encodeState(bot, 0, { base, current: null, deaths: 0, relationOf: () => "campmate" }).data as unknown as MinecraftStateData;
+    expect(told.nearby.players.map((p) => p.type)).toEqual(["campmate"]);
+    const untold = encodeState(bot, 0, { base, current: null, deaths: 0 }).data as unknown as MinecraftStateData;
+    expect(untold.nearby.players.map((p) => p.type)).toEqual(["player"]);
+  });
+
   it("leaves out things beyond range, and lists players apart from mobs", () => {
     const data = dataOf(
       fakeBot({

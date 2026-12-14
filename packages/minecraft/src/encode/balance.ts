@@ -84,7 +84,8 @@ function wouldHurt(bot: EncodableBot, onto: string, blocks: number, fallen: numb
  * ground at least 3 blocks higher), as a target; never somewhere that hurts.
  */
 export function landingOf(bot: EncodableBot, support: Support, fallen = 0): Landing | null {
-  if (support.kind !== "none") return null;
+  // When the entity's bounding box is resting on ground (e.g. toes overhanging a ledge lip), there is no fall under way.
+  if (support.kind !== "none" || bot.entity.onGround !== false) return null;
   const feet = bot.entity.position.floored();
   const { blocks, onto } = columnEnd(bot, feet.offset(0, -1, 0), SCAN_DOWN);
   const hurts = wouldHurt(bot, onto, blocks, fallen);

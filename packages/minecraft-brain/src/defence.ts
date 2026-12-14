@@ -55,10 +55,31 @@ function defenceRule(mode: keyof typeof DEFENCE_RULES, lean = 0): ReflexRule {
     kind: "soft",
     check(ws) {
       const data = minecraftDataOf(ws.state);
-      const choice = data && defenceOf(data).choice;
+      const def = data && defenceOf(data);
+      const choice = def?.choice;
       const leaning = lean > 0 ? ws.attended?.lean : undefined;
       // Something crossing overhead, and nothing coming: treated as seen and not noticed. Hold still and watch.
       if (mode === "freeze" && leaning === "freeze" && choice && choice.mode !== "freeze" && choice.threat < THREAT_LEVEL.coming) return { action: { skill: LEAN_SKILL.freeze, target: ws.attended!.id }, urgency: BASE.freeze * lean, reason: "something is crossing overhead without coming nearer: holding still and watching" };
+      // Active-flight hysteresis: once `flee` is already running against a noticed reachable pursuer, keep sustaining `flee`
+      // past the 1× flightDistance boundary until the full disengagement distance `(2 + 2.2 × pursuit) × flightDistance` is reached,
+      // so lower-priority actions (`idle`, `return_to_base`) do not cut flight short at 8.1 blocks!
+      if (mode === "flee" && choice && choice.mode === "wary" && choice.target !== null) {
+        const activeSkill = ws.current?.skill ?? data?.current?.skill;
+        const activeTarget = ws.current?.target ?? data?.current?.target;
+        if (activeSkill === DEFENCE_SKILL.flee && (!activeTarget || activeTarget === choice.target)) {
+          const top = def?.threats.find((t) => t.id === choice.target);
+          if (top && top.noticed && top.canReach) {
+            const safeDist = (2 + 2.2 * (top.pursuit ?? 0)) * top.flightDistance;
+            if (top.dist < safeDist) {
+              return {
+                action: { skill: DEFENCE_SKILL.flee, target: top.id },
+                urgency: BASE.flee,
+                reason: `${top.kind} ${Math.round(top.dist)} blocks away, sustaining flight until ${Math.round(safeDist)} blocks clear`,
+              };
+            }
+          }
+        }
+      }
       if (!choice || choice.mode !== mode || choice.target === null) return null;
       // Fleeing from something diving from above (and not yet on the bot): cover beats running in the open.
       // (The colliculus speaks after the reflexes, so on the first tick of a dive the same table is asked about the threat itself.)
@@ -68,9 +89,15 @@ function defenceRule(mode: keyof typeof DEFENCE_RULES, lean = 0): ReflexRule {
   };
 }
 
+/** Minimum satiety (of 20) at which passive rest can metabolically regenerate health without first acquiring food. */
+const REGEN_MIN_FOOD = 18;
+
 /**
  * Resting after a fight or flight: the brainstem shares `recovering` while the body is badly
  * hurt and nothing is coming; this goes somewhere safer and stays still until it has mended.
+ * When the body lacks the metabolic fuel to regenerate (`food < 18`, not actively healing, and
+ * carrying no edible food for the medulla to eat), passive rest is futile and yields so the
+ * agent can acquire food instead of idling indefinitely.
  */
 function recuperateRule(strength: number): ReflexRule {
   return {
@@ -81,6 +108,8 @@ function recuperateRule(strength: number): ReflexRule {
       if (!data || (ws.signals[RECOVERING_SIGNAL]?.value ?? 0) <= 0) return null;
       const { choice } = defenceOf(data);
       if (choice.threat >= THREAT_LEVEL.coming || data.self.health >= RECUPERATE.untilHealth) return null;
+      const canRegenerate = data.self.healing || data.self.food >= REGEN_MIN_FOOD || data.self.foodItems > 0;
+      if (!canRegenerate) return null;
       return { action: { skill: RECUPERATE.name }, urgency: RECUPERATE.base * strength, reason: `health ${data.self.health}/20 after defending, nothing coming: resting` };
     },
   };

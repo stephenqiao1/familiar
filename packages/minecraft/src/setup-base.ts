@@ -1,7 +1,8 @@
 import type { Bot } from "mineflayer";
 import type { Vec3 } from "vec3";
 import type { Base } from "./base.js";
-import { DEFAULT_BASE_FILE, loadBase, saveBase } from "./base-store.js";
+import { DEFAULT_BASE_FILE, loadBase, loadPeerClaimedBeds, saveBase } from "./base-store.js";
+import { bedHeadOf, isBedBlockName, isBedOccupied, sameBed } from "./bed-utils.js";
 import { clearLine } from "./encode/bearing.js";
 import { scanBlocks } from "./encode/scan-blocks.js";
 import { isHearth } from "./encode/scan-useful-blocks.js";
@@ -10,7 +11,7 @@ import { doPlaceNearby } from "./primitives/place-block.js";
 const SEARCH_RADIUS = 16;
 const TOUCH_RANGE = 2.5;
 const isChest = (name: string) => name === "chest";
-const isBed = (name: string) => name.endsWith("_bed");
+const isBed = isBedBlockName;
 
 /**
  * Finds or establishes the agent's base without throwing in a natural world:
@@ -21,14 +22,21 @@ const isBed = (name: string) => name.endsWith("_bed");
 export async function setupBase(bot: Bot, file = DEFAULT_BASE_FILE): Promise<Base> {
   await bot.waitForChunksToLoad();
   const saved = await loadBase(file);
+  const peerBeds = await loadPeerClaimedBeds(file);
+  const takenByPeerOrSleeper = (pos: Vec3) =>
+    isBedOccupied(bot, pos) || peerBeds.some((peerPos) => sameBed(bot, pos, peerPos));
+
   // A saved base too far away to see (its blocks are not loaded) is still the base: only a base
-  // whose blocks can be seen to be gone is replaced.
+  // whose blocks can be seen to be gone (or whose bed is already claimed/occupied by a campmate) is replaced.
   const keptChest = saved?.chest && stillThere(bot, saved.chest, isChest) ? saved.chest : null;
-  const keptBed = saved?.bed && stillThere(bot, saved.bed, isBed) ? saved.bed : null;
+  const rawKeptBed = saved?.bed && stillThere(bot, saved.bed, isBed) ? bedHeadOf(bot, saved.bed) : null;
+  const keptBed = rawKeptBed && !takenByPeerOrSleeper(rawKeptBed) ? rawKeptBed : null;
 
   const chest = keptChest ?? findVisibleNear(bot, isChest) ?? (await placeFromInventory(bot, isChest, "chest"));
-  const bed = keptBed ?? findVisibleNear(bot, isBed) ?? (await placeFromInventory(bot, isBed, "bed"));
-  const camp = saved?.camp ?? findVisibleLitHearth(bot) ?? chest ?? bed ?? bot.entity.position.floored();
+  const visibleFreeBed = findVisibleFreeBedNear(bot, takenByPeerOrSleeper);
+  const placedBed = !keptBed && !visibleFreeBed ? await placeFromInventory(bot, isBed, "bed") : null;
+  const bed = keptBed ?? visibleFreeBed ?? (placedBed ? bedHeadOf(bot, placedBed) : null);
+  const camp = saved?.camp ?? findVisibleLitHearth(bot) ?? chest ?? bed ?? rawKeptBed ?? bot.entity.position.floored();
 
   const base: Base = { camp, chest, bed };
   await saveBase(base, file);
@@ -63,6 +71,19 @@ function candidateBlocksNear(bot: Bot, test: (name: string) => boolean): Vec3[] 
 function findVisibleNear(bot: Bot, test: (name: string) => boolean): Vec3 | null {
   for (const pos of candidateBlocksNear(bot, test)) {
     if (isVisibleOrTouch(bot, pos)) return pos;
+  }
+  return null;
+}
+
+function findVisibleFreeBedNear(bot: Bot, isTaken: (pos: Vec3) => boolean): Vec3 | null {
+  const seenHeads = new Set<string>();
+  for (const pos of candidateBlocksNear(bot, isBed)) {
+    if (!isVisibleOrTouch(bot, pos)) continue;
+    const head = bedHeadOf(bot, pos);
+    const key = `${head.x},${head.y},${head.z}`;
+    if (seenHeads.has(key)) continue;
+    seenHeads.add(key);
+    if (!isTaken(head)) return head;
   }
   return null;
 }

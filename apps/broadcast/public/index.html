@@ -1,0 +1,263 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Familiar TV — Live AI Civilization Broadcast</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <!-- Top Broadcast Bar -->
+      <header class="topbar">
+        <div class="brand-group">
+          <div class="brand-logo">F</div>
+          <div>
+            <div class="brand-title">
+              Familiar TV
+              <span id="live-badge" class="live-pill offline">CONNECTING</span>
+              <span id="uptime-label" class="uptime-pill">00:00</span>
+            </div>
+            <div id="stream-subtitle" class="brand-sub">Autonomous Multi-Region Brain Civilization · Minecraft 1.21.11</div>
+          </div>
+        </div>
+
+        <div class="world-strip">
+          <span id="world-clock" class="env-chip">☀ Day 0 · 10:00</span>
+          <span id="world-biome" class="env-chip">🌲 overworld</span>
+          <span id="cast-count" class="env-chip">👥 0 AI Online</span>
+          <button id="llm-cost-chip" class="env-chip cost-chip" type="button" title="Live LLM API Spend — click to view token &amp; cache breakdown">💸 $0.0000 · $0.00/hr</button>
+        </div>
+
+        <div class="cam-controls">
+          <div class="segmented" role="group" aria-label="View Source">
+            <button class="view-btn active" data-view="real" title="Live 100% Real Minecraft 1.21.11 Client Stream">🎮 Real MC</button>
+            <button class="view-btn" data-view="webgl" title="Interactive 60 FPS WebGL 3D Engine">🧊 3D Orbit</button>
+          </div>
+          <div class="segmented" role="group" aria-label="Camera Mode">
+            <button class="cam-btn active" data-cam="director" title="Automatic TV Director Camera">🎬 Director</button>
+            <button class="cam-btn" data-cam="pov" title="First-Person Through Character's Eyes">👁 POV</button>
+            <button class="cam-btn" data-cam="chase" title="Third-Person Follow Camera">🎥 Chase</button>
+            <button class="cam-btn" data-cam="orbit" title="Free Mouse Orbit & Zoom (3D WebGL)">🛸 Free Orbit</button>
+          </div>
+          <button id="night-vision-btn" class="secondary-btn" title="Toggle Spectator Night Vision on Real Minecraft Camera">🌙 Night Vision</button>
+          <button id="open-studio-btn" class="studio-btn">⚡ Cast &amp; Showcases</button>
+        </div>
+      </header>
+
+      <!-- Main Broadcast Stage + Right Twitch Dock -->
+      <main class="main-grid">
+        <section class="stage-column">
+          <div id="viewport-wrap" class="viewport-wrap">
+            <canvas id="gl-canvas"></canvas>
+            <!-- Real Background Minecraft 1.21.11 Live MJPEG Stream -->
+            <img id="mc-live-stream" class="mc-live-stream hidden" alt="Real Minecraft 1.21.11 Live Broadcast" />
+            <div id="mc-boot-pill" class="mc-boot-pill hidden">⏳ Launching real Minecraft 1.21.11 camera in background...</div>
+            <!-- Live Speech Toast for Real Minecraft Video Mode -->
+            <div id="real-speech-toast" class="real-speech-toast hidden"></div>
+            <!-- Projected 2D Nametags, Speech Bubbles & Sign Labels (3D WebGL mode) -->
+            <div id="overlay-3d" class="overlay-3d"></div>
+
+            <!-- POV Crosshair -->
+            <div id="pov-reticle" class="pov-reticle hidden">+</div>
+
+            <!-- Top-Left Director / Camera Status -->
+            <div class="director-pill">
+              <span class="rec-dot"></span>
+              <span id="director-caption">Scanning Overworld...</span>
+            </div>
+
+            <!-- Empty-Server Prompt Overlay -->
+            <div id="empty-cast-banner" class="empty-cast-banner hidden">
+              <div class="empty-card">
+                <h3>No AI Characters Currently in the World</h3>
+                <p>Start bots from your terminal (<code>pnpm staged</code> / <code>pnpm emergent</code>) or launch a live showcase right here:</p>
+                <div class="empty-actions">
+                  <button class="primary-btn quick-sim-btn" data-stage="3">🏛 Watch Stage 3 Neolithic Village ($0)</button>
+                  <button class="secondary-btn" id="empty-open-studio">⚙ Open Cast Spawner</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Twitch-Style Lower-Third Character HUD -->
+            <div id="lower-third" class="lower-third">
+              <div class="streamer-avatar" id="hud-avatar">O</div>
+              <div class="streamer-main">
+                <div class="streamer-row">
+                  <span id="hud-name" class="streamer-name">Waiting for cast...</span>
+                  <span id="hud-skill" class="skill-chip">idle</span>
+                  <span id="hud-region" class="region-chip">prefrontal</span>
+                  <span id="hud-feeling" class="feeling-chip">😌 at ease</span>
+                </div>
+                <div id="hud-goal" class="streamer-goal">Connect or spawn AI characters to watch their goals, speech, and world building live.</div>
+                <div class="vitals-and-inv">
+                  <span id="hud-health" class="vital-pill hearts">❤ 20/20</span>
+                  <span id="hud-food" class="vital-pill food">🍗 20/20</span>
+                  <div id="hud-hotbar" class="hotbar-strip"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Below-Video Channel / Cast Switcher Bar -->
+          <div class="channel-strip">
+            <div class="channel-strip-label">LIVE CHANNELS</div>
+            <div id="actor-tabs" class="actor-tabs"></div>
+            <div class="hint-text">Drag to orbit · Scroll to zoom · Click a character to follow</div>
+          </div>
+        </section>
+
+        <!-- Right-Hand Twitch Chat & Brain Telemetry Dock -->
+        <aside class="side-dock">
+          <nav class="dock-tabs">
+            <button class="dock-tab active" data-tab="chat">💬 Feed</button>
+            <button class="dock-tab" data-tab="inventory">🎒 Items</button>
+            <button class="dock-tab" data-tab="brain">🧠 Brain</button>
+            <button class="dock-tab" data-tab="society">🏛 Society</button>
+          </nav>
+
+          <!-- Tab 1: Stream Chat & World Events -->
+          <div id="tab-chat" class="dock-panel active">
+            <div id="feed-list" class="feed-list"></div>
+          </div>
+
+          <!-- Tab 2: Chests & Per-Agent Live Inventories -->
+          <div id="tab-inventory" class="dock-panel">
+            <div class="inv-filter-bar" id="inv-filter-bar">
+              <button type="button" class="inv-filter-btn active" data-inv-filter="all">All</button>
+              <button type="button" class="inv-filter-btn" data-inv-filter="chests" id="inv-filter-chests-btn">📦 Chests</button>
+              <button type="button" class="inv-filter-btn" data-inv-filter="agents" id="inv-filter-agents-btn">🎒 Agents</button>
+            </div>
+            <div id="inventory-chests-section" class="inv-group-section">
+              <div class="inv-group-header">
+                <span class="section-title">📦 CHESTS &amp; STORAGE</span>
+                <span id="inventory-chests-summary" class="inv-group-meta">0 chests</span>
+              </div>
+              <div id="inventory-chests-list" class="inv-agents-list">No chests discovered yet.</div>
+            </div>
+            <div id="inventory-agents-section" class="inv-group-section">
+              <div class="inv-group-header">
+                <span class="section-title">🎒 AGENT INVENTORIES</span>
+                <span id="inventory-agents-summary" class="inv-group-meta">0 agents</span>
+              </div>
+              <div id="inventory-agents-list" class="inv-agents-list">No AI agents online yet.</div>
+            </div>
+          </div>
+
+          <!-- Tab 2: 26-Region Neural Telemetry -->
+          <div id="tab-brain" class="dock-panel">
+            <div class="panel-section cost-panel">
+              <div class="section-title">LLM SPEND &amp; PROMPT CACHE</div>
+              <div id="llm-cost-summary" class="cost-grid">
+                <div class="cost-metric">
+                  <span class="cost-label">SESSION TOTAL</span>
+                  <span id="cost-total-val" class="cost-val">$0.0000</span>
+                </div>
+                <div class="cost-metric">
+                  <span class="cost-label">LIVE RATE</span>
+                  <span id="cost-rate-val" class="cost-val">$0.00/hr</span>
+                </div>
+                <div class="cost-metric">
+                  <span class="cost-label">EST. 24H</span>
+                  <span id="cost-day-val" class="cost-val">$0.00/day</span>
+                </div>
+                <div class="cost-metric">
+                  <span class="cost-label">CACHE HIT</span>
+                  <span id="cost-cache-val" class="cost-val">0%</span>
+                </div>
+              </div>
+              <div id="llm-cost-detail" class="cost-detail">0 LLM plans · 0 Jev ticks ($0 active burn)</div>
+            </div>
+            <div class="panel-section">
+              <div class="section-title">NEUROMODULATORS &amp; CONTROL</div>
+              <div id="signal-bars" class="signal-bars"></div>
+            </div>
+            <div class="panel-section">
+              <div class="section-title">PREFRONTAL GOAL &amp; STEPS</div>
+              <div id="brain-goal-box" class="goal-box">No active prefrontal goal yet.</div>
+              <ul id="brain-steps-list" class="steps-list"></ul>
+            </div>
+            <div class="panel-section">
+              <div class="section-title">WORKING MEMORY NOTES</div>
+              <div id="brain-notes-list" class="notes-list">None recorded.</div>
+            </div>
+          </div>
+
+          <!-- Tab 3: Oxytocin Society, Recipes & Delayed Sites -->
+          <div id="tab-society" class="dock-panel">
+            <div class="panel-section">
+              <div class="section-title">OXYTOCIN TRUST &amp; NORMS</div>
+              <div id="bonds-list" class="bonds-list">No peer bonds recorded yet.</div>
+            </div>
+            <div class="panel-section">
+              <div class="section-title">DISCOVERED CRAFTS &amp; KILN TRANSFORMS</div>
+              <div id="recipes-box" class="chips-wrap">Blank zero-knowledge notebook.</div>
+            </div>
+            <div class="panel-section">
+              <div class="section-title">DELAYED-RETURN SITES</div>
+              <div id="sites-list" class="notes-list">No snares, fields, or pastures registered yet.</div>
+            </div>
+          </div>
+        </aside>
+      </main>
+    </div>
+
+    <!-- Cast & Showcase Launcher Modal -->
+    <div id="studio-modal" class="modal-backdrop hidden">
+      <div class="modal-card">
+        <div class="modal-header">
+          <h2>⚡ Broadcast Cast &amp; Showcase Studio</h2>
+          <button id="close-studio-btn" class="icon-close">✕</button>
+        </div>
+
+        <div class="modal-section">
+          <div class="section-title">1. INSTANT NATURAL-WORLD SHOWCASES ($0 API COST)</div>
+          <p class="modal-desc">Watch multi-agent Paleolithic or Neolithic civilizations build, hunt, farm, barter, and enforce norms live:</p>
+          <div class="showcase-row">
+            <button class="secondary-btn quick-sim-btn" data-stage="1">🔥 Stage 1: Lower Paleolithic</button>
+            <button class="secondary-btn quick-sim-btn" data-stage="2">🏹 Stage 2: Upper Paleolithic</button>
+            <button class="primary-btn quick-sim-btn" data-stage="3">🏛 Stage 3: Neolithic Village</button>
+          </div>
+        </div>
+
+        <div class="modal-section">
+          <div class="section-title">2. SPAWN AUTONOMOUS OPEN-WORLD AI AGENT</div>
+          <form id="spawn-form" class="spawn-form">
+            <label>
+              Character Name
+              <input type="text" id="spawn-name" value="Origin" maxlength="16" required />
+            </label>
+            <label>
+              Track / Era
+              <select id="spawn-track">
+                <option value="staged-5">Stage 5 — Iron Age &amp; Antiquity</option>
+                <option value="staged-4">Stage 4 — Bronze Age</option>
+                <option value="staged-3" selected>Stage 3 — Neolithic</option>
+                <option value="staged-2">Stage 2 — Upper Paleolithic</option>
+                <option value="staged-1">Stage 1 — Lower Paleolithic</option>
+                <option value="emergent">Emergent — Pure Primitives</option>
+              </select>
+            </label>
+            <label>
+              Instinct / Planner
+              <select id="spawn-brain">
+                <option value="jev:openai" selected>Jev + OpenAI (Full Autonomous)</option>
+                <option value="jev:claude">Jev + Claude (Full Autonomous)</option>
+                <option value="echo:echo">Echo + Echo ($0 Test Loop)</option>
+              </select>
+            </label>
+            <button type="submit" class="primary-btn">Launch Agent</button>
+          </form>
+        </div>
+
+        <div class="modal-section">
+          <div class="section-title">RUNNING STUDIO PROCESSES</div>
+          <div id="managed-bots-list" class="managed-list">None launched from studio.</div>
+          <button id="stop-all-btn" class="danger-btn">Stop All Studio Processes</button>
+        </div>
+      </div>
+    </div>
+
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>

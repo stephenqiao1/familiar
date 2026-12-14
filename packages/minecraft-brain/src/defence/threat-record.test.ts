@@ -97,6 +97,19 @@ describe("createThreatRecord", () => {
     expect(r.shoots("skeleton")).toBe(true);
     expect(r.entries()).toHaveProperty("skeleton");
   });
+  it("learns pursuit persistence from experience when short retreats fail to shake a pursuer, and decays on harmless partings", () => {
+    const r = record();
+    expect(r.pursuit("creeper")).toBe(0);
+    r.chasedAgain("creeper");
+    expect(r.pursuit("creeper")).toBeCloseTo(0.35);
+    expect(r.danger("creeper")).toBeGreaterThan(MIDDLING);
+    expect(r.justLearned().some((n) => n.includes("creeper keeps pursuing after a short retreat"))).toBe(true);
+    r.chasedAgain("creeper");
+    expect(r.pursuit("creeper")).toBeGreaterThan(0.55);
+    const peak = r.pursuit("creeper");
+    r.parted("creeper", 0, false);
+    expect(r.pursuit("creeper")).toBeLessThan(peak);
+  });
 });
 
 describe("defenceProblem", () => {

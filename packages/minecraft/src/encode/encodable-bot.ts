@@ -11,7 +11,8 @@ export interface EncodableBot {
   vehicle?: { name?: string | undefined } | null;
   /** The hidden reserve behind the food bar. */
   foodSaturation?: number;
-  time: { isDay: boolean; timeOfDay?: number };
+  time: { isDay: boolean; timeOfDay?: number; moonPhase?: number; day?: number; age?: number };
+  isRaining?: boolean;
   game: { dimension: string; minY?: number };
   isSleeping: boolean;
   inventory: { items(): EncodableItem[] };
@@ -49,6 +50,7 @@ export interface EncodableBlock {
   skyLight: number;
   biome?: { id: number; name: string };
   getProperties?(): Record<string, string | number | boolean>;
+  getSignText?(): [string, (string | undefined)?];
 }
 
 export interface EncodableEntity {

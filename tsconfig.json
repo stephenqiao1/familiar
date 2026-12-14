@@ -23,6 +23,9 @@
       "path": "packages/engine-claude"
     },
     {
+      "path": "packages/engine-openai"
+    },
+    {
       "path": "packages/region-reflex"
     },
     {
@@ -68,6 +71,9 @@
       "path": "apps/run-bot"
     },
     {
+      "path": "apps/broadcast"
+    },
+    {
       "path": "packages/region-brainstem"
     },
     {
@@ -84,6 +90,12 @@
     },
     {
       "path": "packages/region-cingulate"
+    },
+    {
+      "path": "tracks/staged"
+    },
+    {
+      "path": "tracks/emergent"
     }
   ]
 }

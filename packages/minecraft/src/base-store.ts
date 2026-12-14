@@ -1,5 +1,5 @@
-import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { dirname } from "node:path";
+import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
+import { basename, dirname, join, resolve } from "node:path";
 import { Vec3 } from "vec3";
 import type { Base } from "./base.js";
 
@@ -43,3 +43,27 @@ function isPoint(p: unknown): p is Point {
 
 const toVec3 = (p: Point) => new Vec3(p.x, p.y, p.z);
 const toPoint = (v: Vec3): Point => ({ x: v.x, y: v.y, z: v.z });
+
+/**
+ * Reads `bed` coordinates already claimed in sibling `data/<otherBot>/base.json` files
+ * so multiple AI agents sharing a camp do not claim two halves of the same single bed.
+ */
+export async function loadPeerClaimedBeds(ownFile: string): Promise<Vec3[]> {
+  if (basename(ownFile) !== "base.json") return [];
+  const ownResolved = resolve(ownFile);
+  const dataRoot = dirname(dirname(ownResolved));
+  try {
+    const entries = await readdir(dataRoot, { withFileTypes: true });
+    const beds: Vec3[] = [];
+    for (const entry of entries) {
+      if (!entry.isDirectory() || entry.name.startsWith(".")) continue;
+      const peerFile = join(dataRoot, entry.name, "base.json");
+      if (resolve(peerFile) === ownResolved) continue;
+      const peerBase = await loadBase(peerFile);
+      if (peerBase?.bed) beds.push(peerBase.bed);
+    }
+    return beds;
+  } catch {
+    return [];
+  }
+}

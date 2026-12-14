@@ -57,3 +57,83 @@ export function routeThrough(map: MapStore, from: string, to: string, avoidHarm 
   while (route[0] !== from) route.unshift(came.get(route[0]!)!);
   return route;
 }
+
+export interface RememberedPatch {
+  key: string;
+  spot: Spot;
+  kinds: Record<string, number>;
+  score: number;
+}
+
+/**
+ * Finds explored, unfeared cells where any of `kinds` were previously seen, ranked by marginal
+ * foraging payoff (`fadedSightings / (1 + dist / 16) * (1 - harm)`). Pure and game-agnostic.
+ */
+export function bestPatchesForKinds(
+  map: MapStore,
+  from: Spot,
+  kinds: readonly string[],
+  now: number,
+  options: {
+    minDistance?: number;
+    maxDistance?: number;
+    sameSpace?: (key: string) => boolean;
+    fromCellKey?: string | null;
+    limit?: number;
+  } = {},
+): RememberedPatch[] {
+  const {
+    minDistance = 9,
+    maxDistance = 96,
+    sameSpace = () => true,
+    fromCellKey = null,
+    limit = 6,
+  } = options;
+  if (kinds.length === 0) return [];
+  const wanted = new Set(kinds);
+  const patches: RememberedPatch[] = [];
+
+  for (const c of map.cells()) {
+    if (!sameSpace(c.key)) continue;
+    const harm = c.led?.harm ?? 0;
+    if (harm >= FEARED_CELL) continue;
+    const dist = Math.hypot(c.spot.x - from.x, c.spot.y - from.y, c.spot.z - from.z);
+    if (dist < minDistance || dist > maxDistance) continue;
+
+    const seen = map.seenIn(c.key, now);
+    const matched: Record<string, number> = {};
+    let total = 0;
+    for (const [k, count] of Object.entries(seen)) {
+      if (wanted.has(k) && count > 0) {
+        matched[k] = count;
+        total += count;
+      }
+    }
+    // Include trust-weighted unverified secondhand testimony priors (`"find obsidian west eighty"`):
+    for (const rep of c.reported ?? []) {
+      if (rep.sign === "good" && rep.verified !== false && wanted.has(rep.kind)) {
+        const prior = Math.round(rep.trust * 1.5 * 10) / 10;
+        if (prior > 0) {
+          matched[rep.kind] = (matched[rep.kind] ?? 0) + prior;
+          total += prior;
+        }
+      }
+    }
+    if (total <= 0) continue;
+
+    let routeFactor = 1;
+    const hasUnvisitedReport = c.visits === 0 && (c.reported?.some((r) => r.sign === "good" && r.verified !== false) ?? false);
+    if (fromCellKey && map.cell(fromCellKey) && !hasUnvisitedReport) {
+      const route = routeThrough(map, fromCellKey, c.key, 1);
+      if (!route && dist > 24) continue;
+      if (!route) routeFactor = 0.75;
+    } else if (hasUnvisitedReport) {
+      routeFactor = 0.85;
+    }
+
+    const score = Math.round(((total / (1 + dist / 16)) * (1 - harm) * routeFactor) * 1000) / 1000;
+    patches.push({ key: c.key, spot: { ...c.spot }, kinds: matched, score });
+  }
+
+  return patches.sort((a, b) => b.score - a.score).slice(0, limit);
+}

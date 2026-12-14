@@ -47,6 +47,21 @@ describe("the player's conditions", () => {
     expect(holds("within 2 of base chest", at(0))).toBe(false);
   });
 
+  it("a place is read as a skill reads its target: a label with its spot, as the planner is shown its known places", () => {
+    const at = (x: number) => ({ self: { position: { x, y: 64, z: 0 } } });
+    expect(holds("within 2 of bed at 5,64,0", at(4))).toBe(true);
+    expect(holds("within 2 of bed at 5,64,0", at(0))).toBe(false);
+    expect(holds("within 2 of the base chest at pos:5,64,0", at(6))).toBe(true);
+    expect(holds("within 3 of nearest:chest", { nearby: { blocks: [chest] } })).toBe(true);
+    expect(holds("within 2 of nearest:chest", { nearby: { blocks: [chest] } })).toBe(false);
+    expect(holds("within 8 of entity:7", { nearby: { mobs: [zombie] } })).toBe(true);
+    expect(holds("within 5 of entity:7", { nearby: { mobs: [zombie] } })).toBe(false);
+    expect(holds("within 3 of player:Beta", { nearby: { players: [{ id: "player:Beta", type: "campmate", dist: 2 }] } })).toBe(true);
+    expect(holds("within 3 of player:Beta")).toBe(false);
+    expect(holds("sees chest at 3,64,0", { nearby: { blocks: [chest] } })).toBe(true);
+    expect(holds("sees chest at 4,64,0", { nearby: { blocks: [chest] } })).toBe(false);
+  });
+
   it("a need below a level, by its name or by what it is about", () => {
     expect(holds("need food_bar below 0.3", { self: { food: 18 } })).toBe(true);
     expect(holds("need food_bar below 0.3", { self: { food: 10 } })).toBe(false);
@@ -70,6 +85,35 @@ describe("the player's conditions", () => {
     expect(holds("not carrying 1 bread", { self: { inventory: { bread: 4 } } })).toBe(false);
   });
 
+  it("says what each is about: where the bot is and what it carries are its own; what is in view is the world's", () => {
+    const about = (text: string) => conditions.parse(text)!.about;
+    expect(about("within 2 of base chest")).toBe("self");
+    expect(about("carrying 3 bread")).toBe("self");
+    expect(about("not carrying 3 bread and within 2 of base")).toBe("self");
+    expect(about("sees chest")).toBe("world");
+    expect(about("time is night")).toBe("world");
+    expect(about("carrying 1 bread and sees chest")).toBe("world");
+  });
+
+  it("a place known by name is seen when what stands there is in view", () => {
+    const there = { id: "pos:10,64,0", type: "chest", dist: 7 };
+    expect(holds("sees base chest", { nearby: { blocks: [there] } })).toBe(true);
+    expect(holds("sees the base chest", { nearby: { blocks: [chest] } })).toBe(false);
+    expect(holds("sees base chest")).toBe(false);
+  });
+
+  it("people by who they are: a campmate in view is not a stranger in view", () => {
+    const campmate = { nearby: { players: [{ id: "entity:9", type: "campmate", name: "Alpha", dist: 4 }] } };
+    expect(holds("sees campmate", campmate)).toBe(true);
+    expect(holds("sees stranger", campmate)).toBe(false);
+    expect(holds("not sees stranger", campmate)).toBe(true);
+    // Anyone at all.
+    expect(holds("sees person", campmate)).toBe(true);
+    expect(holds("sees player", campmate)).toBe(true);
+    expect(holds("sees person")).toBe(false);
+    expect(holds("within 5 of campmate", campmate)).toBe(true);
+  });
+
   it("anything else is not understood, and nothing holds before the first state", () => {
     for (const text of ["when the chest is full", "carrying some bread", "within reach of chest", "need hunger under 0.3", "time is noon"]) expect(conditions.parse(text)).toBeNull();
     expect(conditions.parse("time is day")!.holds(createWorkspace().viewFor("motor"))).toBe(false);
@@ -91,5 +135,27 @@ describe("the player's conditions", () => {
     expect(holds("sees tree", { nearby: { blocks: [{ id: "pos:2,64,0", type: "spruce_log", dist: 2 }] } })).toBe(true);
     expect(holds("sees ore", { nearby: { blocks: [{ id: "pos:4,62,0", type: "deepslate_iron_ore", dist: 4 }] } })).toBe(true);
     expect(holds("within 3 of furnace", { nearby: { blocks: [{ id: "pos:2,64,0", type: "smoker", dist: 2 }] } })).toBe(true);
+  });
+
+  it("supports need above, bare carrying item ids, and compound and/or expressions", () => {
+    expect(holds("need safety above 0.5", { self: { health: 6 } })).toBe(true);
+    expect(holds("need safety above 0.5", { self: { health: 20 } })).toBe(false);
+    expect(holds("not carrying birch_log", { self: { inventory: { birch_log: 2 } } })).toBe(false);
+    expect(holds("not carrying birch_log", { self: { inventory: {} } })).toBe(true);
+    expect(
+      holds("carrying 1 wooden_axe and carrying 1 wooden_pickaxe", {
+        self: { inventory: { wooden_axe: 1, wooden_pickaxe: 1 } },
+      }),
+    ).toBe(true);
+    expect(
+      holds("carrying 1 wooden_axe and carrying 1 wooden_pickaxe", {
+        self: { inventory: { wooden_axe: 1 } },
+      }),
+    ).toBe(false);
+    expect(
+      holds("sees chest or within 2 of pos:0,64,0", {
+        self: { position: { x: 0, y: 64, z: 1 } },
+      }),
+    ).toBe(true);
   });
 });

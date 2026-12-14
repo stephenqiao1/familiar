@@ -87,6 +87,19 @@ describe("journeys on the map", () => {
     expect(r.counts()).toEqual({ journeys: 3, bySpots: 1, wentRound: 0 });
   });
 
+  it("says where to look: away from everywhere it has been, when it remembers the thing nowhere", () => {
+    // The known ground runs east from x=4 to x=44 along z=4..12: from its west end, new ground lies west.
+    const spot = routes().whereToLook(from, "pig")!;
+    expect(spot.remembered).toBe(false);
+    expect(spot.x).toBeLessThan(from.x);
+    expect(Math.hypot(spot.x - from.x, spot.z - from.z)).toBeCloseTo(40, 0);
+    // On a leash: only spots within reach of home count, and with nowhere new left within reach there is no answer.
+    const home = { x: 24, y: 63, z: 8 };
+    const near = routes().whereToLook(from, "pig", { home, reach: 45 })!;
+    expect(Math.hypot(near.x - home.x, near.z - home.z)).toBeLessThanOrEqual(45);
+    expect(routes().whereToLook(from, "pig", { home, reach: 20 })).toBeNull();
+  });
+
   it("takes the way round a cell that led to harm, tells locomotion to keep clear of it, and tells the planner", () => {
     const map = known();
     map.mark("overworld:3,7,0", "harm", 1);

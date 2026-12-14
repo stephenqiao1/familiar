@@ -10,15 +10,34 @@ import type { Block } from "./mc-types.js";
  */
 export function findPlacementSpot(bot: Bot, needsHead: boolean): { target: Vec3; floor: Block } | null {
   const feet = bot.entity.position.floored();
-  for (const offset of placementOffsets(needsHead)) {
-    const target = feet.plus(offset);
-    const floor = bot.blockAt(target.offset(0, -1, 0));
-    if (!floor || floor.boundingBox !== "block" || !isEmpty(bot, target)) continue;
-    if (needsHead) {
-      const head = target.plus(facing(offset));
-      if (!isEmpty(bot, head) || !isSolid(bot, head.offset(0, -1, 0))) continue;
+  const offsets = placementOffsets(needsHead);
+  // Pass 1: pure open air at feet level, then +/-1 natural hillside step.
+  for (const dy of [0, -1, 1]) {
+    for (const horiz of offsets) {
+      const offset = horiz.offset(0, dy, 0);
+      const target = feet.plus(offset);
+      const floor = bot.blockAt(target.offset(0, -1, 0));
+      if (!floor || floor.boundingBox !== "block" || !isEmpty(bot, target)) continue;
+      if (needsHead) {
+        const head = target.plus(facing(horiz));
+        if (!isEmpty(bot, head) || !isSolid(bot, head.offset(0, -1, 0))) continue;
+      }
+      return { target, floor };
     }
-    return { target, floor };
+  }
+  // Pass 2: natural replaceable ground cover (`short_grass`, `fern`, `dead_bush`) in grassy meadows.
+  for (const dy of [0, -1, 1]) {
+    for (const horiz of offsets) {
+      const offset = horiz.offset(0, dy, 0);
+      const target = feet.plus(offset);
+      const floor = bot.blockAt(target.offset(0, -1, 0));
+      if (!floor || floor.boundingBox !== "block" || !isReplaceableCover(bot, target)) continue;
+      if (needsHead) {
+        const head = target.plus(facing(horiz));
+        if (!isReplaceableCover(bot, head) || !isSolid(bot, head.offset(0, -1, 0))) continue;
+      }
+      return { target, floor };
+    }
   }
   return null;
 }
@@ -43,9 +62,32 @@ function facing(offset: Vec3): Vec3 {
     : new Vec3(0, 0, Math.sign(offset.z));
 }
 
+const REPLACEABLE_COVER = new Set([
+  "air",
+  "cave_air",
+  "void_air",
+  "short_grass",
+  "tall_grass",
+  "fern",
+  "large_fern",
+  "dead_bush",
+  "bush",
+  "leaf_litter",
+  "wildflowers",
+  "pink_petals",
+  "snow",
+  "short_dry_grass",
+  "tall_dry_grass",
+]);
+
 function isEmpty(bot: Bot, pos: Vec3): boolean {
   const name = bot.blockAt(pos)?.name;
   return name === "air" || name === "cave_air";
+}
+
+function isReplaceableCover(bot: Bot, pos: Vec3): boolean {
+  const name = bot.blockAt(pos)?.name;
+  return name !== undefined && REPLACEABLE_COVER.has(name);
 }
 
 function isSolid(bot: Bot, pos: Vec3): boolean {

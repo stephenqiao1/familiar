@@ -23,6 +23,10 @@ export interface StriatumOptions {
   targetFor?(aim: string, ws: Workspace): string | null;
   /** A skill that is never a habit. Default: none. */
   risky?(skill: string): boolean;
+  /** Whether a skill may form or trigger a procedural habit (e.g. non-risky and uses body parts). Defaults to `!risky(skill)`. */
+  canHabit?(skill: string): boolean;
+  /** Whether positive progress/reward occurred this tick (gates `STILL_GOING_MS` mid-run reinforcement when provided). */
+  progressing?(ws: Workspace): boolean;
   /** Why this is no moment to act without asking (a threat, something striking, a safety need, predictions failing), or null. Asked every tick. Default: never. */
   notable?(ws: Workspace): string | null;
   /** The need the body wants most, or null. Default: never any. */
@@ -53,10 +57,11 @@ export interface Striatum {
  * different answer lowers the habit.
  */
 export function createStriatum(options: StriatumOptions): Striatum {
-  const { habits, strength, blind = 0, situationOf, aimOf = (target) => target, targetFor = (aim) => aim, risky = () => false, topDrive = () => null, asked = (c) => c.region === "instinct", name = "striatum" } = options;
+  const { habits, strength, blind = 0, situationOf, aimOf = (target) => target, targetFor = (aim) => aim, risky = () => false, canHabit, topDrive = () => null, asked = (c) => c.region === "instinct", name = "striatum" } = options;
+  const eligible = (skill: string) => !risky(skill) && (canHabit ? canHabit(skill) : true);
   const counts = { used: 0, saved: 0, broken: 0, wrong: 0, asked: 0 };
   const say = (line: string) => options.onNote?.(line);
-  const learning = createHabitLearning({ habits, strength, situationOf, aimOf, topDrive, ...(options.badSurprise ? { badSurprise: options.badSurprise } : {}), own: name, say });
+  const learning = createHabitLearning({ habits, strength, situationOf, aimOf, topDrive, ...(canHabit ? { canHabit } : {}), ...(options.progressing ? { progressing: options.progressing } : {}), ...(options.badSurprise ? { badSurprise: options.badSurprise } : {}), own: name, say });
   let askedAt = -Infinity;
   /** The habit proposed this tick, and the one acted on last tick. */
   let proposed: { situation: string; skill: string; aim: string | undefined } | null = null;
@@ -72,7 +77,7 @@ export function createStriatum(options: StriatumOptions): Striatum {
       learning.learn(ws, now);
       const notable = options.notable?.(ws) ?? null;
       const situation = situationOf(ws);
-      const best = habits.strongest(situation, now, (skill) => !risky(skill));
+      const best = habits.strongest(situation, now, eligible);
       proposed = null;
       const strong = best !== null && best.habit.strength > HABIT.strong;
       const drive = topDrive(ws);

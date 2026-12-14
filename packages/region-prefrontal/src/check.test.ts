@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkPlan, complaintOf, limitsAt, POOR } from "./check.js";
+import { checkPlan, complaintOf, limitsAt, mendPlan, POOR, sanitizeImpossibleSteps, stallsOnly, withFaults } from "./check.js";
 import type { Learned, WorthSources } from "./worth.js";
 
 const sources = (over: Partial<WorthSources> = {}): WorthSources => ({ value: () => null, time: () => null, feared: () => [], ...over });
@@ -55,19 +55,47 @@ describe("the check of a plan", () => {
     expect(checkPlan([{ text: "walk", skill: "go_to" }], sources({ value: () => record(0, 0, { asStep: { steps: 3, finished: 3 } }) }))!.steps[0]).toMatchObject({ chance: 4 / 5 });
   });
 
-  it("flags the first step when its give-up-when is true already, at any limits; a later step's is not judged", () => {
+  it("a give-up-when that is true already is no fault: it gives a step up when it comes true, not when it was true all along", () => {
     const steps = [
       { text: "a", skill: "go_to", giveUpWhen: "need safety below 0.5" },
       { text: "b", skill: "eat", giveUpWhen: "need safety below 0.5" },
     ];
-    const holds = (condition: string) => (condition === "need safety below 0.5" ? true : null);
-    const check = checkPlan(steps, sources({ holds }), limitsAt(0.01))!;
-    expect(check.poor).toBe('step 1, go_to: its "give up when" is true already (need safety below 0.5), so it would be given up the moment it began');
-    expect(check.steps[1]).not.toHaveProperty("poor");
-    expect(checkPlan(steps, sources({ holds: () => false }))!.poor).toBeUndefined();
-    expect(checkPlan(steps, sources({ holds: () => null }))!.poor).toBeUndefined();
-    // Words first, then the full step: that one is the first step judged.
-    expect(checkPlan(["look", steps[0]!].map((x) => (typeof x === "string" ? { text: x } : x)), sources({ holds }))!.poor).toContain("step 2, go_to");
+    for (const holds of [() => true, () => false]) expect(checkPlan(steps, sources({ holds }), limitsAt(0.01))!.poor).toBeUndefined();
+  });
+
+  it("a condition nobody can read is a fault at any limits: the step could never be judged by it", () => {
+    const readable = (condition: string) => (condition.startsWith("carrying") ? false : null);
+    const done = checkPlan([{ text: "a", skill: "go_to", doneWhen: "not hazard nearby" }], sources({ holds: readable }), limitsAt(0))!;
+    expect(done.poor).toContain('its "done when" (not hazard nearby) is not written in a form that can be read');
+    const giveUp = checkPlan([{ text: "a", skill: "harvest", doneWhen: "carrying 3 log", giveUpWhen: "it gets dark" }], sources({ holds: readable }), limitsAt(0))!;
+    expect(giveUp.poor).toContain('its "give up when" (it gets dark)');
+    // One that can be read is none, and with nothing to read conditions by none is asked.
+    expect(checkPlan([{ text: "a", skill: "harvest", doneWhen: "carrying 3 log" }], sources({ holds: readable }), limitsAt(0))!.poor).toBeUndefined();
+    expect(checkPlan([{ text: "a", skill: "go_to", doneWhen: "not hazard nearby" }], sources({}), limitsAt(0))!.poor).toBeUndefined();
+  });
+
+  it("flags a vacuous plan when every step's done-when is true already, at any limits, while allowing multi-step plans whose later steps still need work", () => {
+    const holds = (condition: string) =>
+      condition === "not need health below 0.5" || condition === "within 3 of chest" ? true : false;
+    const vacuous = checkPlan(
+      [{ text: "Stand still and heal", skill: "idle", doneWhen: "not need health below 0.5" }],
+      sources({ holds }),
+      limitsAt(0.01),
+    )!;
+    expect(vacuous.poor).toBe(
+      'step 1, idle: its "done when" is true already (not need health below 0.5), so the whole plan would finish at once without doing anything',
+    );
+
+    // Step 1 holds already, but step 2 ("carrying 1 sword") does not -> plan still has real work to do!
+    const partial = checkPlan(
+      [
+        { text: "Reach chest", skill: "go_to", doneWhen: "within 3 of chest" },
+        { text: "Take sword", skill: "take_items", doneWhen: "carrying 1 sword" },
+      ],
+      sources({ holds }),
+      limitsAt(1),
+    )!;
+    expect(partial.poor).toBeUndefined();
   });
 
   it("flags a step whose way passes where harm came, as a harm at the feared level", () => {
@@ -95,5 +123,143 @@ describe("the check of a plan", () => {
     expect(complaintOf(b)).toBe(complaintOf(a));
     expect(complaintOf(checkPlan([{ text: "eat", skill: "eat" }], sources()))).toBeNull();
     expect(complaintOf(null)).toBeNull();
+  });
+
+  it("flags an immediately blocked first step, an already-met need doneWhen on any step, and inverted need doneWhen conditions", () => {
+    // 1. Step 1 immediately blocked (e.g. eat when full)
+    const blocked = checkPlan(
+      [{ text: "eat food", skill: "eat" }],
+      sources({ blockedNow: (skill) => (skill === "eat" ? "already full (food 20/20)" : null) }),
+    )!;
+    expect(blocked.poor).toBe("step 1, eat: cannot start right now: already full (food 20/20)");
+
+    // 2. Step 2 has an atomic `need <x> below <level>` doneWhen that is ALREADY true right now (even though Step 1 is not done yet)
+    const alreadyFed = checkPlan(
+      [
+        { text: "go to chest", skill: "go_to", target: "base chest", doneWhen: "within 2 of base chest" },
+        { text: "eat", skill: "eat", doneWhen: "need hunger below 0.2" },
+      ],
+      sources({ holds: (cond) => cond === "need hunger below 0.2" }),
+    )!;
+    expect(alreadyFed.poor).toContain('step 2, eat: its "done when" (need hunger below 0.2) is already satisfied right now');
+
+    // 3. Inverted need deficit in doneWhen (`not need hunger below 0.8` or `need hunger above 0.6`)
+    const invertedNot = checkPlan(
+      [{ text: "craft planks", skill: "craft_item", doneWhen: "not need hunger below 0.8" }],
+      sources(),
+    )!;
+    expect(invertedNot.poor).toContain("asks for a need deficit to rise");
+
+    const invertedAbove = checkPlan(
+      [{ text: "craft planks", skill: "craft_item", doneWhen: "need hunger above 0.6" }],
+      sources(),
+    )!;
+    expect(invertedAbove.poor).toContain("asks for a need deficit to rise");
+  });
+
+  it("sanitizeImpossibleSteps removes impossible skill bindings while preserving soft poor steps", () => {
+    const steps = [
+      { text: "Deposit coal", skill: "deposit_items", target: "base chest", giveUpWhen: "not need health above 0.5" },
+      { text: "Wait around", skill: "idle" },
+    ];
+    const cleaned = sanitizeImpossibleSteps(steps, {
+      overall: "poor",
+      poor: "step 1",
+      steps: [
+        { step: 0, skill: "deposit_items", seconds: 2, chance: 0.2, harm: 0, poor: "deposit_items worked 1 of 5 times" },
+        { step: 1, skill: "idle", seconds: null, chance: 0, harm: null, poor: "never finishes", impossible: "skill" },
+      ],
+    });
+    // Step 1 is only thought poor, so it stays whole; the trailing open-ended idle filler step is dropped.
+    expect(cleaned).toEqual([steps[0]]);
+
+    // A standalone impossible skill step degrades cleanly to `{ text }` so instinct chooses instead of stalling Motor
+    const degraded = sanitizeImpossibleSteps(
+      [{ text: "Watch for coal", skill: "idle", doneWhen: "sees coal_ore" }],
+      {
+        overall: "poor",
+        poor: "step 1",
+        steps: [{ step: 0, skill: "idle", seconds: null, chance: 0, harm: null, poor: "impossible", impossible: "skill" }],
+      },
+    );
+    expect(degraded).toEqual([{ text: "Watch for coal" }]);
+
+    // Soft experiential poor (no `impossible` flag) is left untouched
+    const soft = sanitizeImpossibleSteps(
+      [{ text: "Risky walk", skill: "go_to", target: "pos:1,2,3" }],
+      {
+        overall: "poor",
+        poor: "step 1",
+        steps: [{ step: 0, skill: "go_to", target: "pos:1,2,3", seconds: 10, chance: 0.2, harm: 0, poor: "worked 1 of 5 times" }],
+      },
+    );
+    expect(soft).toEqual([{ text: "Risky walk", skill: "go_to", target: "pos:1,2,3" }]);
+  });
+
+  it("names every poor step at once (the first few), and takes in faults found outside it", () => {
+    const readable = (condition: string) => (condition.startsWith("carrying") ? false : null);
+    const steps = [
+      { text: "a", skill: "go_to", doneWhen: "be near home" },
+      { text: "b", skill: "harvest", doneWhen: "carrying 3 log" },
+      { text: "c", skill: "eat", doneWhen: "feel better" },
+    ];
+    const check = checkPlan(steps, sources({ holds: readable }), limitsAt(0))!;
+    expect(check.poor).toMatch(/^step 1, go_to: its "done when" \(be near home\).*; also step 3, eat: its "done when" \(feel better\)/);
+    // A fault from outside goes on its own step; a step that is poor already keeps its reason; the complaint is of them all.
+    const more = withFaults(check, steps, [{ step: 1, poor: "cannot start right now: no tree in reach" }, { step: 0, poor: "another reason", impossible: "skill" }])!;
+    expect(more.steps.map((c) => c.poor?.slice(0, 16))).toEqual(['its "done when" ', "cannot start rig", 'its "done when" ']);
+    expect(more.steps[0]).toMatchObject({ impossible: "skill" });
+    expect(more.poor).toContain("; also step 2, harvest: cannot start right now: no tree in reach; also step 3");
+    expect(complaintOf(more)).toContain("harvest: cannot start right now");
+    // With no check to add to, the faults make one; with no faults, the check is as it was.
+    expect(withFaults(null, steps, [{ step: 1, poor: "x" }])).toMatchObject({ poor: "step 2, harvest: x", steps: [{ step: 1, skill: "harvest", poor: "x" }] });
+    expect(withFaults(check, steps, [])).toBe(check);
+  });
+
+  it("what can be put right by leaving a condition off is mended, and what is left is the planner's to answer", () => {
+    const readable = (condition: string) => (condition.startsWith("carrying") ? false : null);
+    const steps = [
+      { text: "a", skill: "tinker", doneWhen: "recipe bread discovered", giveUpWhen: "feel bad" },
+      { text: "b", skill: "harvest", doneWhen: "carrying 3 log", giveUpWhen: "sees monster maybe" },
+      { text: "c", skill: "deposit_items", doneWhen: "carrying 0 axe" },
+    ];
+    const check = withFaults(checkPlan(steps, sources({ holds: readable }), limitsAt(0)), steps, [{ step: 2, poor: "keeps your axe", impossible: "skill", mend: ["doneWhen"] }, { step: 1, poor: "cannot start right now: no tree" }])!;
+    const { steps: put, mended } = mendPlan(steps, check);
+    expect(put).toEqual([{ text: "a", skill: "tinker" }, { text: "b", skill: "harvest", doneWhen: "carrying 3 log" }, { text: "c", skill: "deposit_items" }]);
+    expect(mended).toHaveLength(4);
+    expect(mended[0]).toBe('step 1, tinker: done when "recipe bread discovered" left off');
+    // The mended plan is checked again: only what leaving a condition off does not answer is still poor.
+    const again = withFaults(checkPlan(put, sources({ holds: readable }), limitsAt(0)), put, [{ step: 1, poor: "cannot start right now: no tree" }])!;
+    expect(again.poor).toBe("step 2, harvest: cannot start right now: no tree");
+    // Nothing to mend: the steps as given.
+    expect(mendPlan(put, checkPlan(put, sources({ holds: readable }), limitsAt(0)))).toEqual({ steps: put, mended: [] });
+  });
+
+  it("what a step lacks and the agent knows a way to get is put in before it", () => {
+    const steps = [{ text: "make light", skill: "craft_item", target: "item:torch", doneWhen: "carrying 4 torch" }];
+    const before = [{ text: "Take coal from a chest", skill: "take_items", target: "item:coal", doneWhen: "carrying 1 coal" }];
+    const check = withFaults(null, steps, [{ step: 0, poor: "cannot start right now: needs 1 coal", before }])!;
+    const { steps: put, mended } = mendPlan(steps, check);
+    expect(put).toEqual([...before, ...steps]);
+    expect(mended).toEqual(["step 1, craft_item: first take_items item:coal"]);
+  });
+
+  it("tells apart a fault that stalls the plan from a step that is only unneeded or poor by its record", () => {
+    const holds = (condition: string) => (condition === "need hunger below 0.2" ? true : condition.startsWith("carrying") ? false : null);
+    const steps = [
+      { text: "a", skill: "harvest", doneWhen: "carrying 3 log" },
+      { text: "b", skill: "eat", doneWhen: "need hunger below 0.2" },
+      { text: "c", skill: "go_to", doneWhen: "be near home" },
+    ];
+    const check = checkPlan(steps, sources({ holds }), limitsAt(0))!;
+    expect(check.steps.map((c) => [Boolean(c.poor), Boolean(c.stalls)])).toEqual([[false, false], [true, false], [true, true]]);
+    // At no strength only what stalls is said; a plan with nothing that stalls has no complaint.
+    expect(stallsOnly(check)!.poor).toMatch(/^step 3, go_to: its "done when" \(be near home\)/);
+    expect(stallsOnly(checkPlan(steps.slice(0, 2), sources({ holds }), limitsAt(0)))!.poor).toBeUndefined();
+    // A fault from outside stalls, takes the place of a reason that does not, and its hint is told but is no part of the complaint.
+    const more = withFaults(check, steps, [{ step: 1, poor: "cannot start right now: no food", hint: "Abilities that can start right now: forage" }])!;
+    expect(more.steps[1]).toMatchObject({ poor: "cannot start right now: no food", stalls: true });
+    expect(more.poor).toContain("cannot start right now: no food. Abilities that can start right now: forage; also step 3");
+    expect(complaintOf(more)).not.toContain("forage");
   });
 });

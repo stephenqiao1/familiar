@@ -4,6 +4,13 @@
 // and resolves displaced references via the personal `GroundedLexicon`.
 
 import type { MeaningFrame, SpeechAct } from "@familiar/contracts";
+import {
+  DISPLACED_GRAMMAR_WORDS,
+  parseDisplacedOffset,
+  parseDisplacedTense,
+  parseLunarCue,
+  parseReputationVerdict,
+} from "./displaced.js";
 import { normalizeKindToWord, tokenizeSpeech, type GroundedLexicon } from "./lexicon.js";
 
 export const COMPREHENSION_WINDOW_MS = 12_000;
@@ -16,6 +23,10 @@ export interface HeardUtteranceInput {
   pointingAtKind: string | null;
   speakerTrust: number;
   at: number;
+  /** Speaker's or sign's world coordinates `(x, z)` for resolving relative compass-distance offsets. */
+  originPos?: { x: number; z: number } | null;
+  /** Physical transmission channel (`"spoken"` within earshot or `"inscribed"` on a sign/book). */
+  medium?: "spoken" | "inscribed";
 }
 
 export interface PerceivedReferent {
@@ -54,7 +65,12 @@ const DIRECTIONS: ReadonlySet<Exclude<Direction, null>> = new Set([
 
 const WARN_WORDS = new Set([
   "danger", "watch", "careful", "beware", "run", "flee", "hostile", "threat", "monster",
-  "creeper", "zombie", "skeleton", "spider", "enderman", "witch", "pillager",
+  "creeper", "zombie", "skeleton", "spider", "enderman", "witch", "pillager", "drowned",
+]);
+
+const THREAT_NOUNS = new Set([
+  "creeper", "zombie", "skeleton", "spider", "enderman", "witch", "pillager", "drowned",
+  "stray", "bogged", "blaze", "ghast", "slime", "phantom", "warden", "lava",
 ]);
 
 const OFFER_VERBS = new Set(["share", "give", "take", "offer", "gift"]);
@@ -64,7 +80,7 @@ const FOOD_GIFT_WORDS = new Set([
 ]);
 
 const REQUEST_WORDS = new Set([
-  "need", "help", "want", "hungry", "starving", "hurt", "please", "bring", "spare", "lend",
+  "need", "help", "want", "hungry", "starving", "hurt", "please", "bring", "spare", "lend", "return",
 ]);
 
 const DIRECT_WORDS = new Set([
@@ -85,6 +101,7 @@ const NON_CONTENT_GROUNDING = new Set<string>([
   ...OFFER_VERBS,
   ...REQUEST_WORDS,
   ...DIRECT_WORDS,
+  ...DISPLACED_GRAMMAR_WORDS,
   "look",
   "see",
   "watch",
@@ -95,23 +112,65 @@ const NON_CONTENT_GROUNDING = new Set<string>([
   "hostile",
   "run",
   "flee",
+  "find",
+  "found",
 ]);
 
 const round3 = (n: number) => Math.round(n * 1000) / 1000;
 const clamp01 = (n: number) => (Number.isFinite(n) ? Math.min(1, Math.max(0, n)) : 0);
 
 function inferSpeechAct(words: readonly string[], rawText: string): SpeechAct {
+  if (parseReputationVerdict(words) !== null) return "verdict";
+  const tense = parseDisplacedTense(words);
   const set = new Set(words);
+  const hasNegation = words.some((w) => NEGATE_WORDS.has(w));
+  const politeQuestion =
+    /\b(can|could|would|will)\s+you\b/i.test(rawText) ||
+    (rawText.includes("?") && words.some((w) => OFFER_VERBS.has(w) || REQUEST_WORDS.has(w)));
+
+  // Utterance-initial affirmative acknowledgements (e.g. "yes help", "yes come", "ok chop")
+  // are commissive/affirmative replies, not fresh requests or directives, unless phrased as a question/plea.
+  if (
+    words.length > 0 &&
+    AFFIRM_WORDS.has(words[0]!) &&
+    !hasNegation &&
+    !politeQuestion &&
+    !rawText.includes("?") &&
+    !set.has("please") &&
+    !set.has("need") &&
+    !set.has("want") &&
+    !set.has("hungry") &&
+    !set.has("starving")
+  ) {
+    return tense === "future" ? "promise" : "affirm";
+  }
+
+  // Compact caution acknowledgements ("careful zombie", "careful danger") from Broca's warn-reply
+  // affirm shared caution rather than initiating a fresh alarm cascade.
+  if (
+    words[0] === "careful" &&
+    words.length <= 3 &&
+    !rawText.includes("!") &&
+    !set.has("watch") &&
+    !set.has("beware") &&
+    !set.has("run") &&
+    !set.has("flee")
+  ) {
+    return "affirm";
+  }
+
   for (const w of words) {
     if (WARN_WORDS.has(w)) return "warn";
   }
   for (const w of words) {
     if (NEGATE_WORDS.has(w)) return "negate";
   }
-  const politeQuestion = /\b(can|could|would|will)\s+you\b/i.test(rawText) || (rawText.includes("?") && words.some((w) => OFFER_VERBS.has(w)));
   if (politeQuestion) return "request";
   for (const w of words) {
     if (REQUEST_WORDS.has(w)) return "request";
+  }
+  if (tense === "future" && (words.some((w) => OFFER_VERBS.has(w)) || set.has("gather") || set.has("help"))) {
+    return "promise";
   }
   if (words.some((w) => OFFER_VERBS.has(w)) || (set.has("here") && words.some((w) => FOOD_GIFT_WORDS.has(w)))) {
     return "offer";
@@ -204,17 +263,27 @@ export function comprehendUtterances(options: ComprehendOptions): MeaningFrame[]
 
     const speechAct = inferSpeechAct(words, u.text);
     const direction = extractDirection(words, u.text);
+    const tense = parseDisplacedTense(words);
+    const offset = parseDisplacedOffset(words, u.text);
+    const worldPos =
+      offset && u.originPos
+        ? { x: Math.round(u.originPos.x + offset.dx), z: Math.round(u.originPos.z + offset.dz) }
+        : undefined;
+    const rep = parseReputationVerdict(words);
+    const lunarCue = parseLunarCue(words, u.text);
     const trust = clamp01(u.speakerTrust);
 
-    // 1. Deictic reference (pointingAtKind / pointingAt, or fresh joint-attention sharedKind / sharedTarget).
+    // 1. Deictic reference (only for here-and-now utterances without a displaced spatial `offset` or reputation `rep`!).
+    const allowDeictic = !offset && !rep;
     const freshForShared = age <= 2_500;
-    const pointedPerceived = u.pointingAt ? perceived.find((p) => p.id === u.pointingAt) ?? null : null;
-    const sharedPerceived = freshForShared && sharedTarget ? perceived.find((p) => p.id === sharedTarget) ?? null : null;
+    const pointedPerceived = allowDeictic && u.pointingAt ? perceived.find((p) => p.id === u.pointingAt) ?? null : null;
+    const sharedPerceived = allowDeictic && freshForShared && sharedTarget ? perceived.find((p) => p.id === sharedTarget) ?? null : null;
 
-    const deicticKind =
-      u.pointingAtKind ??
-      pointedPerceived?.kind ??
-      (freshForShared ? sharedKind ?? sharedPerceived?.kind ?? null : null);
+    const deicticKind = allowDeictic
+      ? u.pointingAtKind ??
+        pointedPerceived?.kind ??
+        (freshForShared ? sharedKind ?? sharedPerceived?.kind ?? null : null)
+      : null;
     const deicticTarget =
       u.pointingAt ??
       (freshForShared ? sharedTarget : null) ??
@@ -259,21 +328,37 @@ export function comprehendUtterances(options: ComprehendOptions): MeaningFrame[]
           break;
         }
       }
-      // Also check threat words like "zombie" / "creeper" that live in WARN_WORDS (not in NON_CONTENT_GROUNDING).
+      // Also resolve threat nouns like "zombie" / "creeper" / "drowned" even when the hazard is not yet in `perceived`.
+      if (!referent) {
+        const unseenThreat = candidateWords.find((w) => THREAT_NOUNS.has(w));
+        if (unseenThreat) {
+          referent = unseenThreat;
+          confidence = round3(Math.min(1, 0.7 * (0.7 + 0.3 * trust) * wernickeStrength));
+        }
+      }
       if (!referent && u.pointingAt) {
         targetId = u.pointingAt;
       }
     }
+
+    // Displaced spatial propositions carry no deictic here-and-now targetId (`offset` points elsewhere!).
+    const finalTargetId = offset ? null : targetId;
 
     frames.push({
       speaker: u.speaker,
       speechAct,
       words,
       referent,
-      targetId,
+      targetId: finalTargetId,
       direction,
       confidence,
       at: u.at,
+      ...(tense !== "now" ? { tense } : {}),
+      ...(offset ? { offset } : {}),
+      ...(worldPos ? { worldPos } : {}),
+      ...(rep ? { subjectPeer: rep.subjectPeer, reputationVerdict: rep.verdict } : {}),
+      ...(lunarCue ? { lunarCue } : {}),
+      ...(u.medium ? { medium: u.medium } : {}),
     });
   }
 

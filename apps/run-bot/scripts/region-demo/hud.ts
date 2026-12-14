@@ -1,6 +1,6 @@
 // First-person spectator POV lock (`/spectate <bot> <viewer>`) + live in-game Brain Telemetry HUD
 // (top Bossbars for A/B Lesion Phase & Arbiter Winner + right-side Scoreboard Sidebar for 0..100 neural signals).
-import { send } from "../demo/stage.ts";
+import { fitHudText, HUD_PX, send } from "../demo/stage.ts";
 import { rcon } from "../primitive-check/world.ts";
 import type { LiveTick } from "./runner.ts";
 
@@ -92,7 +92,7 @@ export function createNeuralHud(viewer: string, firstPerson = true): NeuralHud {
       const textColor = mode === "off" ? "red" : mode === "on" ? "green" : "gold";
       send(`bossbar set ${PHASE_BAR} color ${color}`);
       send(`bossbar set ${PHASE_BAR} value ${pct(progress01)}`);
-      send(`bossbar set ${PHASE_BAR} name ${JSON.stringify({ text: label, color: textColor, bold: true })}`);
+      send(`bossbar set ${PHASE_BAR} name ${JSON.stringify({ text: fitHudText(label, HUD_PX.bossbar, true), color: textColor, bold: true })}`);
     },
 
     updateTick(tick, focal) {
@@ -101,10 +101,10 @@ export function createNeuralHud(viewer: string, firstPerson = true): NeuralHud {
       const winStr = win
         ? `Winner: ${win.action.skill ?? "act"}${win.action.target ? ` (${win.action.target})` : ""} ← ${win.region} [${win.urgency.toFixed(2)}]`
         : "Winner: idle";
-      const goalStr = tick.goal ? `  │  Goal: ${tick.goal.text}` : "";
+      const goalStr = tick.goal ? ` · ${tick.goal.text}` : "";
       const urgPct = win ? pct(win.urgency) : 0;
       send(`bossbar set ${WIN_BAR} value ${urgPct}`);
-      send(`bossbar set ${WIN_BAR} name ${JSON.stringify({ text: `${winStr}${goalStr}`, color: "aqua" })}`);
+      send(`bossbar set ${WIN_BAR} name ${JSON.stringify({ text: fitHudText(`${winStr}${goalStr}`, HUD_PX.bossbar, false), color: "aqua" })}`);
 
       for (const s of SIDEBAR_SIGNALS) {
         const val = tick.signals[s.key]?.value ?? s.fallback ?? 0;
@@ -114,7 +114,7 @@ export function createNeuralHud(viewer: string, firstPerson = true): NeuralHud {
         send(`scoreboard players set ${FOCAL_TOKEN} ${SIDEBAR_OBJ} ${pct(focal.value01)}`);
         if (lastFocalLabel !== focal.label) {
           lastFocalLabel = focal.label;
-          send(`scoreboard players display name ${FOCAL_TOKEN} ${SIDEBAR_OBJ} ${JSON.stringify({ text: `» ${focal.label}`, color: "white", bold: true })}`);
+          send(`scoreboard players display name ${FOCAL_TOKEN} ${SIDEBAR_OBJ} ${JSON.stringify({ text: fitHudText(`» ${focal.label}`, HUD_PX.sidebar, true), color: "white", bold: true })}`);
         }
       } else if (lastFocalLabel !== null) {
         lastFocalLabel = null;

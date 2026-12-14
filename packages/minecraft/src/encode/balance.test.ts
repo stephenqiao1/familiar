@@ -113,5 +113,12 @@ describe("balanceSense", () => {
       const wall = { ...column(1, 0, 64, 80, "stone"), "2,63,0": "water" };
       expect(balanceSense(world({ blocks: wall, at: [0, 72, 0], air: true })).landing?.steer).toBeNull();
     });
+
+    it("standing on the overhang lip of a block (onGround: true, air under center point) reports landing: null so air_steer never misfires", () => {
+      const sense = balanceSense(world({ blocks: { "1,63,0": "water" }, at: [0, 68, 0], air: false }));
+      expect(sense.velocity.onGround).toBe(true);
+      expect(sense.support.kind).toBe("none");
+      expect(sense.landing).toBeNull();
+    });
   });
 });

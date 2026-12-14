@@ -26,11 +26,16 @@ describe("what the player takes from the cerebellum", () => {
     expect(playerCerebellum({ store, settings: { ...S, ...NO_READERS } }).expects("use_on", { aim: "lever", hand: null }, ["hands", "head"], [])).toBeNull();
   });
 
-  it("the give-up base is the fixed two minutes until a skill's time is known", () => {
-    const store = createModels({ [modelId("skill", "go_to", "")]: model({ seconds: 5 }) });
+  it("the give-up base is the fixed two minutes until a skill's time is known, and usualMs enforces a 30s floor on travel skills", () => {
+    const store = createModels({
+      [modelId("skill", "go_to", "")]: model({ seconds: 0.5 }),
+      [modelId("skill", "eat", "")]: model({ seconds: 2 }),
+    });
     const cerebellum = playerCerebellum({ store, settings: S });
-    expect(cerebellum.giveUpBaseMs("eat", now)).toBe(120_000);
+    expect(cerebellum.giveUpBaseMs("forage", now)).toBe(120_000);
     expect(cerebellum.giveUpBaseMs("go_to", now)).toBe(30_000);
+    expect(cerebellum.usualMs("eat", now)).toBe(2_000);
+    expect(cerebellum.usualMs("go_to", now)).toBe(30_000);
     expect(playerCerebellum({ store, settings: { ...S, ...NO_READERS } }).giveUpBaseMs("go_to", now)).toBe(120_000);
   });
 

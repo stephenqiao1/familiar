@@ -3,6 +3,7 @@ import type { Bot } from "mineflayer";
 import { Vec3 } from "vec3";
 import { describe, expect, it } from "vitest";
 import type { EncodableBot } from "../encode/encodable-bot.js";
+import { createChestMemory } from "../chest-memory.js";
 import {
   isBedBlock,
   isMineableStone,
@@ -379,7 +380,7 @@ function createSurvivalEnv(opts: SurvivalFakeOpts = {}) {
     pain: createPain({ innate: INNATE_HURTS }),
     gut: createGut({ innate: INNATE_BAD_FOODS }),
     lastHurt: () => null,
-    chests: {} as MinecraftCtx["chests"],
+    chests: createChestMemory(),
     log: () => {},
   };
 
@@ -535,10 +536,11 @@ describe("craft_item", () => {
 
     const env = createSurvivalEnv({ items: [mkItem("oak_log", 3)] });
     expect(craftItem.canRun(env.ctx, undefined)).toBe(true);
+    expect(craftItem.canRun(env.ctx, "auto-pick the best craftable Survival upgrade")).toBe(true);
     expect(craftItem.canRun(env.ctx, "pos:0,63,2")).toBe(false); // rejects world position targets cleanly
 
     const res = await craftItem.run(env.ctx, undefined, new AbortController().signal);
-    expect(res).toEqual({ status: "done", changes: { crafted: "wooden_pickaxe" } });
+    expect(res).toMatchObject({ status: "done", changes: { crafted: "wooden_pickaxe" } });
     expect(env.carried()).toMatchObject({ wooden_pickaxe: 1, oak_planks: 3, stick: 2 });
   });
 
@@ -553,17 +555,11 @@ describe("craft_item", () => {
       ],
     });
 
-    expect(await craftItem.run(env.ctx, undefined, new AbortController().signal)).toEqual({
-      status: "done",
-      changes: { crafted: "stone_pickaxe" },
+    expect(await craftItem.run(env.ctx, undefined, new AbortController().signal)).toMatchObject({ status: "done", changes: { crafted: "stone_pickaxe" },
     });
-    expect(await craftItem.run(env.ctx, undefined, new AbortController().signal)).toEqual({
-      status: "done",
-      changes: { crafted: "iron_pickaxe" },
+    expect(await craftItem.run(env.ctx, undefined, new AbortController().signal)).toMatchObject({ status: "done", changes: { crafted: "iron_pickaxe" },
     });
-    expect(await craftItem.run(env.ctx, undefined, new AbortController().signal)).toEqual({
-      status: "done",
-      changes: { crafted: "shield" },
+    expect(await craftItem.run(env.ctx, undefined, new AbortController().signal)).toMatchObject({ status: "done", changes: { crafted: "shield" },
     });
     expect(env.carried()).toMatchObject({ stone_pickaxe: 1, iron_pickaxe: 1, shield: 1 });
   });
@@ -572,7 +568,7 @@ describe("craft_item", () => {
 describe("place_fixture", () => {
   it("places campfire, bed, and chest and adopts them into ctx.base, and places torches only when dark", async () => {
     const env = createSurvivalEnv({
-      items: [mkItem("campfire", 1), mkItem("white_bed", 1), mkItem("chest", 1), mkItem("torch", 2)],
+      items: [mkItem("campfire", 1), mkItem("white_bed", 1), mkItem("chest", 2), mkItem("torch", 2)],
       isDay: true,
     });
 
@@ -606,6 +602,16 @@ describe("place_fixture", () => {
     expect(placeFixture.canRun(env.ctx, undefined)).toBe(true);
     const r4 = await placeFixture.run(env.ctx, undefined, new AbortController().signal);
     expect(r4.changes).toEqual({ placed: "torch" });
+
+    // 5. Placing an auxiliary chest 50m away records it in chest memory WITHOUT overwriting the home base chest!
+    const homeChest = env.ctx.base.chest!.clone();
+    const homeCamp = env.ctx.base.camp!.clone();
+    env.state.entity.position.set(55.5, 63, 0.5);
+    const r5 = await placeFixture.run(env.ctx, "item:chest", new AbortController().signal);
+    expect(r5.status).toBe("done");
+    expect(env.ctx.base.chest).toEqual(homeChest);
+    expect(env.ctx.base.camp).toEqual(homeCamp);
+    expect(r5.aimedAt && env.ctx.chests.recall(r5.aimedAt)).toBeDefined();
   });
 });
 

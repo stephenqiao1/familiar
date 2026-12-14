@@ -2,7 +2,8 @@ import type { DefenceChoice } from "../encode/state-data.js";
 import { Vec3 } from "vec3";
 import { describe, expect, it } from "vitest";
 import type { MinecraftCtx } from "../skill-context.js";
-import { fakeBot } from "../primitives/fake-bot.test-helper.js";
+import { fakeBot, item } from "../primitives/fake-bot.test-helper.js";
+import { canBotSpeak, doSpeak } from "../primitives/speak.js";
 import { attack } from "./attack.js";
 import { flee } from "./flee.js";
 import { freeze } from "./freeze.js";
@@ -87,12 +88,20 @@ describe("attack", () => {
 });
 
 describe("recuperate", () => {
-  it("is reflex-only, and only for a body that is hurt", () => {
+  it("is reflex-only, and only for a body that is hurt and metabolically able to mend", () => {
     expect(recuperate).toMatchObject({ name: "recuperate", reflexOnly: true });
     const bot = fakeBot();
     expect(recuperate.canRun(bot.ctx)).toBe(false);
     bot.state.health = 8;
     expect(recuperate.canRun(bot.ctx)).toBe(true);
+    // At food 17/20 with zero edible food in inventory, passive rest cannot regenerate health -> refuses to trap the bot
+    bot.state.food = 17;
+    expect(recuperate.canRun(bot.ctx)).toBe(false);
+    // With bread in inventory, recuperate can run while medulla eats
+    const fedBot = fakeBot({ items: [item("bread", 2)] });
+    fedBot.state.health = 8;
+    fedBot.state.food = 17;
+    expect(recuperate.canRun(fedBot.ctx)).toBe(true);
   });
 
   it("goes home when home is near, then rests until mended", async () => {
@@ -120,5 +129,18 @@ describe("recuperate", () => {
     stop.abort();
     expect((await run).status).toBe("interrupted");
     expect(went).toEqual([]);
+  });
+
+  it("enforces a vocal refractory rate-budget in doSpeak so rapid multi-bot chat bursts never trigger server spam kicks", () => {
+    const sent: string[] = [];
+    const mockBot = { chat: (m: string) => sent.push(m) };
+    expect(doSpeak(mockBot, "danger creeper", 1_000)).toBe(true);
+    // Immediate sub-second repeat is suppressed by refractory window
+    expect(canBotSpeak(mockBot, "careful creeper", 1_300)).toBe(false);
+    expect(doSpeak(mockBot, "careful creeper", 1_300)).toBe(false);
+    // Distinct utterance after 1.3s refractory gap succeeds, while identical phrase inside 3.5s is suppressed
+    expect(doSpeak(mockBot, "danger creeper", 2_500)).toBe(false);
+    expect(doSpeak(mockBot, "danger stray", 2_500)).toBe(true);
+    expect(sent).toEqual(["danger creeper", "danger stray"]);
   });
 });

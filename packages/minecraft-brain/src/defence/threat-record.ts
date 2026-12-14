@@ -20,6 +20,10 @@ export interface ThreatCounts {
   rangedHurts: number;
   /** How dangerous it has been, 0 to 1. */
   danger: number;
+  /** Times a short retreat failed to shake this kind and it closed right back in. */
+  repursuits?: number;
+  /** Learned persistence of pursuit (0 to 1): how far beyond standard flight distance is needed to disengage it. */
+  pursuit?: number;
   /** Learned to be a threat although the game does not flag it hostile. */
   threat?: boolean;
 }
@@ -46,11 +50,17 @@ const PLAYER_HITS = { apartMs: 2000, withinMs: 60_000 };
 const PRIOR = { neverFight: -2, other: 1 };
 /** Crossing this danger is worth saying. */
 const DANGEROUS = 0.7;
+/** Each failed short-range disengage moves learned pursuit persistence this share of the way toward 1. */
+const PURSUIT_STEP = 0.35;
+const PURSUIT_DECAY = 0.92;
+const PERSISTENT_PURSUIT = 0.3;
 
 export interface ThreatRecord {
   /** Whether this kind is a threat for this bot (innate, or learned). `gameHostile`: the game flags it hostile. */
   isThreat(kind: string, gameHostile: boolean): boolean;
   danger(kind: string): number;
+  /** Learned pursuit persistence (0 to 1): grows whenever a short retreat fails to shake this kind. */
+  pursuit(kind: string): number;
   beatable(kind: string): boolean;
   /** Hits from afar: it counts as able to reach whenever it has a clear line. */
   shoots(kind: string): boolean;
@@ -58,6 +68,8 @@ export interface ThreatRecord {
   met(kind: string): void;
   /** It hurt the bot: by how much, from how far, and whether the game flags it hostile. */
   hurtBy(kind: string, amount: number, distance: number, gameHostile: boolean, now: number): void;
+  /** A short retreat past flight distance did not shake this creature — it stayed locked on and closed back in. */
+  chasedAgain(kind: string): void;
   killed(kind: string): void;
   diedTo(kind: string): void;
   /** An encounter ended: the health it cost, and whether the bot killed the creature. */
@@ -108,14 +120,22 @@ export function createThreatRecord(settings: Pick<DefenceSettings, "innateThreat
   function change(kind: string, apply: (c: ThreatCounts) => void): void {
     if (!learns) return;
     const c = kinds.get(kind) ?? fresh();
-    const was = { dangerous: c.danger >= DANGEROUS, beatable: score(c, kind) > 0, shoots: shoots(c), threat: c.threat ?? false };
+    const was = {
+      dangerous: c.danger >= DANGEROUS,
+      beatable: score(c, kind) > 0,
+      shoots: shoots(c),
+      threat: c.threat ?? false,
+      persistent: (c.pursuit ?? 0) >= PERSISTENT_PURSUIT,
+    };
     apply(c);
     c.danger = Math.min(1, Math.max(0, c.danger));
+    if (c.pursuit !== undefined) c.pursuit = Math.min(1, Math.max(0, c.pursuit));
     kinds.set(kind, c);
     if (!was.dangerous && c.danger >= DANGEROUS) notes.push(`${kind} became dangerous (${c.danger.toFixed(2)})`);
     if (was.dangerous && c.danger < DANGEROUS) notes.push(`${kind} is no longer so dangerous (${c.danger.toFixed(2)})`);
     if (was.beatable !== score(c, kind) > 0) notes.push(score(c, kind) > 0 ? `${kind} became beatable (${c.kills} kills, ${c.deaths + c.badLosses} losses)` : `${kind} is no longer beatable (${c.kills} kills, ${c.deaths + c.badLosses} losses)`);
     if (!was.shoots && shoots(c)) notes.push(`${kind} was found to shoot (hurt from afar ${c.rangedHurts} times)`);
+    if (!was.persistent && (c.pursuit ?? 0) >= PERSISTENT_PURSUIT) notes.push(`${kind} keeps pursuing after a short retreat (pursuit ${(c.pursuit ?? 0).toFixed(2)})`);
     if (!was.threat && c.threat) notes.push(`${kind} became a threat (it hurt the bot)`);
     if (was.threat && !c.threat) notes.push(`${kind} is no longer a threat (harmless too often)`);
   }
@@ -123,6 +143,7 @@ export function createThreatRecord(settings: Pick<DefenceSettings, "innateThreat
   return {
     isThreat: (kind, gameHostile) => innate(kind, gameHostile) || (of(kind).threat ?? false),
     danger: (kind) => of(kind).danger,
+    pursuit: (kind) => Math.min(1, Math.max(0, of(kind).pursuit ?? 0)),
     beatable: (kind) => score(of(kind), kind) > 0,
     shoots: (kind) => shoots(of(kind)),
     met: (kind) => change(kind, (c) => void c.seen++),
@@ -137,6 +158,14 @@ export function createThreatRecord(settings: Pick<DefenceSettings, "innateThreat
         if (!innate(kind, gameHostile)) c.threat = true;
       });
     },
+    chasedAgain(kind) {
+      change(kind, (c) => {
+        c.repursuits = (c.repursuits ?? 0) + 1;
+        const cur = c.pursuit ?? 0;
+        c.pursuit = cur + (1 - cur) * PURSUIT_STEP;
+        c.danger += (1 - c.danger) * 0.08;
+      });
+    },
     killed: (kind) => change(kind, (c) => void c.kills++),
     diedTo: (kind) =>
       change(kind, (c) => {
@@ -148,6 +177,7 @@ export function createThreatRecord(settings: Pick<DefenceSettings, "innateThreat
         if (damage >= BAD_LOSS && !won) c.badLosses++;
         if (damage > 0) return;
         c.danger -= (c.danger - FLOOR) * CALMING;
+        if (c.pursuit !== undefined && c.pursuit > 0) c.pursuit *= PURSUIT_DECAY;
         // A learned threat that has been harmless long enough is let go.
         if (c.threat && c.danger <= FLOOR + 0.05) c.threat = false;
       });

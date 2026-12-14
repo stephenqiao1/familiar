@@ -26,19 +26,43 @@ export interface CallCounter {
   planner<P extends Planner>(planner: P): P;
   /** Calls in the minute up to `now` (and `now` is the time later calls are stamped with). */
   spent(now: number): number;
+  /** Pure read of calls in the minute up to `now` without mutating the internal stamp clock. */
+  peek(now: number): number;
+  /** Deliberative planner calls only in the minute up to `now` (decoupled from fast instinct polling). */
+  plannerSpent(now: number): number;
+  /** Pure read of deliberative planner calls in the minute up to `now`. */
+  plannerPeek(now: number): number;
 }
 
 export function createCallCounter(): CallCounter {
-  let calls: { at: number; cost: number }[] = [];
+  let calls: { at: number; cost: number; kind: "engine" | "planner" }[] = [];
   let clock = 0;
-  const note = (cost: number) => void calls.push({ at: clock, cost });
+  const note = (cost: number, kind: "engine" | "planner") => void calls.push({ at: clock, cost, kind });
   return {
-    engine: (engine) => ({ ...engine, name: engine.name, decide: (state, questions, signal) => (note(1), engine.decide(state, questions, signal)), ...(engine.lastTiming ? { lastTiming: () => engine.lastTiming!() } : {}) }),
-    planner: (planner) => ({ ...planner, name: planner.name, plan: (request, signal) => (note(PLAN_COSTS), planner.plan(request, signal)), ...(planner.nameRoutine ? { nameRoutine: (request, signal) => planner.nameRoutine!(request, signal) } : {}), ...(planner.review ? { review: (request, signal) => (note(PLAN_COSTS), planner.review!(request, signal)) } : {}) }),
+    engine: (engine) => ({ ...engine, name: engine.name, decide: (state, questions, signal) => (note(1, "engine"), engine.decide(state, questions, signal)), ...(engine.lastTiming ? { lastTiming: () => engine.lastTiming!() } : {}) }),
+    planner: (planner) => ({
+      ...planner,
+      name: planner.name,
+      plan: (request, signal) => (note(PLAN_COSTS, "planner"), planner.plan(request, signal)),
+      ...(planner.nameRoutine ? { nameRoutine: (request, signal) => planner.nameRoutine!(request, signal) } : {}),
+      ...(planner.review ? { review: (request, signal) => (note(PLAN_COSTS, "planner"), planner.review!(request, signal)) } : {}),
+      ...(planner.takeUsage ? { takeUsage: () => planner.takeUsage!() } : {}),
+    }),
     spent(now) {
       clock = now;
       calls = calls.filter((c) => now - c.at <= MINUTE_MS);
       return calls.reduce((sum, c) => sum + c.cost, 0);
+    },
+    peek(now) {
+      return calls.filter((c) => now - c.at <= MINUTE_MS).reduce((sum, c) => sum + c.cost, 0);
+    },
+    plannerSpent(now) {
+      clock = now;
+      calls = calls.filter((c) => now - c.at <= MINUTE_MS);
+      return calls.filter((c) => c.kind === "planner").reduce((sum, c) => sum + c.cost, 0);
+    },
+    plannerPeek(now) {
+      return calls.filter((c) => c.kind === "planner" && now - c.at <= MINUTE_MS).reduce((sum, c) => sum + c.cost, 0);
     },
   };
 }
@@ -146,11 +170,16 @@ export function playerCingulate<Ctx>(parts: PlayerCingulate<Ctx>): Omit<Cingulat
     }),
     chance: (ws) => ({
       close: level(ws, CONFLICT_SIGNAL),
-      unknown: ws.current ? 1 - Math.min(1, (entry(ws)?.runs ?? 0) / WELL_KNOWN_RUNS) : 0,
+      unknown: ws.current
+        ? 1 - Math.min(1, (entry(ws)?.runs ?? 0) / WELL_KNOWN_RUNS)
+        : parts.stuckStep(ws) !== null
+          ? 1
+          : 0,
       unfamiliar: level(ws, UNFAMILIAR_SIGNAL),
       reflex: level(ws, REFLEX_SIGNAL) >= 1 || level(ws, URGE_SIGNAL) >= URGE_HAS_IT,
     }),
-    calls: (now) => parts.calls.spent(now),
+    // Deliberative planner spend only: routine subcortical instinct polling (~3.5 Hz) must not exhaust the cortical wake budget.
+    calls: (now) => parts.calls.plannerSpent(now),
     tired: (ws) => Math.max(0, 1 - 2 * level(ws, AROUSAL_SIGNAL)),
     stress: (ws) => level(ws, STRESS_SIGNAL),
     mood: (ws) => ws.feeling?.mood ?? 0,

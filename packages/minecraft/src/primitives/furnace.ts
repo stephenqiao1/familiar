@@ -44,3 +44,19 @@ export async function doTakeFurnaceOutput(furnace: OpenFurnace): Promise<string 
   await furnace.takeOutput();
   return out.name;
 }
+
+/** Retrieves any unsmelted input from the open furnace so failed thermal probes lose zero items. */
+export async function doTakeFurnaceInput(furnace: OpenFurnace): Promise<string | null> {
+  const inp = furnace.inputItem();
+  if (!inp || typeof furnace.takeInput !== "function") return null;
+  await furnace.takeInput();
+  return inp.name;
+}
+
+/** Retrieves any unburned fuel from the open furnace so failed fuel probes lose zero items. */
+export async function doTakeFurnaceFuel(furnace: OpenFurnace): Promise<string | null> {
+  const f = furnace.fuelItem();
+  if (!f || typeof furnace.takeFuel !== "function") return null;
+  await furnace.takeFuel();
+  return f.name;
+}

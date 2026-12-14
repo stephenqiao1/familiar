@@ -1,0 +1,26 @@
+{
+  "name": "@familiar/track-staged",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "dependencies": {
+    "@familiar/contracts": "workspace:*",
+    "@familiar/core": "workspace:*",
+    "@familiar/memory": "workspace:*",
+    "@familiar/minecraft": "workspace:*",
+    "@familiar/minecraft-brain": "workspace:*",
+    "@familiar/neuromodulators": "workspace:*",
+    "@familiar/region-language": "workspace:*",
+    "@familiar/run-bot": "workspace:*",
+    "mineflayer": "^4.39.0",
+    "vec3": "^0.1.10"
+  }
+}

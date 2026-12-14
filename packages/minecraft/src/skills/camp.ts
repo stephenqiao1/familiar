@@ -1,5 +1,6 @@
 import type { Skill } from "@familiar/contracts";
 import type { Bot } from "mineflayer";
+import { bedHeadOf } from "../bed-utils.js";
 import { blockLightAt, lightAt } from "../encode/bearing.js";
 import { posId } from "../encode/scan-blocks.js";
 import { isBedBlock, isContainer, isHearth } from "../encode/scan-useful-blocks.js";
@@ -54,25 +55,37 @@ function findCarriedFixture(bot: Bot, match: (name: string) => boolean): Invento
   return bot.inventory.items().find((i) => match(i.name)) ?? null;
 }
 
+const EXPLICIT_FIXTURE_NAMES = new Set([
+  "torch",
+  "soul_torch",
+  "lantern",
+  "soul_lantern",
+  "campfire",
+  "soul_campfire",
+  "chest",
+  "barrel",
+  "furnace",
+  "smoker",
+  "blast_furnace",
+  "crafting_table",
+  "lectern",
+  "stonecutter",
+  "anvil",
+  "chipped_anvil",
+  "damaged_anvil",
+  "smithing_table",
+]);
+
+function isSupportedFixtureName(name: string): boolean {
+  return name === "bed" || isBedBlock(name) || EXPLICIT_FIXTURE_NAMES.has(name);
+}
+
 function chooseExplicitFixture(bot: Bot, name: string): { item: InventoryItem; isBed: boolean } | null {
   if (name === "bed" || isBedBlock(name)) {
     const item = findCarriedFixture(bot, (n) => (name === "bed" ? isBedBlock(n) : n === name));
     return item && findPlacementSpot(bot, true) !== null ? { item, isBed: true } : null;
   }
-  if (
-    name === "torch" ||
-    name === "soul_torch" ||
-    name === "lantern" ||
-    name === "soul_lantern" ||
-    name === "campfire" ||
-    name === "soul_campfire" ||
-    name === "chest" ||
-    name === "barrel" ||
-    name === "furnace" ||
-    name === "smoker" ||
-    name === "blast_furnace" ||
-    name === "crafting_table"
-  ) {
+  if (EXPLICIT_FIXTURE_NAMES.has(name)) {
     const item = findCarriedFixture(bot, (n) => n === name);
     return item && findPlacementSpot(bot, false) !== null ? { item, isBed: false } : null;
   }
@@ -117,6 +130,12 @@ function chooseAutoFixture(ctx: MinecraftCtx): { item: InventoryItem; isBed: boo
     return { item: furnace, isBed: false };
   }
 
+  // 4b. Crafting table when carried and none within 12 blocks (unlocks 3x3 tinkering and crafting at camp).
+  const table = findCarriedFixture(bot, (n) => n === "crafting_table");
+  if (table && hasFlat1 && !hasPerceivedBlockNear(bot, (n) => n === "crafting_table", 12)) {
+    return { item: table, isBed: false };
+  }
+
   // 5. Torch / lantern when dark at dusk/night or underground and no torch within 5 blocks.
   const light = findCarriedFixture(bot, (n) => n === "torch" || n === "soul_torch" || n === "lantern" || n === "soul_lantern");
   if (light && hasFlat1 && needsLightHere(bot)) {
@@ -135,11 +154,45 @@ function chooseFixture(ctx: MinecraftCtx, target: string | undefined): { item: I
 /** Places a carried camp or light block on clear flat ground nearby and adopts camp/bed/chest into `ctx.base`. */
 export const placeFixture: Skill<MinecraftCtx> = {
   name: "place_fixture",
-  description: "Place a carried camp or light block (item:torch, item:campfire, item:bed, item:chest, item:furnace, item:crafting_table, or auto-pick what is needed here).",
+  description:
+    "Place a carried camp, light, or workstation block (item:torch, item:campfire, item:bed, item:chest, item:furnace, item:crafting_table, item:lectern, item:stonecutter, item:blast_furnace, item:anvil, or auto-pick what is needed here).",
   parts: ["legs", "hands", "head"],
+  effects: { inventory: "remove", movesAgent: false, world: true },
 
   canRun(ctx, target) {
     return chooseFixture(ctx, target) !== null;
+  },
+
+  whyBlocked(ctx, target) {
+    if (!ctx?.bot || this.canRun(ctx, target)) return null;
+    if (target !== undefined) {
+      const name = parseItemNameTarget(target);
+      if (!name || !isSupportedFixtureName(name)) {
+        return `place_fixture only places camp/light/workstation fixtures (use target "item:<fixture_name>"), not "${target}"`;
+      }
+      const carried = findCarriedFixture(ctx.bot, (n) => (name === "bed" ? isBedBlock(n) : n === name));
+      if (!carried) return `not carrying ${name} to place`;
+      return `no clear flat ground nearby to place ${name}`;
+    }
+    return "no carried camp/light/workstation fixture is needed or placeable right here";
+  },
+
+  validateStep(_ctx, target, doneWhen) {
+    if (target !== undefined) {
+      const name = parseItemNameTarget(target);
+      if (!name || !isSupportedFixtureName(name)) {
+        return `place_fixture target must be a supported fixture like "item:chest", "item:furnace", "item:crafting_table", "item:torch", or "item:lectern" (got "${target}")`;
+      }
+    }
+    if (typeof doneWhen === "string") {
+      for (const m of doneWhen.matchAll(/\bnot\s+carrying\s+(?:\d+\s+|any\s+)?([a-z0-9_]+)\b/gi)) {
+        const item = m[1]!.toLowerCase();
+        if (!isSupportedFixtureName(item)) {
+          return `place_fixture cannot place "${item}" — it only places camp/light/workstation fixtures`;
+        }
+      }
+    }
+    return null;
   },
 
   async run(ctx, target, signal) {
@@ -153,15 +206,37 @@ export const placeFixture: Skill<MinecraftCtx> = {
     try {
       const placedPos = await watched(bot, "place_block", {}, () => doPlaceNearby(bot, chosen.item, chosen.isBed), signal);
       const name = chosen.item.name;
+      const homeAnchor = ctx.base.camp ?? ctx.base.chest ?? ctx.base.bed ?? null;
+      const nearHome = !homeAnchor || placedPos.distanceTo(homeAnchor) <= 16;
       if (isBedBlock(name)) {
-        ctx.base.bed = placedPos;
-        ctx.base.camp ??= placedPos;
+        const headPos = bedHeadOf(bot, placedPos);
+        if (!ctx.base.bed || nearHome) {
+          ctx.base.bed ??= headPos;
+        }
+        ctx.base.camp ??= headPos;
       } else if (isHearth(name)) {
-        ctx.base.camp = placedPos;
-      } else if (name === "chest") {
-        ctx.base.chest = placedPos;
+        if (!ctx.base.camp || nearHome) {
+          ctx.base.camp = placedPos;
+        }
+      } else if (name === "chest" || name === "barrel") {
+        // Record every placed container in chest memory; only adopt as primary home chest when none exists yet!
+        if (typeof ctx.chests?.remember === "function") {
+          ctx.chests.remember(posId(placedPos), {}, Date.now());
+        }
+        if (!ctx.base.chest) {
+          ctx.base.chest = placedPos;
+        }
         ctx.base.camp ??= placedPos;
-      } else if (FURNACE_BLOCKS.has(name) || name === "crafting_table") {
+      } else if (
+        FURNACE_BLOCKS.has(name) ||
+        name === "crafting_table" ||
+        name === "lectern" ||
+        name === "stonecutter" ||
+        name === "anvil" ||
+        name === "chipped_anvil" ||
+        name === "damaged_anvil" ||
+        name === "smithing_table"
+      ) {
         ctx.base.camp ??= placedPos;
       }
       return { status: "done", aimedAt: posId(placedPos), changes: { placed: name } };

@@ -20,6 +20,19 @@ describe("the planner's notes", () => {
     expect(keys(notes)).toEqual(["ledge"]);
   });
 
+  it("a note that says when it stops being true is dropped the moment that is so, and kept while it is not or cannot be read", () => {
+    const notes = createNotes();
+    notes.plan([{ key: "chest", text: "cannot reach the base chest", dropWhen: "within 2 of base chest" }, { key: "tried", text: "the north path failed", dropWhen: null }, { key: "odd", text: "something", dropWhen: "gibberish" }]);
+    expect(notes.list()[0]).toEqual({ key: "chest", text: "cannot reach the base chest", unkept: 0, dropWhen: "within 2 of base chest" });
+    const holds = (so: boolean) => (condition: string) => (condition === "gibberish" ? null : so);
+    expect(notes.settle(holds(false))).toEqual([]);
+    expect(notes.settle(holds(true))).toEqual(["chest"]);
+    expect(keys(notes)).toEqual(["tried", "odd"]);
+    // Kept without saying it again, its check stays; it is saved and read back with the note.
+    notes.plan([{ key: "odd", text: "something" }]);
+    expect(createNotes(notes.entries()).list().find((n) => n.key === "odd")).toMatchObject({ dropWhen: "gibberish" });
+  });
+
   it("holds at most five: a sixth is refused until there is room", () => {
     const notes = createNotes();
     const five = ["a", "b", "c", "d", "e"].map((k) => note(k));

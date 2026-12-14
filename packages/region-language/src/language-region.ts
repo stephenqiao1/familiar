@@ -3,7 +3,7 @@
 // production each tick, writing `ws.language` and sharing `comprehension` and `inner_speech` signals.
 
 import type { LanguageReading, MeaningFrame, Proposal, Region, Workspace } from "@familiar/contracts";
-import { createBroca, type BrocaPeer } from "./broca.js";
+import { createBroca, type BrocaPeer, type DisplacedSpeechPlan } from "./broca.js";
 import { createInnerSpeech, INNER_SPEECH_SIGNAL } from "./inner-speech.js";
 import { createGroundedLexicon, type GroundedLexicon } from "./lexicon.js";
 import { DEFAULT_LANGUAGE, type LanguageSettings } from "./settings.js";
@@ -16,6 +16,8 @@ import {
 } from "./wernicke.js";
 
 export const LANGUAGE_WAKE_GAP_MS = 8_000;
+/** Habituation window suppressing duplicate Prefrontal wakes for identical semantic propositions (`speechAct + topic + location`). */
+export const LANGUAGE_SEMANTIC_HABITUATION_MS = 60_000;
 
 type Direction = MeaningFrame["direction"];
 
@@ -34,6 +36,9 @@ export interface LanguageInput {
   pressingNeed?: { name: string; level: number } | null;
   surplusFood?: { kind: string; count: number } | null;
   spottedWatch?: { id: string; kind: string; direction?: Direction } | null;
+  displacedReport?: DisplacedSpeechPlan | readonly DisplacedSpeechPlan[] | null;
+  /** Optional body-level callback reporting whether `speak` executed (including alongside head-channel speech) since `sinceMs`. */
+  didSpeak?: (sinceMs: number) => boolean | number;
 }
 
 export interface LanguageRegionOptions {
@@ -73,10 +78,45 @@ function inferPressingNeed(ws: Workspace): { name: string; level: number } | nul
   }
   let best: { name: string; level: number } | null = null;
   for (const r of ws.needs.readings) {
-    const lvl = Math.max(r.level, r.pressing);
+    const weight = typeof r.weight === "number" ? r.weight : 1;
+    const lvl = Math.min(1, weight * r.pressing);
     if (!best || lvl > best.level) best = { name: r.kind || r.name, level: lvl };
   }
   return best;
+}
+
+const PRAGMATIC_FILLER_WORDS = new Set([
+  "danger", "watch", "careful", "beware", "need", "help", "want", "please",
+  "can", "could", "would", "will", "you", "me", "some", "the", "to",
+]);
+
+function kindMatchesReferent(kind: string, referent: string): boolean {
+  const k = kind.toLowerCase().replace(/^minecraft:/, "");
+  const r = referent.toLowerCase().replace(/^minecraft:/, "");
+  return k === r || k.includes(r) || r.includes(k);
+}
+
+function isLocallyPerceivedWarning(
+  f: MeaningFrame,
+  perceived: readonly PerceivedReferent[],
+  activeThreat: LanguageInput["threat"],
+): boolean {
+  if (f.speechAct !== "warn" || f.offset || f.worldPos || f.tense) return false;
+  if (activeThreat && (!f.referent || kindMatchesReferent(activeThreat.kind, f.referent))) return true;
+  if (f.targetId && perceived.some((p) => p.id === f.targetId)) return true;
+  if (f.referent && perceived.some((p) => kindMatchesReferent(p.kind, f.referent!))) return true;
+  return false;
+}
+
+function semanticWakeSignature(f: MeaningFrame): string {
+  const topic =
+    f.referent ??
+    f.words.find((w) => !PRAGMATIC_FILLER_WORDS.has(w)) ??
+    f.speechAct;
+  const spatial = f.worldPos
+    ? `${Math.round(f.worldPos.x / 8)},${Math.round(f.worldPos.z / 8)}`
+    : (f.direction ?? "");
+  return `${f.speechAct}:${topic}:${spatial}`;
 }
 
 /**
@@ -95,6 +135,7 @@ export function createLanguageRegion(options: LanguageRegionOptions): Region {
   const innerSpeech = createInnerSpeech();
   const broca = createBroca();
   const notedTurns = new Set<string>();
+  const habituatedSemantics = new Map<string, number>();
   let lastWakeAt = -Infinity;
 
   return {
@@ -190,7 +231,10 @@ export function createLanguageRegion(options: LanguageRegionOptions): Region {
               pressingNeed,
               surplusFood: input.surplusFood ?? null,
               spottedWatch: input.spottedWatch ?? null,
+              displacedReport: input.displacedReport ?? null,
               didSpeak: (sinceMs) => {
+                const bodySpoke = input.didSpeak?.(sinceMs);
+                if (bodySpoke !== undefined && bodySpoke !== false) return bodySpoke;
                 if (ws.current?.skill === "speak" && ws.current.startedAt >= sinceMs) {
                   return ws.current.startedAt;
                 }
@@ -208,6 +252,8 @@ export function createLanguageRegion(options: LanguageRegionOptions): Region {
           : { utterance: null, proposal: null };
 
       // 4. Planner wake note on trusted-partner actionable turns (`warn`, `request`, `direct`)
+      // gated by information gain: skips locally perceived threats (already handled at Layer 0)
+      // and habituates identical semantic propositions across `LANGUAGE_SEMANTIC_HABITUATION_MS`.
       let note: string | null = null;
       if (now - lastWakeAt >= LANGUAGE_WAKE_GAP_MS) {
         const trustBySpeaker = new Map<string, number>();
@@ -223,6 +269,11 @@ export function createLanguageRegion(options: LanguageRegionOptions): Region {
           const key = `${f.speaker}@${f.at}`;
           if (notedTurns.has(key)) continue;
           notedTurns.add(key);
+          if (isLocallyPerceivedWarning(f, perceived, input.threat)) continue;
+          const semKey = semanticWakeSignature(f);
+          const prevSemAt = habituatedSemantics.get(semKey) ?? -Infinity;
+          if (now - prevSemAt < LANGUAGE_SEMANTIC_HABITUATION_MS) continue;
+          habituatedSemantics.set(semKey, now);
           lastWakeAt = now;
           const about = f.referent ? ` about ${f.referent}${f.direction ? ` (${f.direction})` : ""}` : "";
           note = `${f.speaker} (${f.speechAct}${about}): "${f.words.join(" ")}"`;

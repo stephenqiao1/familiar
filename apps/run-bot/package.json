@@ -3,6 +3,14 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
   "dependencies": {
     "@familiar/arbiter": "workspace:*",
     "@familiar/basal-ganglia": "workspace:*",
@@ -11,6 +19,7 @@
     "@familiar/engine-claude": "workspace:*",
     "@familiar/engine-echo": "workspace:*",
     "@familiar/engine-jev": "workspace:*",
+    "@familiar/engine-openai": "workspace:*",
     "@familiar/memory": "workspace:*",
     "@familiar/minecraft": "workspace:*",
     "@familiar/minecraft-brain": "workspace:*",

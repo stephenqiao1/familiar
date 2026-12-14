@@ -25,8 +25,9 @@ const CREDIT_MS = 5000;
 /** A creature the bot struck this recently is one it is fighting; one that noticed the bot this recently still has. */
 const ENGAGED_MS = 5000;
 const NOTICED_FOR_MS = 5000;
-/** A flight is over at this many flight distances. */
+/** A flight is over at this many flight distances (growing up to +EXTRA_PURSUIT_FLIGHTS as a kind proves persistent). */
 const SAFE_FLIGHTS = 2;
+const EXTRA_PURSUIT_FLIGHTS = 2.2;
 /** A threat that has not noticed is routed round for this long after it was last seen there. */
 const AVOID_MS = 3000;
 
@@ -79,6 +80,10 @@ interface Met {
   fleeing?: { since: number; from: number };
   /** Fleeing was not getting the bot away: it was this far off when that was found. Stands until the bot has made ground. */
   noWayOutAt?: number;
+  /** True once the bot fled this entity and cleared beyond `flightDistance + 1`, armed to detect if it re-closes anyway. */
+  clearedFlight?: boolean;
+  /** How many times in this encounter a short retreat past flight distance failed to shake this entity. */
+  repursuits?: number;
 }
 
 /** Fleeing that has left the threat nearer than when it began, after this long, is not working. */
@@ -194,11 +199,50 @@ export function createThreatSense(bot: Bot, options: ThreatSenseOptions): Threat
       // than when it began: no. That counts as no way out (whatever the route check says), so the
       // chooser stops fleeing and holds or fights, until the bot has made ground on it.
       const far = entity.position.distanceTo(me);
-      const fled = latest?.choice.mode === "flee" && latest.choice.target === thing.id;
+      const flightNow = flight(kind, now);
+      const runningFlee = data.current?.skill === "flee" && (!data.current.target || data.current.target === thing.id);
+      const fled = (latest?.choice.mode === "flee" && latest.choice.target === thing.id) || runningFlee;
       const fleeing = fled ? (was?.fleeing ?? { since: now, from: far }) : undefined;
+
+      // Experiential pursuit learning: if we previously fled this exact creature past `flightDistance + 1`
+      // and it stayed locked on and closed right back inside `flightDistance`, short retreats are not shaking it!
+      let clearedFlight = was?.clearedFlight ?? false;
+      let repursuits = was?.repursuits ?? 0;
+      if ((fled || was?.fleeing !== undefined) && far > flightNow + 1) {
+        clearedFlight = true;
+      } else if (clearedFlight && far <= flightNow && (turned || approach >= 0.3)) {
+        clearedFlight = false;
+        repursuits += 1;
+        record.chasedAgain(kind);
+      }
+
       const failing = fleeing !== undefined && now - fleeing.since >= FLIGHT_FAILING.afterMs && far <= fleeing.from - FLIGHT_FAILING.nearerBy;
-      const noWayOutAt = was?.noWayOutAt !== undefined ? (far >= was.noWayOutAt + GROUND_MADE ? undefined : was.noWayOutAt) : failing ? far : undefined;
-      const memory: Met = { kind, at: seconds >= 0.1 || !was ? entity.position.clone() : was.at, when: seconds >= 0.1 || !was ? now : was.when, approach, facingSince, lastSeen: now, damage: was?.damage ?? 0, hurtAt: was?.hurtAt ?? null, noticedAt: was?.noticedAt ?? null, ...(fleeing ? { fleeing } : {}), ...(noWayOutAt === undefined ? {} : { noWayOutAt }) };
+      // Tactical switch: if an armed, healthy bot has fled 2+ times from a beatable creature that refuses to drop chase, stop futile kiting and engage.
+      const futileKitingBeatable = repursuits >= 2 && record.beatable(kind) && data.self.bestWeapon !== null && data.self.health >= 12;
+      const noWayOutAt =
+        was?.noWayOutAt !== undefined
+          ? far >= was.noWayOutAt + GROUND_MADE
+            ? undefined
+            : was.noWayOutAt
+          : failing || futileKitingBeatable
+            ? far
+            : undefined;
+      const effectivePursuit = Math.max(record.pursuit(kind), Math.min(1, repursuits * 0.45));
+      const memory: Met = {
+        kind,
+        at: seconds >= 0.1 || !was ? entity.position.clone() : was.at,
+        when: seconds >= 0.1 || !was ? now : was.when,
+        approach,
+        facingSince,
+        lastSeen: now,
+        damage: was?.damage ?? 0,
+        hurtAt: was?.hurtAt ?? null,
+        noticedAt: was?.noticedAt ?? null,
+        ...(fleeing ? { fleeing } : {}),
+        ...(noWayOutAt === undefined ? {} : { noWayOutAt }),
+        ...(clearedFlight ? { clearedFlight } : {}),
+        ...(repursuits > 0 ? { repursuits } : {}),
+      };
       met.set(entity.id, memory);
       remembered.set(thing.id, memory);
       const shoots = record.shoots(kind);
@@ -225,6 +269,7 @@ export function createThreatSense(bot: Bot, options: ThreatSenseOptions): Threat
         shoots,
         escapable: settings.cornered <= 0 || (noWayOutAt === undefined && ((asked ? routes.escapable(entity.id) : null) ?? true)),
         danger: dangerOf(kind, now),
+        ...(effectivePursuit > 0 ? { pursuit: effectivePursuit } : {}),
         ...(options.fear ? { harm: options.fear.harmOf(kind, now) } : {}),
         ...(options.due?.(kind, now) ? { due: true } : {}),
         beatable: record.beatable(kind),
@@ -264,7 +309,12 @@ export function createThreatSense(bot: Bot, options: ThreatSenseOptions): Threat
   return {
     assess,
     latest: () => latest,
-    safeDistance: (entity) => SAFE_FLIGHTS * flight(kindOf(entity), Date.now()),
+    safeDistance: (entity) => {
+      const kind = kindOf(entity);
+      const encounterPersistence = Math.min(1, (met.get(entity.id)?.repursuits ?? 0) * 0.45);
+      const learnedPersistence = Math.max(record.pursuit(kind), encounterPersistence);
+      return (SAFE_FLIGHTS + EXTRA_PURSUIT_FLIGHTS * learnedPersistence) * flight(kind, Date.now());
+    },
     worstMs: () => worst,
   };
 }

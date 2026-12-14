@@ -25,7 +25,8 @@ const LEAST_SPREAD = 0.1;
 
 const mix = (fixed: number, learned: number, strength: number) => fixed + Math.min(1, Math.max(0, strength)) * (learned - fixed);
 /** The fixed pace, in seconds per block. */
-export const fixedPace = (pattern: string, gait: Gait) => 1 / (pattern === "swim" ? SPEED.swim : SPEED[gait]);
+export const fixedPace = (pattern: string, gait: Gait) =>
+  1 / (pattern === "boat" ? SPEED.boat : pattern === "swim" ? SPEED.swim : SPEED[gait]);
 
 /** How long `blocks` should take from here: the fixed estimate moved toward the learned pace on this ground. */
 export function estimateSeconds(blocks: number, facts: MovementFacts, gait: Gait, learned: LearnedPace | undefined): { seconds: number; fixed: number } {

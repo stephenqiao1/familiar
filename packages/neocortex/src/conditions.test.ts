@@ -37,4 +37,21 @@ describe("conditions", () => {
     expect(conditions.parse("flag lit")).toBe(conditions.parse("FLAG lit"));
     expect(conditions.forms).toEqual(["flag <name>", "not <condition>"]);
   });
+
+  it("supports compound and / or expressions alongside not", () => {
+    const both = conditions.parse("flag a and flag b");
+    expect(both?.holds(ws({ a: 1, b: 1 }))).toBe(true);
+    expect(both?.holds(ws({ a: 1 }))).toBe(false);
+
+    const either = conditions.parse("flag a or flag b");
+    expect(either?.holds(ws({ b: 1 }))).toBe(true);
+    expect(either?.holds(ws({}))).toBe(false);
+
+    const neither = conditions.parse("not flag a and not flag b");
+    expect(neither?.holds(ws({}))).toBe(true);
+    expect(neither?.holds(ws({ a: 1 }))).toBe(false);
+
+    // Invalid sub-clauses still return null
+    expect(conditions.parse("flag a and nonsense")).toBeNull();
+  });
 });

@@ -27,11 +27,11 @@ const NARROW = { maxOptions: 2, minProbability: 0.2 };
  * next_action context, as far as the planner's weight allows. The next_action answers become the
  * proposals; `widen` says when to offer more of them (e.g. when search is high), and `narrow`
  * when to offer fewer (too wound up to think widely); narrow wins. Reflex-only
- * skills are never on the menu, and primitives only with `showPrimitives`.
+ * skills are never on the menu, nor those only done for a purpose (`deliberate`), and primitives only with `showPrimitives`.
  */
 export function playerInstinct<Ctx>(skills: Skill<Ctx>[], ctx: Ctx, widen: (ws: Workspace) => boolean = () => false, showPrimitives = false, narrow: (ws: Workspace) => boolean = () => false): PlayerInstinct {
   // The menu is read afresh each time: a skill the bot saves for itself is on it from then on.
-  const menuNow = () => menuSkills(skills, showPrimitives);
+  const menuNow = () => menuSkills(skills, showPrimitives).filter((s) => !s.deliberate);
   const acceptsTarget = (skill: string, target: string) => skills.find((s) => s.name === skill)?.canRun(ctx, target) ?? false;
   return {
     questions(ws, feedback) {
@@ -61,7 +61,12 @@ export function withNeeds(context: string, ws: Workspace): string {
     .slice(0, 4)
     .map((r) => `${r.name} (${r.pressing.toFixed(2)})`)
     .join(", ");
-  return `${context}\nUnmet needs pressing now: ${summary}. Prefer an active skill that relieves them (e.g. harvest, craft_item, place_fixture, smelt, eat, collect_drops) over idle.`;
+  const inv = minecraftDataOf(ws.state)?.self.inventory ?? {};
+  const hasMaterials = Object.values(inv).some((c) => c > 0);
+  const tinkerHint = hasMaterials
+    ? " When carrying materials and tinker is on the menu, choose tinker to experiment and discover crafting recipes."
+    : "";
+  return `${context}\nUnmet needs pressing now: ${summary}. Prefer an active action from the available menu that relieves them over idle.${tinkerHint}`;
 }
 
 /** The context, plus one line when the eye has been caught by something small on the ground that is worth a closer look (the colliculus's lean). */

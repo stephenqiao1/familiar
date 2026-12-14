@@ -24,4 +24,16 @@ describe("rest-yields", () => {
   it("a step that is itself to rest does not turn rest away", () => {
     expect(term().amount(idle, ws, [candidate("motor", "idle"), idle])).toBe(1);
   });
+
+  it("yields rest to active non-motor alternatives when yieldTo matches (e.g. subcortical exploration or pressing needs)", () => {
+    const explore = candidate("dopamine", "go_to", 0);
+    const active = restYields({
+      strength: 1,
+      step: (c) => c.region === "motor",
+      rests: (c) => c.layer >= 1 && "skill" in c.action && c.action.skill === "idle",
+      yieldTo: (other) => other.layer === 0,
+    });
+    expect(active.amount(idle, ws, [explore, idle])).toBe(0);
+    expect(active.amount(idle, ws, [idle, eat])).toBe(1);
+  });
 });

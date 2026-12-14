@@ -7,10 +7,12 @@ import { HOLD_MS, known, SIZE, UNEXPECTED_SIGNAL, type Surprise } from "./surpri
 
 const signal = new AbortController().signal;
 const LADDER = ["sensory", "instinct", "prefrontal"];
-type Scene = { things?: Record<string, string>; changes?: { id: string; kind: string; what: string }[]; band?: string };
+type Scene = { at?: string; things?: Record<string, string>; changes?: { id: string; kind: string; what: string }[]; band?: string };
 /** "sees <kind>": a thing of that kind is in the scene. */
 const sees: ConditionKind = { form: "sees <kind>", read: (text) => ((kind) => (kind ? (ws) => Object.values((ws.state.data as Scene).things ?? {}).includes(kind) : null))(/^sees (\w+)$/.exec(text)?.[1]) };
-const conditions = createConditions([sees]);
+/** "at <place>": the body is there. A fact about the agent itself. */
+const at: ConditionKind = { form: "at <place>", about: "self", read: (text) => ((place) => (place ? (ws) => (ws.state.data as { at?: string }).at === place : null))(/^at (\w+)$/.exec(text)?.[1]) };
+const conditions = createConditions([sees, at]);
 
 /** A map that has looked about one cell 20 times by day: a chest every time, a cow on a quarter of them, and a door seen to open before. */
 const familiar = (over: Partial<UsualSource> = {}): UsualSource => ({
@@ -127,6 +129,25 @@ describe("the sensory area", () => {
     expect((await s.tick({})).found).toEqual([]);
     await s.tick(usualScene, HOLD_MS);
     expect((await s.tick({})).found).toHaveLength(1);
+  });
+
+  it("an expectation about the agent itself that is not so yet is a prediction: not due while a step is still to do, and then said to be about it", async () => {
+    const s = setUp({ usual: familiar({ usual: () => ({ looks: 0, share: {} }) }) }, { steps: ["walk to the chest"], expect: [{ what: "at chest" }] });
+    // On the way there (or pulled off elsewhere): nothing is reported, however long it takes.
+    expect((await s.tick({ at: "forest" })).unexpected).toBe(0);
+    expect((await s.tick({ at: "forest" } as Scene, 60_000)).found).toEqual([]);
+    // The steps are done and it is still not so: reported once, as something about the agent.
+    s.store.viewFor("prefrontal").setGoal({ text: "g", reason: "", steps: ["walk to the chest"], stepsDone: 1, expect: [{ what: "at chest" }] });
+    const { found } = await s.tick({ at: "forest" });
+    expect(found).toMatchObject([{ what: "expectation", kind: "at chest" }]);
+    expect(found[0]!.why).toBe('the steps are done and it is still not so that "at chest": that is about you (where you are, what you carry), not a change in the world');
+  });
+
+  it("an expectation about the agent itself that held when the goal was set is reported the moment it stops, as about the agent", async () => {
+    const s = setUp({ usual: familiar({ usual: () => ({ looks: 0, share: {} }) }) }, { steps: ["work"], expect: [{ what: "at chest" }] });
+    expect((await s.tick({ at: "chest" })).unexpected).toBe(0);
+    const { found } = await s.tick({ at: "forest" });
+    expect(found[0]!.why).toBe('it is no longer so that "at chest": that is about you (where you are, what you carry), not a change in the world');
   });
 
   it("an expectation with a when is only broken while its when holds, and one not understood is traced", async () => {

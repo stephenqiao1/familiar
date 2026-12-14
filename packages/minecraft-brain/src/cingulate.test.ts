@@ -1,4 +1,4 @@
-import type { Planner, Trouble, Workspace } from "@familiar/contracts";
+import type { DecisionEngine, Planner, Trouble, Workspace } from "@familiar/contracts";
 import { createScorebook } from "@familiar/neuromodulators";
 import { describe, expect, it } from "vitest";
 import { createCallCounter, playerCingulate, troubleNote } from "./cingulate.js";
@@ -56,5 +56,31 @@ describe("the count of thinking spent", () => {
     await planner.plan({ situation: "", currentGoal: null }, new AbortController().signal);
     expect(calls.spent(30_000)).toBe(15);
     expect(calls.spent(61_000)).toBe(0);
+  });
+
+  it("forwards prototype takeUsage on wrapped class planners", () => {
+    class FakeClassPlanner implements Planner {
+      readonly name = "claude-sonnet";
+      async plan() {
+        return { goal: "", steps: [], reason: "" };
+      }
+      takeUsage() {
+        return { model: "claude-sonnet-4-20250514", calls: 1, inputTokens: 420, cacheWriteTokens: 1200, cacheReadTokens: 0, outputTokens: 85, costUsd: 0.007 };
+      }
+    }
+    const wrapped = createCallCounter().planner(new FakeClassPlanner());
+    expect(wrapped.takeUsage?.()).toMatchObject({ inputTokens: 420, outputTokens: 85, costUsd: 0.007 });
+  });
+
+  it("decouples deliberative planner spend from fast instinct engine polling", async () => {
+    const calls = createCallCounter();
+    const engine = calls.engine({ name: "jev", decide: async () => [] } as DecisionEngine);
+    const planner = calls.planner({ name: "p", plan: async () => ({ goal: "", steps: [], reason: "" }) } as Planner);
+    calls.spent(0);
+    for (let i = 0; i < 250; i++) await engine.decide({} as never, [], new AbortController().signal);
+    expect(calls.peek(10_000)).toBe(250);
+    expect(calls.plannerPeek(10_000)).toBe(0);
+    await planner.plan({ situation: "", currentGoal: null }, new AbortController().signal);
+    expect(calls.plannerSpent(10_000)).toBe(15);
   });
 });

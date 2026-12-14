@@ -24,6 +24,13 @@ describe("situationOf", () => {
     );
   });
 
+  it("tells its own camp's company from someone it does not know", () => {
+    const withOne = (type: string) => situationOf(fakeState({ self: { distanceToBase: 40 }, nearby: { mobs: [], players: [{ id: "entity:1", type, dist: 5 }] } }));
+    expect(withOne("campmate")).toBe("day/safe/fed/surface/with_others/steady");
+    expect(withOne("stranger")).toBe("day/safe/fed/surface/with_strangers/steady");
+    expect(withOne("rival")).toBe("day/safe/fed/surface/with_strangers/steady");
+  });
+
   it("counts being near base as at base, even with no sky above", () => {
     expect(situationOf(state({ self: { distanceToBase: 3, skyLight: 0 } }))).toBe("day/safe/fed/at_base/alone/steady");
   });

@@ -1,0 +1,23 @@
+{
+  "name": "@familiar/broadcast",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "familiar-broadcast": "./dist/cli.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -b"
+  },
+  "dependencies": {
+    "@familiar/minecraft": "workspace:*",
+    "mineflayer": "^4.39.0",
+    "vec3": "^0.1.10"
+  }
+}

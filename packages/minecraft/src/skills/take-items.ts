@@ -1,44 +1,91 @@
 import type { ItemWant, Skill } from "@familiar/contracts";
+import { countByName } from "../encode/encode-self.js";
+import { posId } from "../encode/scan-blocks.js";
+import { foodValue } from "../foods.js";
+import { withJourney } from "../locomotion/index.js";
 import type { Block } from "../mc-types.js";
 import { doClose } from "../primitives/close.js";
 import { doMoveItem } from "../primitives/move-item.js";
 import { doOpen } from "../primitives/open.js";
 import { watched } from "../primitives/watch.js";
-import { withJourney } from "../locomotion/index.js";
 import type { MinecraftCtx } from "../skill-context.js";
-import { countByName } from "../encode/encode-self.js";
-import { posId } from "../encode/scan-blocks.js";
-import { atContainer, chosenContainer, containerAt, stillWanted } from "./storage.js";
+import {
+  atContainer,
+  chosenContainer,
+  containerAt,
+  deriveStorageDraw,
+  itemTargetOf,
+  stillWanted,
+} from "./storage.js";
 
+const ANY_SAFE_FOOD = "__any_safe_food__";
+
+function resolveMissingForChest(ctx: MinecraftCtx, target: string | undefined, chest: Block | null): ItemWant[] {
+  const carried = countByName(ctx.bot.inventory.items());
+  const specificItem = itemTargetOf(target);
+  if (specificItem) {
+    const explicit = ctx.wants().find((w) => w.item === specificItem);
+    const desired = explicit ? explicit.count : (carried[specificItem] ?? 0) + 8;
+    return stillWanted([{ item: specificItem, count: desired }], carried);
+  }
+  if (ctx.wants().length > 0) {
+    return stillWanted(ctx.wants(), carried);
+  }
+  const known = chest ? ctx.chests.recall(posId(chest.position)) : undefined;
+  return deriveStorageDraw(ctx, known?.contents ?? null);
+}
 
 /**
- * Takes from a chest what the current goal wants the bot to carry (the planner decides; this skill
- * only fetches). Takes only what is still missing. With no target it goes to the nearest chest it
- * remembers holding something wanted, else the base chest. Remembers what the chest held after.
+ * Withdraws needed items from a chest: either what the active goal `wants` carried, a specific `item:<name>`,
+ * or the bot's travel ration (`FIELD_SHARE` = 50% of `provisionTarget`) when running low—leaving the rest of the
+ * shared camp larder intact for campmates. Remembers what the chest held on close.
  */
 export const takeItems: Skill<MinecraftCtx> = {
   name: "take_items",
-  description: "Take from a chest the items the current goal wants carried. Target: the chest (default: one known to hold them, else base).",
+  description:
+    "Draw needed travel rations, tools, or goal-wanted items from a chest (pos:x,y,z, base chest, item:<name>, or omit for auto-pick).",
   demanding: true,
 
   canRun(ctx, target) {
-    const missing = stillWanted(ctx.wants(), countByName(ctx.bot.inventory.items()));
-    if (missing.length === 0 || ctx.bot.inventory.emptySlotCount() === 0) return false;
-    const chest = target === undefined ? pickChest(ctx, missing) : containerAt(ctx.bot, target);
+    if (ctx.bot.inventory.emptySlotCount() === 0) return false;
+    const containerTarget = itemTargetOf(target) !== null ? undefined : target;
+    const probeMissing = resolveMissingForChest(ctx, target, null);
+    if (probeMissing.length === 0) return false;
+    const chest = containerTarget === undefined ? pickChest(ctx, probeMissing) : chosenContainer(ctx, containerTarget);
     if (!chest) return false;
-    // Skip a chest it remembers holding none of it.
     const known = ctx.chests.recall(posId(chest.position));
-    return !known || holdsAny(known.contents, missing);
+    if (!known) return true; // uninspected chest: worth opening once to check!
+    const exactMissing = resolveMissingForChest(ctx, target, chest);
+    return exactMissing.length > 0 && holdsAny(ctx, known.contents, exactMissing);
+  },
+
+  /** Why it cannot start, by the same steps as `canRun`: said in full, since "not in reach" reads as "walk closer" and it never is that. */
+  whyBlocked(ctx, target) {
+    if (ctx.bot.inventory.emptySlotCount() === 0) return "no free slot to carry anything more — deposit something first";
+    const containerTarget = itemTargetOf(target) !== null ? undefined : target;
+    const probeMissing = resolveMissingForChest(ctx, target, null);
+    if (probeMissing.length === 0) return "you already carry all that would be taken";
+    const chest = containerTarget === undefined ? pickChest(ctx, probeMissing) : chosenContainer(ctx, containerTarget);
+    if (!chest) return containerTarget === undefined ? null : `no chest is known at ${containerTarget}`;
+    const known = ctx.chests.recall(posId(chest.position));
+    if (!known) return null;
+    const exactMissing = resolveMissingForChest(ctx, target, chest);
+    if (exactMissing.length > 0 && holdsAny(ctx, known.contents, exactMissing)) return null;
+    const holds = Object.entries(known.contents).filter(([, count]) => count > 0).map(([item, count]) => `${count} ${item}`);
+    const wanted = exactMissing.map((w) => w.item).filter((item) => !item.startsWith("__"));
+    return `the chest holds ${wanted.length ? `no ${wanted.join(" or ")}` : "nothing you are short of"} (it holds ${holds.length ? holds.slice(0, 8).join(", ") : "nothing"}) — being nearer will not help; get ${wanted.length ? "it" : "what you need"} another way`;
   },
 
   async run(ctx, target, signal) {
     const { bot } = ctx;
-    const missing = stillWanted(ctx.wants(), countByName(bot.inventory.items()));
-    if (missing.length === 0) return { status: "done", reason: "already carrying what the goal wants" };
-    const chest = target === undefined ? pickChest(ctx, missing) : containerAt(bot, target);
+    const containerTarget = itemTargetOf(target) !== null ? undefined : target;
+    const initialMissing = resolveMissingForChest(ctx, target, null);
+    if (initialMissing.length === 0) return { status: "done", reason: "already carrying enough" };
+    const chest = containerTarget === undefined ? pickChest(ctx, initialMissing) : chosenContainer(ctx, containerTarget);
     if (!chest) return { status: "failed", reason: `no chest at ${target ?? "base"}` };
+
     return atContainer(chest, async () => {
-      ctx.log(`take_items: heading for ${chest.name} at ${chest.position} for ${describe(missing)}`);
+      ctx.log(`take_items: heading for ${chest.name} at ${chest.position}`);
       const walk = await ctx.locomotion.goTo(chest.position, { see: true }, signal);
       if (walk.status !== "done") return walk;
 
@@ -49,8 +96,28 @@ export const takeItems: Skill<MinecraftCtx> = {
       const taken: ItemWant[] = [];
       try {
         if (!("withdraw" in window)) return withJourney({ status: "failed", reason: "container cannot be taken from" }, walk);
-        for (const want of missing) {
+        // Re-evaluate against the live container contents just opened!
+        const liveContents = countByName(window.containerItems());
+        ctx.chests.remember(posId(chest.position), liveContents, Date.now());
+        const liveMissing = resolveMissingForChest(ctx, target, chest);
+
+        for (const want of liveMissing) {
           if (signal.aborted) return withJourney({ status: "interrupted" }, walk);
+          if (want.item === ANY_SAFE_FOOD) {
+            let left = want.count;
+            const foodStacks = window
+              .containerItems()
+              .filter((i) => foodValue(bot, i.name) !== null)
+              .sort((a, b) => (foodValue(bot, b.name) ?? 0) - (foodValue(bot, a.name) ?? 0));
+            for (const stack of foodStacks) {
+              if (left <= 0 || signal.aborted) break;
+              const count = Math.min(left, stack.count);
+              await watched(bot, "move_item", {}, () => doMoveItem(window, stack.type, count, "out"), signal);
+              taken.push({ item: stack.name, count });
+              left -= count;
+            }
+            continue;
+          }
           const stacks = window.containerItems().filter((i) => i.name === want.item);
           const count = Math.min(want.count, stacks.reduce((sum, i) => sum + i.count, 0));
           if (count === 0) continue;
@@ -67,26 +134,30 @@ export const takeItems: Skill<MinecraftCtx> = {
       } finally {
         await watched(bot, "close", {}, () => doClose(bot));
       }
-      const short = stillWanted(ctx.wants(), countByName(bot.inventory.items()));
       ctx.log(`take_items: took ${taken.length ? describe(taken) : "nothing"}`);
-      return withJourney(short.length ? { status: "done", reason: `chest lacked ${describe(short)}` } : { status: "done" }, walk);
+      return withJourney({ status: "done", changes: { taken } }, walk);
     });
   },
 };
 
-/** The nearest remembered chest holding something wanted, else the base chest. */
+/** The nearest remembered chest holding something wanted, else the base/nearby chest. */
 function pickChest(ctx: MinecraftCtx, missing: ItemWant[]): Block | null {
   const me = ctx.bot.entity.position;
   const known = Object.entries(ctx.chests.entries())
-    .filter(([, record]) => holdsAny(record.contents, missing))
+    .filter(([, record]) => holdsAny(ctx, record.contents, missing))
     .map(([id]) => containerAt(ctx.bot, id))
     .filter((block): block is Block => block !== null)
     .sort((a, b) => a.position.distanceTo(me) - b.position.distanceTo(me));
   return known[0] ?? chosenContainer(ctx, undefined);
 }
 
-function holdsAny(contents: Record<string, number>, wants: ItemWant[]): boolean {
-  return wants.some((w) => (contents[w.item] ?? 0) > 0);
+function holdsAny(ctx: MinecraftCtx, contents: Record<string, number>, wants: ItemWant[]): boolean {
+  return wants.some((w) => {
+    if (w.item === ANY_SAFE_FOOD) {
+      return Object.entries(contents).some(([name, c]) => c > 0 && foodValue(ctx.bot, name) !== null);
+    }
+    return (contents[w.item] ?? 0) > 0;
+  });
 }
 
 function describe(wants: ItemWant[]): string {

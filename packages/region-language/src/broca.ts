@@ -11,6 +11,7 @@ export const TURN_GAP_MIN_MS = 250;
 export const TURN_WINDOW_MS = 6_000;
 export const SPEECH_COOLDOWN_MS = 12_000;
 export const WARN_COOLDOWN_MS = 4_000;
+export const REPLY_COOLDOWN_MS = 2_500;
 /** Brief window to sustain a queued `speak` proposal across 1-tick head contention (`look_at`). */
 export const BROCA_SUSTAIN_MS = 1_500;
 
@@ -22,6 +23,15 @@ export interface BrocaPeer {
   dist: number;
   trust: number;
   hungry?: boolean;
+}
+
+export interface DisplacedSpeechPlan {
+  /** Unique deduplication key so the same displaced claim isn't repeated continuously. */
+  key: string;
+  /** Pre-tokenized root words (e.g. `["danger", "lava", "north", "sixty"]` or `["ada", "broke", "word"]`). */
+  words: readonly string[];
+  speechAct: SpeechAct;
+  reason: string;
 }
 
 export interface BrocaInput {
@@ -40,6 +50,8 @@ export interface BrocaInput {
   pressingNeed?: { name: string; level: number } | null;
   surplusFood?: { kind: string; count: number } | null;
   spottedWatch?: { id: string; kind: string; direction?: Direction } | null;
+  /** Displaced reports (distant hazard/resource, promise, lunar gathering, reputation gossip, a way a thing is got) worth telling peers: the first not yet said is said. */
+  displacedReport?: DisplacedSpeechPlan | readonly DisplacedSpeechPlan[] | null;
   /** True or timestamp when `speak` started/completed since `sinceMs` (false if not). */
   didSpeak?(sinceMs: number): boolean | number;
 }
@@ -61,6 +73,7 @@ interface PendingSpeech {
   kind: "warn" | "reply" | "callout";
   turnKey?: string;
   findId?: string;
+  warnReferent?: string;
 }
 
 const FOOD_REFERENTS = new Set([
@@ -77,7 +90,7 @@ function cleanSpokenWords(words: readonly string[], maxWords: number): string[] 
   const out: string[] = [];
   for (const raw of words) {
     const w = raw.toLowerCase().replace(/[^a-z]/g, "");
-    if (w.length >= 2 && w.length <= 12 && !out.includes(w)) out.push(w);
+    if (w.length >= 2 && w.length <= 16 && !out.includes(w)) out.push(w);
     if (out.length >= maxWords) break;
   }
   return out;
@@ -156,11 +169,16 @@ export function createBroca(): BrocaController {
   let pending: PendingSpeech | null = null;
   let lastSpokeAt = -Infinity;
   let lastWarnAt = -Infinity;
+  let lastWarnReferent: string | null = null;
 
-  const commitPending = (p: PendingSpeech, at: number) => {
+  /** `spoken` false: the words were never said (the wait ran out), so what they were to tell is still to be told. */
+  const commitPending = (p: PendingSpeech, at: number, spoken = true) => {
     if (p.turnKey) answeredTurns.add(p.turnKey);
-    if (p.findId) announcedFinds.add(p.findId);
-    if (p.kind === "warn") lastWarnAt = at;
+    if (p.findId && spoken) announcedFinds.add(p.findId);
+    if (p.kind === "warn") {
+      lastWarnAt = at;
+      if (p.warnReferent) lastWarnReferent = p.warnReferent;
+    }
     lastSpokeAt = at;
   };
 
@@ -177,7 +195,7 @@ export function createBroca(): BrocaController {
           commitPending(pending, typeof spoke === "number" ? spoke : now);
           pending = null;
         } else if (now - pending.createdAt > BROCA_SUSTAIN_MS) {
-          commitPending(pending, pending.createdAt);
+          commitPending(pending, pending.createdAt, false);
           pending = null;
         }
       }
@@ -222,6 +240,7 @@ export function createBroca(): BrocaController {
             reason: `warn allies of ${input.threat.kind}${input.threat.direction ? ` (${input.threat.direction})` : ""}`,
             createdAt: now,
             kind: "warn",
+            warnReferent: input.threat.kind,
           };
           return toOutput(pending, strength, readerStrength);
         }
@@ -239,40 +258,52 @@ export function createBroca(): BrocaController {
         return toOutput(pending, strength, readerStrength);
       }
 
-      // 2. Conversational turn-taking reply (`250 ms .. 6_000 ms` after partner `warn`/`request`/`direct`/`greet`).
-      const peerTrustByName = new Map(peers.map((p) => [p.name, p.trust]));
-      for (let i = comprehended.length - 1; i >= 0; i--) {
-        const f = comprehended[i]!;
-        const age = now - f.at;
-        if (age < TURN_GAP_MIN_MS || age > TURN_WINDOW_MS) continue;
-        if (
-          f.speechAct !== "warn" &&
-          f.speechAct !== "request" &&
-          f.speechAct !== "direct" &&
-          f.speechAct !== "greet"
-        ) {
-          continue;
-        }
-        const speakerTrust = peerTrustByName.get(f.speaker) ?? 0.5;
-        if (speakerTrust < 0.25) continue;
-        const turnKey = `${f.speaker}@${f.at}`;
-        if (answeredTurns.has(turnKey)) continue;
+      // 2. Conversational turn-taking reply (`250 ms .. 6_000 ms` after partner `warn`/`request`/`direct`/`greet`),
+      // throttled by `REPLY_COOLDOWN_MS` and suppressing redundant echo-replies to a threat we just warned about ourselves.
+      if (now - lastSpokeAt >= REPLY_COOLDOWN_MS) {
+        const peerTrustByName = new Map(peers.map((p) => [p.name, p.trust]));
+        for (let i = comprehended.length - 1; i >= 0; i--) {
+          const f = comprehended[i]!;
+          const age = now - f.at;
+          if (age < TURN_GAP_MIN_MS || age > TURN_WINDOW_MS) continue;
+          if (
+            f.speechAct !== "warn" &&
+            f.speechAct !== "request" &&
+            f.speechAct !== "direct" &&
+            f.speechAct !== "greet"
+          ) {
+            continue;
+          }
+          if (f.speechAct === "warn") {
+            const recentlyWarnedSame =
+              now - lastWarnAt < SPEECH_COOLDOWN_MS && (!f.referent || !lastWarnReferent || f.referent === lastWarnReferent);
+            const alreadyPerceivingThreat =
+              input.threat !== null &&
+              input.threat !== undefined &&
+              (!f.referent || input.threat.kind.toLowerCase().includes(f.referent));
+            if (recentlyWarnedSame || alreadyPerceivingThreat) continue;
+          }
+          const speakerTrust = peerTrustByName.get(f.speaker) ?? 0.5;
+          if (speakerTrust < 0.25) continue;
+          const turnKey = `${f.speaker}@${f.at}`;
+          if (answeredTurns.has(turnKey)) continue;
 
-        const { words, speechAct } = buildReply(f, lexicon, maxWords, input.surplusFood);
-        if (words.length > 0) {
-          pending = {
-            utterance: {
-              text: words.join(" "),
-              speechAct,
-              targetPeer: f.speaker,
-            },
-            baseUrgency: 0.64,
-            reason: `reply to ${f.speaker}'s ${f.speechAct}`,
-            createdAt: now,
-            kind: "reply",
-            turnKey,
-          };
-          return toOutput(pending, strength, readerStrength);
+          const { words, speechAct } = buildReply(f, lexicon, maxWords, input.surplusFood);
+          if (words.length > 0) {
+            pending = {
+              utterance: {
+                text: words.join(" "),
+                speechAct,
+                targetPeer: f.speaker,
+              },
+              baseUrgency: 0.64,
+              reason: `reply to ${f.speaker}'s ${f.speechAct}`,
+              createdAt: now,
+              kind: "reply",
+              turnKey,
+            };
+            return toOutput(pending, strength, readerStrength);
+          }
         }
       }
 
@@ -336,6 +367,22 @@ export function createBroca(): BrocaController {
               createdAt: now,
               kind: "callout",
               findId: input.spottedWatch.id,
+            };
+            return toOutput(pending, strength, readerStrength);
+          }
+        }
+        // 3d. Displaced propositional report (unseen hazard, distant scarce find, reputation gossip, or lunar gathering).
+        const report = ally ? [input.displacedReport ?? []].flat().find((r) => !announcedFinds.has(r.key)) : undefined;
+        if (ally && report) {
+          const words = cleanSpokenWords(report.words, Math.max(maxWords, 6));
+          if (words.length > 0) {
+            pending = {
+              utterance: { text: words.join(" "), speechAct: report.speechAct, targetPeer: ally.name },
+              baseUrgency: 0.52,
+              reason: report.reason,
+              createdAt: now,
+              kind: "callout",
+              findId: report.key,
             };
             return toOutput(pending, strength, readerStrength);
           }

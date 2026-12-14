@@ -1,4 +1,4 @@
-import type { SkillEvent, Step } from "@familiar/contracts";
+import { isDoing, type SkillEvent, type Step } from "@familiar/contracts";
 
 // What the motor area keeps about the step under way: how long it has been at it, and how often
 // its skill has failed. Kept apart from the area so the three ways of being stuck can be read
@@ -38,7 +38,22 @@ export interface StepRun {
   endedAt?: number;
   /** When its skill last started, for telling a run that ended at once. */
   startedAt?: number;
+  /**
+   * Its "give up when" has been seen not to hold since the step began, so its coming true is a
+   * change. A "give up when" that holds as the step begins is how things stood when the step was
+   * planned, not something that happened to it: it gives nothing up until it has first passed.
+   */
+  armed?: boolean;
+  /** Its own skill has ended done since the step began: what finishes a step that has no "done when" (`endsWithSkill`). */
+  done?: true;
 }
+
+/**
+ * Whether a step is finished by its skill ending done: it names a skill that ends on its own and
+ * has no "done when". The one rule for it, read by the motor area (which finishes the step) and
+ * by whoever asks whether the code can judge a step.
+ */
+export const endsWithSkill = (step: Step, endsItself: (skill: string) => boolean): boolean => Boolean(step.skill) && !step.doneWhen?.trim() && endsItself(step.skill!);
 
 export const keyOf = (index: number, step: Step) => `${index}|${JSON.stringify(step)}`;
 
@@ -46,7 +61,9 @@ export const begin = (key: string, now: number): StepRun => ({ key, since: now, 
 
 /** The run with the step's skill events since last time counted: a failure adds one, and a start or an end restarts the clock. */
 export function counted(run: StepRun, step: Step, events: readonly SkillEvent[]): StepRun {
-  const fresh = events.filter((e) => e.timestamp > run.seenTo && e.skill === step.skill && !e.alongside);
+  // (Only the step's own runs count: its skill at its target. The same skill run at another target is another region's action.)
+  const own = { skill: step.skill ?? "", ...(step.target === undefined ? {} : { target: step.target }) };
+  const fresh = events.filter((e) => e.timestamp > run.seenTo && isDoing(e, own) && !e.alongside);
   if (!fresh.length) return run;
   const failed = fresh.filter((e) => e.type === "failed");
   const failedWith = failed.at(-1)?.reason ?? run.failedWith;
@@ -64,11 +81,12 @@ export function counted(run: StepRun, step: Step, events: readonly SkillEvent[])
     }
   }
   const { ends: _e, endedAt: _a, startedAt: _s, ...rest } = run;
-  return { ...rest, fails: run.fails + failed.length, ...(failedWith === undefined ? {} : { failedWith }), since: Math.max(run.since, last), seenTo: last, ...(ends ? { ends, endedAt: endedAt! } : {}), ...(startedAt === undefined ? {} : { startedAt }) };
+  const done = run.done || fresh.some((e) => e.type === "done");
+  return { ...rest, ...(done ? { done: true as const } : {}), fails: run.fails + failed.length, ...(failedWith === undefined ? {} : { failedWith }), since: Math.max(run.since, last), seenTo: last, ...(ends ? { ends, endedAt: endedAt! } : {}), ...(startedAt === undefined ? {} : { startedAt }) };
 }
 
 /**
- * Why the step is stuck, or null: its "give up when" is true; its skill has failed three times;
+ * Why the step is stuck, or null: its "give up when" has come true (`giveUp`: the caller passes it only once armed); its skill has failed three times;
  * its skill has ended five times in a row and the step is still not finished (it goes round in
  * circles); its skill has run three times its usual time; or its skill has not got to run at all
  * for that long (it cannot start, or something else keeps winning). While the step waits to be
@@ -76,10 +94,23 @@ export function counted(run: StepRun, step: Step, events: readonly SkillEvent[])
  * 30 s while none is learned. A skill that only rests (it uses no part of the body: waiting) is
  * never judged by time while it runs: waiting has no usual length.
  */
-export function stuckWhy(run: StepRun, skill: string | null, now: number, facts: { giveUp: string | null; usualMs: number | null; running: boolean; rests?: boolean; waiting?: boolean }): string | null {
+export function stuckWhy(
+  run: StepRun,
+  skill: string | null,
+  now: number,
+  facts: {
+    giveUp: string | null;
+    usualMs: number | null;
+    running: boolean;
+    rests?: boolean;
+    waiting?: boolean;
+    blocked?: string | null;
+  },
+): string | null {
   if (facts.giveUp !== null) return `give up when: ${facts.giveUp}`;
   if (!skill) return null;
   if (run.fails >= MOST_FAILS) return `${skill} failed ${run.fails} times${run.failedWith ? ` (${run.failedWith})` : ""}`;
+  if (!facts.running && facts.blocked) return `${skill} cannot start (${facts.blocked})`;
   if ((run.ends ?? 0) >= MOST_ENDS) return `${skill} has ended at once ${run.ends} times and the step is still not finished`;
   if ((facts.running && facts.rests) || (!facts.running && facts.waiting)) return null;
   const usual = facts.usualMs ?? UNLEARNED_MS;

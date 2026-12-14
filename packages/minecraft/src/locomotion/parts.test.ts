@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { Vec3 } from "vec3";
 import { doorWay } from "./door.js";
-import { createStuckSense, recoveryFor } from "./feel.js";
+import { createStuckSense, NOWHERE, recoveryFor } from "./feel.js";
 import { allowSprint, canSprint, createStraightness, gaitOf } from "./gait.js";
 import { awayPoint, goToJourney } from "./journeys.js";
 import { createStuckSpots } from "./spots.js";
@@ -51,6 +51,22 @@ describe("feeling stuck", () => {
     expect(sense.feel(at(0), true, 1750)).toBe(false);
   });
 
+  it("the same sense on a longer scale feels going round in one place, which the short one cannot", () => {
+    // Bobbing two blocks up and down, twice a second: always moving, never getting anywhere.
+    const bob = (t: number) => new Vec3(0, 61 + ((t / 250) % 4 < 2 ? 0 : 2), 0);
+    const [short, long] = [createStuckSense(), createStuckSense(NOWHERE)];
+    const felt = Array.from({ length: 41 }, (_, i) => i * 250).map((t) => [short.feel(bob(t), true, t), long.feel(bob(t), true, t)]);
+    expect(felt.some(([s]) => s)).toBe(false);
+    expect(felt.findIndex(([, l]) => l) * 250).toBe(NOWHERE.ms);
+    // Covering ground, however slowly it turns out, is not it.
+    const walking = createStuckSense(NOWHERE);
+    for (let t = 0; t <= 20_000; t += 250) expect(walking.feel(at(t / 1000), true, t)).toBe(false);
+    // Not felt for a while (a new journey after a rest): what was felt before is forgotten.
+    const rested = createStuckSense(NOWHERE);
+    for (let t = 0; t < 7000; t += 250) rested.feel(at(0), true, t);
+    expect(rested.feel(at(0), true, 60_000)).toBe(false);
+  });
+
   it("tries jump, then a sidestep, then planning again, then gives up; anything but a plain walk only plans again", () => {
     expect([0, 1, 2, 3].map((n) => recoveryFor(n, true))).toEqual(["jump", "sidestep", "replan", null]);
     expect([0, 1, 2, 3].map((n) => recoveryFor(n, false))).toEqual(["replan", "replan", "replan", null]);
@@ -68,6 +84,27 @@ describe("stuck spots", () => {
     expect(spots.avoid({ x: 10, y: 63, z: 10 }, 60_000)).toBe(true);
     expect(spots.avoid({ x: 14, y: 63, z: 10 }, 60_000)).toBe(false);
     expect(spots.avoid({ x: 10, y: 63, z: 10 }, 40_000 + 300_001)).toBe(false);
+  });
+
+  it("an area to go round is not avoided by a journey that is in it or bound for it: there is no going round where one is going", () => {
+    const spots = createStuckSpots();
+    spots.area("harm", { x: 0, y: 64, z: 0 }, 6, 60_000, 0);
+    const inside = { x: 2, y: 64, z: 0 };
+    // Passing by: kept clear of.
+    expect(spots.avoid(inside, 1000, [{ x: -20, y: 64, z: 0 }, { x: 20, y: 64, z: 0 }])).toBe(true);
+    // Bound for it, or standing in it: not.
+    expect(spots.avoid(inside, 1000, [{ x: -20, y: 64, z: 0 }, { x: 3, y: 64, z: 1 }])).toBe(false);
+    expect(spots.avoid(inside, 1000, [{ x: 1, y: 64, z: 1 }, { x: 20, y: 64, z: 0 }])).toBe(false);
+    // Another area on the way is still gone round, and a journey with no aim avoids as before.
+    spots.area("other", { x: 30, y: 64, z: 0 }, 6, 60_000, 0);
+    expect(spots.avoid({ x: 31, y: 64, z: 0 }, 1000, [{ x: -20, y: 64, z: 0 }, { x: 3, y: 64, z: 1 }])).toBe(true);
+    expect(spots.avoid(inside, 1000, [null, null])).toBe(true);
+    // With no way round found, a journey goes through: no area is avoided (a marked spot still is).
+    expect(spots.hasAreas(1000)).toBe(true);
+    expect(spots.avoid(inside, 1000, "through")).toBe(false);
+    spots.mark({ x: 50, y: 64, z: 0 }, 0);
+    expect(spots.avoid({ x: 50, y: 64, z: 0 }, 1000, "through")).toBe(true);
+    expect(spots.hasAreas(60_001)).toBe(false);
   });
 
   it("does not mark failures spread over more than a minute, or in different places", () => {

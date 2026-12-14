@@ -37,6 +37,8 @@ export interface AmygdalaParts {
   area?(): string | null;
   /** Blocks never taken to hurt, whatever was learned (the base's own). Default: none. */
   neverHurts?(block: string): boolean;
+  /** Seen harms suffered by nearby peers, for vicarious amygdala conditioning. */
+  vicariousHarms?(now: number): { cueKey: string; size: number; what: string; at: number }[];
   settings?: AmygdalaSettings;
 }
 
@@ -81,6 +83,7 @@ export function playerAmygdala(parts: AmygdalaParts): PlayerAmygdala {
     signs: (now) => parts.memory.signs(now),
     sickness: sicknessOf,
     feared: (cue, now) => harm(cue, null, now) >= FEARED,
+    ...(parts.vicariousHarms ? { vicariousHarms: parts.vicariousHarms } : {}),
   };
   const factsOf = (kind: string): KindFacts | null => {
     const e = bot.registry.entitiesByName[kind];

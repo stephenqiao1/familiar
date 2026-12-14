@@ -9,6 +9,8 @@ import {
   DEFAULT_LANGUAGE,
   INNER_SPEECH_HOLD_MS,
   INNER_SPEECH_SIGNAL,
+  LANGUAGE_SEMANTIC_HABITUATION_MS,
+  LANGUAGE_WAKE_GAP_MS,
   languageProblem,
   NO_LANGUAGE,
   NO_LANGUAGE_READERS,
@@ -335,5 +337,102 @@ describe("@familiar/region-language", () => {
       action: { skill: "speak", target: "need food" },
       urgency: 0.54,
     });
+  });
+
+  it("disambiguates affirmative replies ('yes help', 'careful zombie') to stop dialogue ping-pong and gates planner wakes by semantic novelty", () => {
+    const lexicon = createGroundedLexicon();
+    const wernicke = createWernicke();
+    const signal = new AbortController().signal;
+
+    // 1. Speech-act disambiguation: "yes help" and "careful zombie" are `affirm` acknowledgements, not fresh `request`/`warn` triggers.
+    const acks = wernicke.comprehend({
+      utterances: [
+        { speaker: "Beta", text: "yes help", pointingAt: null, pointingAtKind: null, speakerTrust: 0.8, at: 1_000 },
+        { speaker: "Beta", text: "careful zombie", pointingAt: null, pointingAtKind: null, speakerTrust: 0.8, at: 1_100 },
+        { speaker: "Beta", text: "yes, please bring bread", pointingAt: null, pointingAtKind: null, speakerTrust: 0.8, at: 1_200 },
+      ],
+      perceived: [],
+      lexicon,
+      now: 1_500,
+    });
+    expect(acks[0]?.speechAct).toBe("affirm");
+    expect(acks[1]?.speechAct).toBe("affirm");
+    expect(acks[2]?.speechAct).toBe("request");
+
+    // 2. Broca never replies to "yes help" or "careful zombie", and Prefrontal (`note`) is NOT woken by locally perceived threats.
+    const store = createWorkspace();
+    let input: LanguageInput = {
+      peersInEarshot: 1,
+      peers: [{ name: "Beta", dist: 6, trust: 0.8 }],
+      utterances: [
+        { speaker: "Beta", text: "yes help", pointingAt: null, pointingAtKind: null, speakerTrust: 0.8, at: 1_000 },
+        { speaker: "Beta", text: "danger zombie", pointingAt: null, pointingAtKind: null, speakerTrust: 0.8, at: 1_200 },
+      ],
+      // Zombie is already locally perceived -> Layer-0 handles it; no Prefrontal wake needed!
+      perceived: [{ id: "entity:10", kind: "zombie", dist: 7 }],
+      threat: { id: "entity:10", kind: "zombie", direction: "north" },
+    };
+    const region = createLanguageRegion({ lexicon, read: () => input });
+
+    store.update({ schemaVersion: 1, tick: 1, timestamp: 1_600, data: {} }, null);
+    region.run(store.viewFor("language"), signal);
+    expect(store.language()?.note).toBeNull();
+
+    // 3. An UNSEEN threat warning ("danger creeper east") carries new information -> wakes Prefrontal ONCE, then habituates repeats!
+    input = {
+      peersInEarshot: 1,
+      peers: [{ name: "Beta", dist: 6, trust: 0.8 }],
+      utterances: [
+        { speaker: "Beta", text: "danger creeper east", pointingAt: null, pointingAtKind: null, speakerTrust: 0.8, at: 12_000 },
+      ],
+      perceived: [],
+      threat: null,
+    };
+    store.update({ schemaVersion: 1, tick: 2, timestamp: 12_400, data: {} }, null);
+    region.run(store.viewFor("language"), signal);
+    expect(store.language()?.note).toBe('Beta (warn about creeper (east)): "danger creeper east"');
+
+    // Repeat of the exact same proposition 15s later (> LANGUAGE_WAKE_GAP_MS, < LANGUAGE_SEMANTIC_HABITUATION_MS) is suppressed!
+    input = {
+      ...input,
+      utterances: [
+        { speaker: "Beta", text: "danger creeper east", pointingAt: null, pointingAtKind: null, speakerTrust: 0.8, at: 27_000 },
+      ],
+    };
+    store.update({ schemaVersion: 1, tick: 3, timestamp: 12_400 + LANGUAGE_WAKE_GAP_MS + 7_000, data: {} }, null);
+    region.run(store.viewFor("language"), signal);
+    expect(store.language()?.note).toBeNull();
+
+    // A genuinely DIFFERENT semantic request ("need bread") still wakes Prefrontal!
+    input = {
+      ...input,
+      utterances: [
+        { speaker: "Beta", text: "need bread", pointingAt: null, pointingAtKind: null, speakerTrust: 0.8, at: 36_000 },
+      ],
+    };
+    store.update({ schemaVersion: 1, tick: 4, timestamp: 36_400, data: {} }, null);
+    region.run(store.viewFor("language"), signal);
+    expect(store.language()?.note).toBe('Beta (request about bread): "need bread"');
+
+    // After LANGUAGE_SEMANTIC_HABITUATION_MS elapses, the earlier warning topic can wake Prefrontal again.
+    input = {
+      ...input,
+      utterances: [
+        {
+          speaker: "Beta",
+          text: "danger creeper east",
+          pointingAt: null,
+          pointingAtKind: null,
+          speakerTrust: 0.8,
+          at: 12_400 + LANGUAGE_SEMANTIC_HABITUATION_MS + 10_000,
+        },
+      ],
+    };
+    store.update(
+      { schemaVersion: 1, tick: 5, timestamp: 12_400 + LANGUAGE_SEMANTIC_HABITUATION_MS + 10_500, data: {} },
+      null,
+    );
+    region.run(store.viewFor("language"), signal);
+    expect(store.language()?.note).toBe('Beta (warn about creeper (east)): "danger creeper east"');
   });
 });

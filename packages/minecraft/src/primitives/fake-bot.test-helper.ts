@@ -39,8 +39,8 @@ export interface FakeOptions {
 }
 
 const EMPTY = new Set(["air", "cave_air", "water", "lava", "fire", "oak_door"]);
-const TYPES = ["air", "dirt", "stone", "bread", "oak_log", "oak_planks", "stick", "wooden_pickaxe", "stone_sword", "bow", "chest", "crafting_table", "milk_bucket", "spider_eye", "cooked_beef", "rotten_flesh", "campfire", "soul_campfire", "red_bed", "red_shulker_box", "barrel"];
-const BLOCK_NAMES = ["air", "dirt", "stone", "oak_log", "oak_planks", "chest", "crafting_table", "campfire", "soul_campfire", "red_bed", "red_shulker_box", "barrel", "water", "lava", "fire", "oak_door"];
+const TYPES = ["air", "dirt", "stone", "bread", "oak_log", "oak_planks", "stick", "wooden_pickaxe", "stone_sword", "bow", "chest", "crafting_table", "milk_bucket", "spider_eye", "cooked_beef", "rotten_flesh", "campfire", "soul_campfire", "red_bed", "red_shulker_box", "barrel", "coal_ore", "white_bed"];
+const BLOCK_NAMES = ["air", "dirt", "stone", "oak_log", "oak_planks", "chest", "crafting_table", "campfire", "soul_campfire", "red_bed", "red_shulker_box", "barrel", "water", "lava", "fire", "oak_door", "coal_ore", "white_bed"];
 export const item = (name: string, count = 1): FakeItem => ({ name, type: TYPES.indexOf(name), count });
 export const entity = (id: number, name: string, x: number, z: number, type = "hostile"): FakeEntity => ({ id, name, type, position: new Vec3(x + 0.5, 63, z + 0.5), height: 1.8, isValid: true });
 

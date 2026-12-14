@@ -42,7 +42,9 @@ export interface SensoryOptions {
  *   new          a kind of thing never seen in this area before, in an area it has looked about;
  *   missing      a kind that is usually in view from this cell and is not;
  *   changed      a thing that changed in a way never seen before;
- *   expectation  an expectation from above that does not hold (this one counts fully).
+ *   expectation  an expectation from above that does not hold (this one counts fully). One about the
+ *                agent itself that was not so when the goal was set is a prediction, judged only once
+ *                the goal's steps are done; and any about the agent is said to be about it, not the world.
  * Each is reported once, upward and for a few seconds; `unexpected` is the strongest of them.
  * It proposes nothing and makes no model call.
  */
@@ -54,6 +56,8 @@ export function createSensoryArea(options: SensoryOptions): Area {
   let active: Surprise[] = [];
   /** What has been reported and is still so: a usual kind still missing, an expectation still broken. Each is reported once. */
   const standing = new Set<string>();
+  /** Whether each of the standing goal's expectations held when it was first read (by the goal's text and the expectation: a goal said again is the same goal). */
+  const first = new Map<string, boolean>();
   let cell: { key: string; since: number } | null = null;
 
   return {
@@ -124,13 +128,29 @@ export function createSensoryArea(options: SensoryOptions): Area {
           continue;
         }
         const key = `expectation|${expected.what}|${expected.when ?? ""}`;
-        const broken = (when?.holds(ws) ?? true) && !what.holds(ws);
+        // What is expected of the agent itself (where it is, what it carries) and was not so when the goal was set is a
+        // prediction: what its own steps are to bring about. It is not due while a step is still to do. One that was so
+        // then is something the plan stands on, and is reported the moment it stops. Either way it says nothing of the world.
+        const own = what.about === "self";
+        const holds = what.holds(ws);
+        const made = `${goal!.text}|${key}`;
+        if (!first.has(made)) first.set(made, holds);
+        const predicted = own && first.get(made) === false;
+        const due = !predicted || goal!.stepsDone >= goal!.steps.length;
+        const broken = due && (when?.holds(ws) ?? true) && !holds;
         if (!broken) standing.delete(key);
         else if (!standing.has(key)) {
           standing.add(key);
-          found.push({ what: "expectation", kind: expected.what, ids: [], size: SIZE.expectation, why: `expected "${expected.what}"${expected.when ? ` when "${expected.when}"` : ""}, and it is not so`, at: now });
+          const said = `"${expected.what}"${expected.when ? ` when "${expected.when}"` : ""}`;
+          const why = !own
+            ? `expected ${said}, and it is not so`
+            : `${predicted ? `the steps are done and it is still not so that ${said}` : `it is no longer so that ${said}`}: that is about you (where you are, what you carry), not a change in the world`;
+          found.push({ what: "expectation", kind: expected.what, ids: [], size: SIZE.expectation, why, at: now });
         }
       }
+
+      // (Only the standing goal's expectations are remembered.)
+      for (const made of first.keys()) if (!goal || !made.startsWith(`${goal.text}|`)) first.delete(made);
 
       for (const kind of inView.keys()) lastSeen.set(kind, now);
       active = [...active.filter((s) => now - s.at < HOLD_MS), ...found];

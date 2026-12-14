@@ -1,7 +1,18 @@
 /** What a schemaVersion 19 Minecraft State carries in `data`. Distances are whole blocks. */
 export interface MinecraftStateData {
   /** `nightProgress`: at night, how far through it is, 0 (dusk) to 1 (dawn); left out by day and by a state made without a clock. `dayTick`: the game's tick of the day, 0 to 23999 (left out without a clock). `blockLight`: the light here that is not from the sky (lamps, torches), 0 to 15. */
-  time: { isNight: boolean; lightLevel: number; nightProgress?: number; dayTick?: number; blockLight?: number };
+  time: {
+    isNight: boolean;
+    lightLevel: number;
+    nightProgress?: number;
+    dayTick?: number;
+    blockLight?: number;
+    isRaining?: boolean;
+    /** Vanilla 8-day lunar phase (`0` = full moon, `4` = new moon). */
+    moonPhase?: number;
+    /** World day count since world creation, when known. */
+    dayCount?: number;
+  };
   self: {
     /** Whole-block position. */
     position: { x: number; y: number; z: number };
@@ -28,6 +39,13 @@ export interface MinecraftStateData {
     healing: boolean;
     /** Item name → total count carried. */
     inventory: Record<string, number>;
+    /**
+     * Universal accessible wealth (`Pocket(X) + Σ Trust(C) * Reach(C) * Chest_C(X)` across remembered containers),
+     * present whenever at least one trusted container holds items.
+     */
+    accessible?: Record<string, number>;
+    /** Universal accessible count of non-bad edible items (`Pocket + Σ Trust(C) * Reach(C) * Chest_C`), when `accessible` is present. */
+    accessibleFoodItems?: number;
     distanceToBase: number;
     /** The biome the bot stands in, or null if unknown. */
     biome: string | null;
@@ -35,6 +53,8 @@ export interface MinecraftStateData {
     skyLight: number;
     /** Sheltered: a roof overhead and a wall on at least three sides, each within 6 blocks. */
     enclosed: boolean;
+    /** Continuous physical shelter cover `[0..1]` (`0.4` overhead roof + `0.2` per cardinal wall up to `3` walls; omitted when `0`). */
+    shelterCover?: number;
     /** In bed, asleep. */
     asleep: boolean;
     /** Times the bot has died since it joined. */
@@ -72,7 +92,7 @@ export interface MinecraftStateData {
     /** `pitch`: how far up (positive) or down the head points, in degrees (left out by a state made without it). */
     gaze: { id: string | null; yaw: number; pitch?: number };
     /** What the locomotion controller is doing: travelling or not, the pattern and gait, and whether it is stuck. */
-    locomotion: { moving: boolean; pattern: "walk" | "swim" | "dash" | null; gait: "walk" | "jog" | "sprint"; stuck: boolean };
+    locomotion: { moving: boolean; pattern: "walk" | "swim" | "dash" | "boat" | null; gait: "walk" | "jog" | "sprint"; stuck: boolean };
     /**
      * The last time the bot was hurt (within the last minute): by whom if there was an attacker,
      * the game's own name for the kind of damage ("cactus", "hot_floor", "fall", "mob_attack"), and
@@ -99,10 +119,19 @@ export interface MinecraftStateData {
     mobs: (Nearby & Partial<Sighted> & { hostile: boolean; reachable: boolean })[];
     /** Chests, lit campfires, ripe crops and bells within 16 blocks. */
     blocks: (Nearby & Partial<Sighted>)[];
-    /** Other players within 24 blocks (`type` is "player"), with optional name, held item and gaze target. */
-    players: (Nearby & Partial<Sighted> & { name?: string; heldItem?: string | null; lookingAt?: string | null })[];
+    /** Other players within 24 blocks (`type` is who they are to the bot: "campmate", "stranger", "rival", or "player" when nobody has said; see people.ts), with optional name, held item, armor count, observable trauma (`0..1`), and gaze target. */
+    players: (Nearby &
+      Partial<Sighted> & {
+        name?: string;
+        heldItem?: string | null;
+        armorPieces?: number;
+        trauma?: number;
+        lookingAt?: string | null;
+      })[];
     /** Recent spoken utterances heard from nearby players, when any occurred in the last few seconds. */
     spoken?: { speaker: string; text: string; pointingAt: string | null; at: number }[];
+    /** Visually perceived carved wooden signs (`*_sign`) with non-empty text within 14 blocks. */
+    signs?: { id: string; text: string; position: { x: number; y: number; z: number }; dist: number }[];
     /**
      * Things that just changed in view: one that appeared, started moving, a block that changed
      * (placed, broken, a door) or something looming (closing faster than about 4 blocks a second,
@@ -155,6 +184,7 @@ export interface ThreatView {
   seen: boolean;
   shoots: boolean;
   harm?: number;
+  pursuit?: number;
   noticedBy: "approach" | "facing" | "hurt" | "struck" | "lately" | null;
 }
 

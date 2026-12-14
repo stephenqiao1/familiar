@@ -25,7 +25,15 @@ export { createCuePulse } from "./acetylcholine/cue-pulse.js";
 export { createFocus, CUE_SIGNAL, FOCUS_SIGNAL, LOW_FOCUS, trustOf } from "./acetylcholine/focus.js";
 export { createFocusRegion, justNoticed, predictionsFailing, type FocusInput } from "./acetylcholine/focus-region.js";
 export { DEFAULT_FOCUS, focusProblem, type FocusSettings } from "./acetylcholine/settings.js";
-export { createBondStore, type BondStore, type SavedBond, type SocialAct } from "./oxytocin/bonds.js";
-export { OXYTOCIN_SIGNAL, peerVigilanceFactor, socialReliefOf, SYNCHRONY_SIGNAL, TRUSTED_THRESHOLD } from "./oxytocin/effects.js";
+export {
+  createBondStore,
+  type BondStore,
+  type CommitmentRecord,
+  type ReputationEvent,
+  type SavedBond,
+  type SocialAct,
+  type VerdictKind,
+} from "./oxytocin/bonds.js";
+export { DISTRUST_THRESHOLD, OXYTOCIN_SIGNAL, peerVigilanceFactor, socialReliefOf, SYNCHRONY_SIGNAL, TRUSTED_THRESHOLD } from "./oxytocin/effects.js";
 export { createOxytocinRegion, type OxytocinMoment, type OxytocinPeer, type OxytocinRegionOptions } from "./oxytocin/oxytocin-region.js";
 export { DEFAULT_OXYTOCIN, oxytocinProblem, type OxytocinSettings } from "./oxytocin/settings.js";

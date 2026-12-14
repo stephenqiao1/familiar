@@ -14,7 +14,7 @@ describe("wantNow", () => {
     const { want, parts } = wantNow({ hunger: 1, health: 0, torches: 0.5 }, (need) => ({ hunger: 0.5, health: -0.4, torches: 0 })[need] ?? 0);
     expect(parts.hunger).toBeCloseTo(0.75);
     expect(parts.health).toBeCloseTo(-0.16);
-    expect(parts).not.toHaveProperty("torches");
+    expect(parts).not.toHaveProperty("carried_light");
     expect(want).toBeCloseTo(0.59);
   });
 });

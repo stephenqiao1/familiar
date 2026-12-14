@@ -1,10 +1,26 @@
-import { parseCommand } from "./args.js";
+import { pathToFileURL } from "node:url";
+import { parseCommand, type BrainArgs, type Command, type EngineName, type PlannerName, type ServerArgs } from "./args.js";
 import { listSkills } from "./list-skills.js";
-import { runLoop } from "./loop-mode.js";
-import { runSkill } from "./skill-mode.js";
+import { runLoop, type LoopTrackEnv, type TrackLoopOverrides } from "./loop-mode.js";
+import { runSkill, type SkillRun } from "./skill-mode.js";
 
-async function main(): Promise<void> {
-  const command = parseCommand(process.argv.slice(2));
+export {
+  listSkills,
+  parseCommand,
+  runLoop,
+  runSkill,
+  type BrainArgs,
+  type Command,
+  type EngineName,
+  type LoopTrackEnv,
+  type PlannerName,
+  type ServerArgs,
+  type SkillRun,
+  type TrackLoopOverrides,
+};
+
+export async function main(argv: string[] = process.argv.slice(2)): Promise<void> {
+  const command = parseCommand(argv);
   switch (command.kind) {
     case "loop":
       return runLoop(command.server, command.brain);
@@ -15,7 +31,13 @@ async function main(): Promise<void> {
   }
 }
 
-main().catch((error: unknown) => {
-  console.error(error instanceof Error ? error.message : error);
-  process.exitCode = 1;
-});
+const isDirectEntry =
+  typeof process.argv[1] === "string" &&
+  import.meta.url === pathToFileURL(process.argv[1]).href;
+
+if (isDirectEntry) {
+  main().catch((error: unknown) => {
+    console.error(error instanceof Error ? error.message : error);
+    process.exitCode = 1;
+  });
+}

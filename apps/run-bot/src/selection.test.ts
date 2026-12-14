@@ -4,7 +4,7 @@ import { NO_SELECTION } from "@familiar/basal-ganglia";
 // kept in old-arbiter.ts, and the basal ganglia with the terms listed in brain.ts. Each case is
 // a run of ticks, so the rules that remember (the standing choice, giving up) are covered too.
 
-import type { Candidate, Skill, State } from "@familiar/contracts";
+import { isDoing, type Candidate, type Skill, type State } from "@familiar/contracts";
 import { createWorkspace } from "@familiar/core";
 import { SCHEMA_VERSION, type MinecraftStateData } from "@familiar/minecraft";
 import { situationOf } from "@familiar/minecraft-brain";
@@ -100,14 +100,14 @@ function run(seed: number) {
   const [older, newer] = [createOldArbiter(a.parts), createArbiter({ ...b.parts, selection: NO_SELECTION })];
   const both = (act: (side: ReturnType<typeof make>) => void) => [a, b].forEach(act);
   const store = createWorkspace();
-  let running = null as string | null;
+  let running = null as { skill: string; target: string | undefined } | null;
   const patch: Patch = d.chance(0.3) ? { health: 4, food: 3, foodItems: 0, mobs: [zombie] } : d.chance(0.3) ? { isNight: true, unarmed: true } : {};
   const situation = situationOf(state(patch, 0));
   for (let i = 0; i < 12; i++) both((side) => side.scorebook.learn(situation, NAMES[i % NAMES.length]!, i % 3 ? 1 : -1, 0.2));
   let urgent = 0;
   for (let tick = 0; tick < 40; tick++) {
     now += 250 + Math.floor(d.roll() * 1500);
-    store.update(state(patch, tick), running === null ? null : { skill: running, target: undefined, startedAt: now });
+    store.update(state(patch, tick), running === null ? null : { ...running, startedAt: now });
     store.viewFor("serotonin").setSignal(PATIENCE_SIGNAL, d.roll());
     for (const name of SIGNALS) if (d.chance(0.6)) store.viewFor("test").setSignal(name, d.chance(0.4) ? 0 : d.roll());
     // Some layers speak and some stay silent; urgencies are close together, and sometimes full.
@@ -121,10 +121,11 @@ function run(seed: number) {
     if (!same(was, is)) return { tick, was, is, urgent };
     if (was && was.urgency >= 1) urgent++;
     // The winner starts; now and then the running skill gets somewhere, ends, or is given up on.
-    const won: string | null = was && "skill" in was.action ? was.action.skill : running;
+    // (An action is a skill at its target: the same skill aimed elsewhere takes the running one's place.)
+    const won = was && "skill" in was.action && !isDoing(running, was.action) ? { skill: was.action.skill, target: was.action.target } : running;
     if (won !== running) {
-      if (running !== null) both((side) => side.persistence.observe({ skill: running!, type: "interrupted", timestamp: now }));
-      if (won !== null) both((side) => side.persistence.observe({ skill: won, type: "started", timestamp: now }));
+      if (running !== null) both((side) => side.persistence.observe({ skill: running!.skill, type: "interrupted", timestamp: now }));
+      if (won !== null) both((side) => side.persistence.observe({ skill: won.skill, type: "started", timestamp: now }));
       running = won;
     } else if (running !== null && d.chance(0.15)) {
       both((side) => side.persistence.progress(now));
@@ -132,7 +133,7 @@ function run(seed: number) {
       const gaveUp = d.chance(0.5);
       both((side) => {
         if (gaveUp) (side.persistence as unknown as { giveUpReason(now: number): unknown }).giveUpReason(now + 10 * 60_000);
-        side.persistence.observe({ skill: running!, type: gaveUp ? "failed" : "done", timestamp: now });
+        side.persistence.observe({ skill: running!.skill, type: gaveUp ? "failed" : "done", timestamp: now });
       });
       running = null;
     }

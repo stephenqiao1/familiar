@@ -54,6 +54,15 @@ function hangsFrom(bot: PostureView, at: Vec3): Vec3[] {
   return sides.length ? sides : [at.offset(0, 1, 0)];
 }
 
+const CARDINALS_2D = [new Vec3(1, 0, 0), new Vec3(-1, 0, 0), new Vec3(0, 0, 1), new Vec3(0, 0, -1)];
+
+/** Whether a bot standing at `feet` can step horizontally (same level or 1 block up) onto safe ground. */
+function hasStepOut(bot: PostureView, feet: Vec3): boolean {
+  return CARDINALS_2D.some((side) =>
+    [0, 1].some((dy) => isSafeToStand(bot, feet.plus(side).offset(0, dy, 0))),
+  );
+}
+
 /** Why breaking the block at `at` would be unsafe for a body standing with its feet at `from`, or null. */
 export function breakReason(bot: PostureView, at: Vec3, from: Vec3, planned = false): string | null {
   for (const side of NEIGHBOURS) {
@@ -74,6 +83,12 @@ export function breakReason(bot: PostureView, at: Vec3, from: Vec3, planned = fa
     if (depth >= SAFE_DROP) return `would drop me ${SAFE_DROP} blocks or more`;
     const onto = nameAt(bot, at.offset(0, -depth, 0));
     if (LIQUIDS.has(onto) || isDangerousBlock(onto, bot)) return `would drop me onto ${onto}`;
+    // Topological reversibility: never dig straight down into a vertical pit with zero 1-block step-up exits!
+    const landed = from.offset(0, -depth, 0);
+    const boxedInHere = !CARDINALS_2D.some((side) => isSafeToStand(bot, from.plus(side)));
+    if ((depth === 1 || boxedInHere) && !hasStepOut(bot, landed)) {
+      return "would trap me in a pit";
+    }
   }
   // Climbing: the block being climbed, and what it hangs from.
   for (const cell of body) {

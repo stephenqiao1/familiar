@@ -39,7 +39,7 @@ describe("targets: how much is enough", () => {
     const loaded = createTargetMemory(memory.entries());
     expect(loaded.get("food", 1000)).toBeCloseTo(1.5625);
     expect(loaded.get("food", 1000 + LEARNING.driftSeconds * 1000)).toBeLessThan(1.3);
-    expect(loaded.get("torches", 1000)).toBe(1);
+    expect(loaded.get("carried_light", 1000)).toBe(1);
   });
 });
 

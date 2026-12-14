@@ -180,4 +180,15 @@ describe("createScorebook", () => {
     expect(scorebook.things()).toEqual(things);
     expect(createScorebook(scorebook.entries()).things()).toEqual(things);
   });
+
+  it("self-heals null/NaN saved entries and ignores non-finite learn() inputs so NaN never poisons learned-value", () => {
+    const healed = createScorebook([
+      { feature: "(situation)", expected: null as unknown as number, benefit: null as unknown as number, cost: null as unknown as number },
+      { feature: "forage", expected: Number.NaN, benefit: Number.NaN, cost: Number.NaN, runs: 3, successes: 2 },
+    ]);
+    expect(healed.get("day", "forage")).toEqual({ expected: 0, benefit: 1, cost: 1, runs: 3, successes: 2 });
+    expect(healed.learn("day", "forage", Number.NaN, 0.1)).toBe(0);
+    expect(healed.learn("day", "forage", 1, Number.NaN)).toBe(0);
+    expect(Number.isFinite(healed.get("day", "forage").expected)).toBe(true);
+  });
 });

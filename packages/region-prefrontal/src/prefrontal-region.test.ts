@@ -1,9 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { Plan, Planner, PlanRequest, Step } from "@familiar/contracts";
 import { createWorkspace } from "@familiar/core";
 import { areaRegions } from "@familiar/neocortex";
 import { POOR, type PlanCheck } from "./check.js";
-import { createPrefrontalArea, createPrefrontalRegion, sentBackNote, type PrefrontalOptions } from "./prefrontal-region.js";
+import { createPrefrontalArea, createPrefrontalRegion, SENT_BACK_REST, sentBackNote, type PrefrontalOptions } from "./prefrontal-region.js";
 
 describe("createPrefrontalRegion", () => {
   it("runs in the background on the slowest layer by default", () => {
@@ -138,7 +138,8 @@ describe("what the bot has learned, beside a plan", () => {
     const region = createPrefrontalRegion({
       planner: asking,
       describe: () => "calm",
-      learned: { worth: () => ["eat: worked 9 of 10 times."], check: (_ws, steps) => (judged.push(steps), { steps: [{ step: 0, skill: "take_items", target: "chest_3", seconds: null, chance: 1 / 6, harm: null, poor: "not finished the last 4 times" }], overall: "poor", poor: "step 1" }) },
+      // (Poor by what was learned: under the limits at no strength, so only the check with no limits given, the one for the log, says so.)
+      learned: { worth: () => ["eat: worked 9 of 10 times."], check: (_ws, steps, limits) => limits ? null : (judged.push(steps), { steps: [{ step: 0, skill: "take_items", target: "chest_3", seconds: null, chance: 1 / 6, harm: null, poor: "not finished the last 4 times" }], overall: "poor", poor: "step 1" }) },
     });
     const out = await region.run(store.viewFor("prefrontal"), new AbortController().signal);
     expect(out.trace).toMatchObject({ worth: ["eat: worked 9 of 10 times."], check: { overall: "poor", poor: "step 1" } });
@@ -199,6 +200,20 @@ describe("a plan the check thinks poor is sent back once", () => {
     return { requests, store, run: async () => (await region.run(store.viewFor("prefrontal"), signal)).trace as Record<string, any> };
   };
 
+  it("a fault the check says can be mended is put right with no second call, and the trace says what was left off", async () => {
+    const plan = { goal: "bake", steps: [{ text: "try", skill: "tinker", doneWhen: "recipe known" }], reason: "" };
+    const mendable = (_ws: unknown, steps: Step[]): PlanCheck | null => {
+      const bad = steps[0]?.doneWhen === "recipe known";
+      return { steps: [{ step: 0, skill: "tinker", seconds: null, chance: null, harm: null, ...(bad ? { poor: "unreadable", stalls: true as const, mend: ["doneWhen" as const] } : {}) }], overall: "", ...(bad ? { poor: "step 1, tinker: unreadable" } : {}) };
+    };
+    const b = setUp([plan], { check: mendable, sendBack: 0 });
+    const trace = await b.run();
+    expect(b.requests).toHaveLength(1);
+    expect(trace.sentBack).toBeUndefined();
+    expect(trace.mended).toEqual(['step 1, tinker: done when "recipe known" left off']);
+    expect(b.store.goal()!.specs).toEqual([{ text: "try", skill: "tinker" }]);
+  });
+
   it("asks again with one line naming the step and why, and sets the second answer", async () => {
     const b = setUp([poorPlan, otherPlan]);
     const trace = await b.run();
@@ -219,19 +234,31 @@ describe("a plan the check thinks poor is sent back once", () => {
     expect(trace.check).toMatchObject({ poor: "step 1, take_items at chest_3: not finished the last 4 times" });
   });
 
-  it("does not make a complaint again that the planner heard and answered the same way, until a plan comes without it", async () => {
-    const b = setUp([poorPlan, poorPlan, poorPlan, otherPlan, poorPlan, otherPlan]);
-    // Sent back; the second answer is poor in the same way: heard.
-    expect((await b.run()).sentBack).toMatchObject({ stillPoor: expect.any(String) });
-    expect(b.requests).toHaveLength(2);
-    // The same complaint of the next plan: not sent back, and the trace says why.
-    expect((await b.run()).sentBack).toEqual({ why: expect.any(String), skipped: "the planner has heard this and planned the same way" });
-    expect(b.requests).toHaveLength(3);
-    // A plan without it; then the complaint is new again.
-    expect(await b.run()).not.toHaveProperty("sentBack");
-    expect((await b.run()).sentBack).toMatchObject({ first: { goal: "loot" } });
-    expect(b.requests).toHaveLength(6);
-    expect(b.store.goal()).toMatchObject({ text: "hunt" });
+  it("a complaint whose second answer was poor too rests, longer each time in a row; one answered well starts afresh", async () => {
+    vi.useFakeTimers();
+    try {
+      const b = setUp([poorPlan, poorPlan, poorPlan, poorPlan, poorPlan, poorPlan, poorPlan, otherPlan, poorPlan, otherPlan]);
+      // Sent back; the second answer is poor too: the complaint rests.
+      expect((await b.run()).sentBack).toMatchObject({ stillPoor: expect.any(String) });
+      expect(b.requests).toHaveLength(2);
+      // Within the rest it is not made again, and the trace says why.
+      expect((await b.run()).sentBack).toEqual({ why: expect.any(String), skipped: "asking again about this has not helped lately" });
+      expect(b.requests).toHaveLength(3);
+      // After the rest it is made again; poor again, and the rest is twice as long.
+      vi.advanceTimersByTime(SENT_BACK_REST.first + 1);
+      expect((await b.run()).sentBack).toMatchObject({ stillPoor: expect.any(String) });
+      expect(b.requests).toHaveLength(5);
+      vi.advanceTimersByTime(SENT_BACK_REST.first + 1);
+      expect((await b.run()).sentBack).toMatchObject({ skipped: expect.any(String) });
+      vi.advanceTimersByTime(SENT_BACK_REST.first);
+      // Answered well: the complaint is new again the next time.
+      expect((await b.run()).sentBack).toMatchObject({ first: { goal: "loot" } });
+      expect((await b.run()).sentBack).toMatchObject({ first: { goal: "loot" } });
+      expect(b.requests).toHaveLength(10);
+      expect(b.store.goal()).toMatchObject({ text: "hunt" });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("at 0 sends nothing back, and the trace is as it was", async () => {
@@ -242,6 +269,27 @@ describe("a plan the check thinks poor is sent back once", () => {
       expect(trace).not.toHaveProperty("sentBack");
       expect(trace.check).toMatchObject({ poor: expect.any(String) });
     }
+  });
+
+  it("what is plainly wrong whatever has been learned is sent back at any strength, 0 too", async () => {
+    // A fault that goes by no limits (a "done when" nobody can read): poor however low the strength.
+    const unread = { goal: "be safe", steps: [{ text: "get safe", skill: "go_to", target: "chest_1", doneWhen: "not hazard nearby" }], reason: "" };
+    const plain = (_ws: unknown, steps: Step[]): PlanCheck | null => {
+      const judged = steps.filter((s) => s.skill).map((s, step) => ({ step, skill: s.skill!, seconds: null, chance: null, harm: null, ...(s.doneWhen === "not hazard nearby" ? { poor: "its \"done when\" cannot be read", stalls: true as const } : {}) }));
+      const bad = judged.find((j) => j.poor);
+      return judged.length ? { steps: judged, overall: "", ...(bad ? { poor: `step ${bad.step + 1}, go_to: ${bad.poor}` } : {}) } : null;
+    };
+    const b = setUp([unread, otherPlan], { sendBack: 0, check: plain });
+    const trace = await b.run();
+    expect(b.requests).toHaveLength(2);
+    expect(b.requests[1]!.sentBack).toContain('its "done when" cannot be read');
+    expect(b.store.goal()).toMatchObject({ text: "hunt" });
+    expect(trace.sentBack).toMatchObject({ first: { goal: "be safe" } });
+    // A step that is poor but stalls nothing (unneeded, or poor by its record) is not worth the second call at no strength.
+    const mild = (_ws: unknown, steps: Step[]): PlanCheck | null => ({ steps: steps.filter((s) => s.skill).map((s, step) => ({ step, skill: s.skill!, seconds: null, chance: null, harm: null, poor: "unneeded" })), overall: "", poor: "step 1: unneeded" });
+    const c = setUp([unread, otherPlan], { sendBack: 0, check: mild });
+    expect(await c.run()).not.toHaveProperty("sentBack");
+    expect(c.requests).toHaveLength(1);
   });
 
   it("the strength says how poor: a chance of 0.2 is sent back at 0.7 and not at 0.5", async () => {

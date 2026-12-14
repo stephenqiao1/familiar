@@ -56,4 +56,12 @@ describe("parseTarget", () => {
   it.each(["dir:", "dir:north", "dir:forwards", "ahead:1", "item:", "item:Oak Planks", "item:bread:sideways", "item:bread:in:2", "holding"])("rejects %j", (bad) => {
     expect(parseTarget(bad)).toBeNull();
   });
+
+  it("recovers canonical targets from natural situation phrasing across all skills", () => {
+    expect(parseTarget("base chest at 93,64,-178")).toEqual({ kind: "pos", x: 93, y: 64, z: -178 });
+    expect(parseTarget("player at pos:89,69,-182")).toEqual({ kind: "pos", x: 89, y: 69, z: -182 });
+    expect(parseTarget("discovery:birch_log")).toEqual({ kind: "nearest", name: "birch_log" });
+    expect(parseTarget("nearest lit campfire")).toEqual({ kind: "nearest", name: "campfire" });
+    expect(parseTarget("nearest oak log")).toEqual({ kind: "nearest", name: "oak_log" });
+  });
 });

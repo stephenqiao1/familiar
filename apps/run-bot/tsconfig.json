@@ -27,6 +27,9 @@
       "path": "../../packages/engine-claude"
     },
     {
+      "path": "../../packages/engine-openai"
+    },
+    {
       "path": "../../packages/engine-echo"
     },
     {

@@ -128,6 +128,21 @@ describe("recuperate", () => {
     expect(check(data({ self: { health: 8 }, mobs: [zombie] }), 1)).toBeNull();
     expect(check(data({ self: { health: 16 } }), 1)).toBeNull();
   });
+  it("yields when the body lacks metabolic fuel to regenerate (food < 18, not healing, and 0 carried food)", () => {
+    expect(check(data({ self: { health: 8, food: 17, foodItems: 0, healing: false } }), 1)).toBeNull();
+    // Carrying food (or actively healing) keeps recuperate viable so the medulla can eat while resting safely
+    expect(check(data({ self: { health: 8, food: 17, foodItems: 2, healing: false } }), 1)).toMatchObject({ action: { skill: "recuperate" } });
+    expect(check(data({ self: { health: 8, food: 17, foodItems: 0, healing: true } }), 1)).toMatchObject({ action: { skill: "recuperate" } });
+  });
+  it("sustains active flight past 1x flightDistance until full disengagement distance is reached", () => {
+    const midFlight = sensed({ dist: 11, approach: 1, pursuit: 0.5 }, { health: 20 });
+    const store = createWorkspace();
+    store.update(stateOf(midFlight), { skill: "flee", target: "entity:7", startedAt: 0 });
+    const fleeRule = defenceReflexes().find((r) => r.name === "defence_flee")!;
+    // Without active flight, dist=11 > flight=8 is only wary (null proposal); mid-flight, sustains until (2 + 2.2*0.5)*8 = 24.8m!
+    expect(fleeRule.check(workspace(midFlight).viewFor("reflex"))).toBeNull();
+    expect(fleeRule.check(store.viewFor("reflex"))).toMatchObject({ action: { skill: "flee", target: "entity:7" }, urgency: 0.7 });
+  });
   it("is left out with the strength at 0", () => {
     expect(defenceReflexes({ recuperate: 0 }).map((r) => r.name)).toEqual(["defence_fight", "defence_flee", "defence_freeze"]);
   });

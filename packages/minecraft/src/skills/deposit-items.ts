@@ -1,34 +1,63 @@
 import type { Skill } from "@familiar/contracts";
+import { countByName } from "../encode/encode-self.js";
+import { posId } from "../encode/scan-blocks.js";
+import { withJourney } from "../locomotion/index.js";
 import { doClose } from "../primitives/close.js";
 import { doMoveItem } from "../primitives/move-item.js";
 import { doOpen } from "../primitives/open.js";
 import { watched } from "../primitives/watch.js";
-import { withJourney } from "../locomotion/index.js";
 import type { MinecraftCtx } from "../skill-context.js";
-import { countByName } from "../encode/encode-self.js";
-import { posId } from "../encode/scan-blocks.js";
-import { atContainer, chosenContainer } from "./storage.js";
-
+import {
+  atContainer,
+  chosenContainer,
+  deriveWorkingKit,
+  hasSpareToolToShare,
+  itemTargetOf,
+  MIN_SURPLUS_TO_BANK,
+} from "./storage.js";
 
 type Deposit = { type: number; name: string; count: number };
 
+const ENCUMBERED_SLOTS = 9; // 25% of 36 slots
+
 /**
- * Stores in a chest everything the current goal doesn't want carried (the planner decides what to
- * keep; this skill only stores). Won't run when the goal lists nothing to carry, so the bot never
- * empties its pockets without a plan. Remembers what the chest held after.
+ * Banks surplus items into a storage container while retaining the bot's dynamic working kit
+ * (cortical `goal.wants` when set, else 1 best capability tool/weapon + `FIELD_SHARE` travel buffer).
+ * Also accepts `item:<name>` to bank a specific item type, and updates `ctx.chests` memory on close.
  */
 export const depositItems: Skill<MinecraftCtx> = {
   name: "deposit_items",
-  description: "Store in a chest everything the current goal doesn't want carried. Target: the chest (default: base chest).",
+  description:
+    "Bank surplus bulk and duplicate tools into a chest while keeping your 1 best tool of each kind and travel ration (use target item:<name> only if you specifically want to store one item type).",
   demanding: true,
+  effects: { inventory: "remove", movesAgent: true, world: true },
 
   canRun(ctx, target) {
-    return chosenContainer(ctx, target) !== null && toDeposit(ctx).length > 0;
+    return chosenContainer(ctx, target) !== null && toDeposit(ctx, target).length > 0;
+  },
+
+  whyBlocked(ctx, target) {
+    if (!ctx?.bot || this.canRun(ctx, target)) return null;
+    if (chosenContainer(ctx, target) === null) return `no reachable chest for ${target ?? "base"}`;
+    return "nothing surplus to deposit — your active tools and survival kit stay equipped on you (only duplicate tools or excess bulk are deposited)";
+  },
+
+  validateStep(ctx, target, doneWhen) {
+    if (target?.trim().toLowerCase().startsWith("item:") || typeof doneWhen !== "string") return null;
+    const items = ctx?.bot?.inventory?.items?.() ?? [];
+    const inv = countByName(items);
+    for (const m of doneWhen.matchAll(/\bnot\s+carrying\s+(?:1\s+)?([a-z]+_(?:sword|pickaxe|axe|shovel|hoe))\b/gi)) {
+      const toolName = m[1]!.toLowerCase();
+      if ((inv[toolName] ?? 0) === 1) {
+        return `general deposit_items keeps your 1 best ${toolName} on you, so "${doneWhen}" can never become true (only surplus bulk or duplicate tools are deposited; use target "item:${toolName}" to store a specific tool)`;
+      }
+    }
+    return null;
   },
 
   async run(ctx, target, signal) {
     const { bot } = ctx;
-    if (toDeposit(ctx).length === 0) return { status: "done", reason: "nothing to store" };
+    if (toDeposit(ctx, target).length === 0) return { status: "done", reason: "nothing to store" };
     const chest = chosenContainer(ctx, target);
     if (!chest) return { status: "failed", reason: `no chest at ${target ?? "base"}` };
     return atContainer(chest, async () => {
@@ -40,12 +69,14 @@ export const depositItems: Skill<MinecraftCtx> = {
       if (!block || block.name !== chest.name) return withJourney({ status: "failed", reason: `no chest at ${chest.position}` }, walk);
       const window = await watched(bot, "open", { block: block.position }, () => doOpen(bot, block, signal), signal);
       if (!window) return withJourney({ status: "interrupted" }, walk);
+      const stored: Record<string, number> = {};
       try {
         if (!("deposit" in window)) return withJourney({ status: "failed", reason: "container cannot be stored in" }, walk);
-        for (const item of toDeposit(ctx)) {
+        for (const item of toDeposit(ctx, target)) {
           if (signal.aborted) return withJourney({ status: "interrupted" }, walk);
           try {
             await watched(bot, "move_item", {}, () => doMoveItem(window, item.type, item.count, "in"), signal);
+            stored[item.name] = (stored[item.name] ?? 0) + item.count;
           } catch (error) {
             return withJourney({ status: "failed", reason: `could not store ${item.name}: ${error instanceof Error ? error.message : error}` }, walk);
           }
@@ -54,17 +85,41 @@ export const depositItems: Skill<MinecraftCtx> = {
       } finally {
         await watched(bot, "close", {}, () => doClose(bot));
       }
-      ctx.log("deposit_items: chest closed");
-      return withJourney({ status: "done" }, walk);
+      ctx.log(`deposit_items: stored ${Object.entries(stored).map(([k, v]) => `${v} ${k}`).join(", ") || "items"}`);
+      return withJourney({ status: "done", changes: { stored } }, walk);
     });
   },
 };
 
-/** What to store, by item type: everything beyond what the goal wants carried. Nothing if it wants nothing. */
-function toDeposit(ctx: MinecraftCtx): Deposit[] {
-  const wants = ctx.wants();
-  if (wants.length === 0) return [];
-  return excessOver(ctx.bot.inventory.items(), Object.fromEntries(wants.map((w) => [w.item, w.count])));
+/** What to store right now: respects explicit `item:<name>`, explicit `goal.wants`, or dynamic working-kit surplus. */
+export function toDeposit(ctx: MinecraftCtx, target?: string): Deposit[] {
+  const items = ctx.bot.inventory.items();
+  if (items.length === 0) return [];
+
+  const specificItem = itemTargetOf(target);
+  if (specificItem) {
+    const wantedKeep = Object.fromEntries(ctx.wants().map((w) => [w.item, w.count]));
+    return excessOver(
+      items.filter((i) => i.name === specificItem),
+      { [specificItem]: wantedKeep[specificItem] ?? 0 },
+    );
+  }
+
+  const explicitWants = ctx.wants();
+  const workingKit = deriveWorkingKit(ctx);
+  if (explicitWants.length > 0) {
+    return excessOver(items, workingKit);
+  }
+
+  // Autonomous central-place surplus: keep dynamic working kit, bank surplus once meaningful bulk/slots/spare tools accumulate!
+  const surplus = excessOver(items, workingKit);
+  if (surplus.length === 0) return [];
+  const totalSurplusItems = surplus.reduce((s, d) => s + d.count, 0);
+  const encumbered = items.length >= ENCUMBERED_SLOTS;
+  if (totalSurplusItems >= MIN_SURPLUS_TO_BANK || encumbered || hasSpareToolToShare(items, workingKit)) {
+    return surplus;
+  }
+  return [];
 }
 
 /** Stacks beyond what to keep of each item name, by item type. */

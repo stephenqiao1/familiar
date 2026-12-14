@@ -3,7 +3,7 @@ import type { Gait } from "./types.js";
 /** The game does not let a player sprint at or below this food level. */
 export const MIN_FOOD_TO_SPRINT = 6;
 /** Blocks per second, for estimating how long a journey should take. */
-export const SPEED: Record<Gait | "swim", number> = { walk: 4.3, jog: 5, sprint: 5.6, swim: 2 };
+export const SPEED: Record<Gait | "swim" | "boat", number> = { walk: 4.3, jog: 5, sprint: 5.6, swim: 2, boat: 8 };
 /** Heading must hold this steady, for this long, to count as a straight open stretch. */
 const STEADY = { radians: 0.2, ms: 800 };
 

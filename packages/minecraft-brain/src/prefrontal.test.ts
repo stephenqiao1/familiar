@@ -75,7 +75,8 @@ describe("what the bot has learned, read from its stores", () => {
     expect(asked).toContainEqual(["go_to", "pos:9,64,9"]);
     expect(tally.worth(ws({ specs: steps }), ["go_to"])).toEqual(["Step 1 (go_to at pos:9,64,9) has gone badly before: such a step finished 1 of 6 times."]);
     const givesUp = playerLearned({ scorebook: createScorebook(), trusted: 5, holds: (condition) => condition === "need safety below 0.5" });
-    expect(givesUp.check(ws(), steps)?.poor).toBe('step 1, go_to at pos:9,64,9: its "give up when" is true already (need safety below 0.5), so it would be given up the moment it began');
+    // True already is no fault: a give-up-when gives a step up when it comes true.
+    expect(givesUp.check(ws(), steps)).not.toHaveProperty("poor");
     const way = playerLearned({ scorebook: createScorebook(), trusted: 5, way: (target) => (target === "pos:9,64,9" ? "the way passes a place that led to harm" : null) });
     expect(way.check(ws(), steps)?.poor).toBe("step 1, go_to at pos:9,64,9: the way passes a place that led to harm");
   });

@@ -26,4 +26,37 @@ describe("sleepProblem", () => {
     Object.assign(hunted.state, { time: { isDay: false }, isSleeping: false });
     expect(sleepProblem(hunted.ctx)).toBe("a hostile is near");
   });
+
+  it("reports 'all nearby beds are occupied' when the only bed is occupied, and switches to a spare free bed when available", () => {
+    const props = new Map<string, Record<string, unknown>>([
+      ["0,63,1", { part: "head", facing: "south", occupied: true }],
+    ]);
+    const single = fakeBot({ blocks: { "0,63,1": "red_bed" } });
+    Object.assign(single.state, { time: { isDay: false }, isSleeping: false });
+    const origAt = single.state.blockAt;
+    single.state.blockAt = (pos: Vec3) => {
+      const b = origAt(pos);
+      const p = props.get(`${b.position.x},${b.position.y},${b.position.z}`);
+      return p ? ({ ...b, getProperties: () => p } as typeof b) : b;
+    };
+    expect(sleepProblem(single.ctx)).toBe("all nearby beds are occupied");
+    expect(sleep.canRun(single.ctx)).toBe(false);
+
+    // Add a 2nd unoccupied bed nearby at (2, 63, 1): sleepProblem clears!
+    const dual = fakeBot({ blocks: { "0,63,1": "red_bed", "2,63,1": "red_bed" } });
+    props.set("2,63,1", { part: "head", facing: "south", occupied: false });
+    Object.assign(dual.state, {
+      time: { isDay: false },
+      isSleeping: false,
+      findBlocks: () => [new Vec3(0, 63, 1), new Vec3(2, 63, 1)],
+    });
+    const origDualAt = dual.state.blockAt;
+    dual.state.blockAt = (pos: Vec3) => {
+      const b = origDualAt(pos);
+      const p = props.get(`${b.position.x},${b.position.y},${b.position.z}`);
+      return p ? ({ ...b, getProperties: () => p } as typeof b) : b;
+    };
+    expect(sleepProblem(dual.ctx)).toBeNull();
+    expect(sleep.canRun(dual.ctx)).toBe(true);
+  });
 });

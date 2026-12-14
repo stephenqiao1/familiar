@@ -8,7 +8,7 @@ import { createHypothalamusRegion, createTargetMemory, DEFAULT_DRIVES, DRIVES_OF
 import { describe, expect, it } from "vitest";
 import { fakeState, type StatePatch } from "./state.test-helper.js";
 import { playerVitals } from "./medulla.js";
-import { bodyNeeds, livesOf, needsNow, playerDayTime, playerNeeds, socialNeeds, TARGET_ADJUSTMENTS } from "./needs.js";
+import { bodyNeeds, capabilityNeeds, livesOf, needWordsFor, needsNow, playerDayTime, playerNeeds, socialNeeds, TARGET_ADJUSTMENTS } from "./needs.js";
 
 const signal = new AbortController().signal;
 const husk = (dist: number) => ({ id: "entity:9", type: "husk", dist, hostile: true, reachable: true });
@@ -82,17 +82,17 @@ describe("moving targets", () => {
     b.at(1, { self: { foodItems: 8, health: 6, inventory: { torch: 16 }, position: { x: 0, y: 20, z: 0 } } });
     expect(b.need("food_stock")).toMatchObject({ target: 12 });
     expect(b.need("food_stock").level).toBeCloseTo(1 - 8 / 12);
-    expect(b.need("torches")).toMatchObject({ target: 24 });
+    expect(b.need("carried_light")).toMatchObject({ target: 24 });
   });
   it("enough food and torches rise as night comes (with the clock on), and stay raised by night", () => {
     const b = body(only({ targets: 1, clock: 1 }));
     b.at(0, { time: { dayTick: 6000 } });
-    expect([b.need("food_stock").target, b.need("torches").target]).toEqual([8, 16]);
+    expect([b.need("food_stock").target, b.need("carried_light").target]).toEqual([8, 16]);
     b.at(1, { time: { dayTick: 13_000 - 1800 } });
     expect(b.need("food_stock").target).toBeCloseTo(10);
-    expect(b.need("torches").target).toBeCloseTo(20);
+    expect(b.need("carried_light").target).toBeCloseTo(20);
     b.at(2, { time: { isNight: true, lightLevel: 15, dayTick: 18_000 } });
-    expect([b.need("food_stock").target, b.need("torches").target]).toEqual([12, 24]);
+    expect([b.need("food_stock").target, b.need("carried_light").target]).toEqual([12, 24]);
   });
   it("running out while the need it serves presses raises enough by a quarter, each time; not otherwise, and not for a new body", () => {
     const targets = createTargetMemory();
@@ -119,7 +119,7 @@ describe("moving targets", () => {
     const b = body(only({ learnTargets: 1 }), { targets });
     b.at(0, { self: { inventory: { torch: 2 } } });
     b.at(1, { time: { isNight: true, lightLevel: 2 }, self: { inventory: {} } });
-    expect(targets.get("torches", 1000)).toBeCloseTo(1.25);
+    expect(targets.get("carried_light", 1000)).toBeCloseTo(1.25);
   });
 });
 
@@ -232,5 +232,81 @@ describe("guardrails", () => {
     // 200 ticks of the medulla and the hypothalamus together, the first (cold) ones included. The region logs its own worst tick.
     expect((performance.now() - started) / 200).toBeLessThan(0.5);
     expect(b.trace().worstMs).toEqual(expect.any(Number));
+  });
+});
+
+describe("central-place accessible wealth & encumbrance", () => {
+  it("depositing surplus into a camp chest causes zero food_stock/torches rise while relieving encumbrance", () => {
+    const b = body(DRIVES_OFF);
+    // Before deposit: 12 food, 20 torches, 90 cobblestone in pockets (`inventoryFullPct: 55%`).
+    b.at(0, {
+      self: {
+        foodItems: 12,
+        inventoryFullPct: 55,
+        inventory: { bread: 12, torch: 20, cobblestone: 90, stone_pickaxe: 1 },
+      },
+    });
+    const foodNeedBefore = b.need("food_stock").level;
+    const torchNeedBefore = b.need("carried_light").level;
+    const encBefore = b.need("encumbrance").level;
+    expect(foodNeedBefore).toBe(0);
+    expect(torchNeedBefore).toBe(0);
+    expect(encBefore).toBeGreaterThan(0.35);
+
+    // After deposit at camp: 4 bread + 8 torches in pockets, rest in camp chest -> `accessible` stays 12 bread & 20 torches, while `encumbrance` drops to 0!
+    b.at(1, {
+      self: {
+        foodItems: 4,
+        accessibleFoodItems: 12,
+        inventoryFullPct: 11,
+        inventory: { bread: 4, torch: 8, stone_pickaxe: 1 },
+        accessible: { bread: 12, torch: 20, cobblestone: 90, stone_pickaxe: 1 },
+      },
+    });
+    expect(b.need("food_stock").level).toBe(0); // ZERO false loss penalty!
+    expect(b.need("carried_light").level).toBe(0);
+    expect(b.need("encumbrance").level).toBe(0); // Positive dopamine relief (`encBefore^2 - 0 > 0`)!
+  });
+});
+
+describe("Maslow-gated craftsmanship capability drive", () => {
+  it("stays inactive until basic survival & 4 basic tools are secure, then pulls wood -> stone -> iron", () => {
+    const [craft] = capabilityNeeds(1);
+    const plain = { signal: () => undefined, target: 0, clock: null };
+
+    // Bare-handed or missing any of the 4 basic tools -> inactive (null)
+    expect(craft!.level(fakeState({ self: { food: 20, health: 20, foodItems: 8, inventory: { wooden_pickaxe: 1 } } }), plain)).toBeNull();
+
+    const woodenKit = { wooden_sword: 1, wooden_pickaxe: 1, wooden_axe: 1, wooden_shovel: 1 };
+    // Nighttime, hungry, or threatened -> inactive (null)
+    expect(craft!.level(fakeState({ time: { isNight: true }, self: { food: 20, health: 20, foodItems: 8, inventory: woodenKit } }), plain)).toBeNull();
+    expect(craft!.level(fakeState({ self: { food: 10, health: 20, foodItems: 8, inventory: woodenKit } }), plain)).toBeNull();
+    expect(craft!.level(fakeState({ nearby: { mobs: [husk(4)] }, self: { food: 20, health: 20, foodItems: 8, inventory: woodenKit } }), plain)).toBeNull();
+
+    // Subsistence secure with 4 wooden tools -> full 1.0 craftsmanship drive breaking the Paleolithic plateau!
+    const woodState = fakeState({ self: { food: 20, health: 20, foodItems: 8, inventory: woodenKit } });
+    expect(craft!.level(woodState, plain)).toBe(1);
+    expect(needWordsFor(woodState)("craftsmanship")).toContain("durable tool craftsmanship");
+
+    // Upgrading to 4 stone tools halves craftsmanship deficit to 0.5
+    const stoneKit = { stone_sword: 1, stone_pickaxe: 1, stone_axe: 1, stone_shovel: 1 };
+    expect(craft!.level(fakeState({ self: { food: 20, health: 20, foodItems: 8, inventory: stoneKit } }), plain)).toBe(0.5);
+
+    // Iron tools (including some stored in accessible camp chests) satisfy craftsmanship to 0
+    expect(
+      craft!.level(
+        fakeState({
+          self: {
+            food: 20,
+            health: 20,
+            foodItems: 4,
+            accessibleFoodItems: 8,
+            inventory: { iron_pickaxe: 1, iron_sword: 1 },
+            accessible: { iron_pickaxe: 1, iron_sword: 1, iron_axe: 1, iron_shovel: 1 },
+          },
+        }),
+        plain,
+      ),
+    ).toBe(0);
   });
 });

@@ -43,18 +43,32 @@ function isReachable(bot: EncodableBot, position: Vec3, height: number): boolean
   return bot.world.raycast(from, to.minus(from).scaled(1 / distance), distance, (block) => block.boundingBox === "block") === null;
 }
 
-/** The nearest other players (up to `limit`) within 24 blocks. */
-export function scanPlayers(bot: EncodableBot, limit = DEFAULT_LIMIT): (Nearby & { name?: string; heldItem?: string | null })[] {
+/** The nearest other players (up to `limit`) within 24 blocks (ignoring disembodied `gamemode === 3` spectators). */
+export function scanPlayers(
+  bot: EncodableBot,
+  limit = DEFAULT_LIMIT,
+): (Nearby & { name?: string; heldItem?: string | null; armorPieces?: number })[] {
   const me = bot.entity.position;
+  const playerModes = (bot as unknown as { players?: Record<string, { gamemode?: number }> }).players;
   return Object.values(bot.entities)
-    .filter((e) => e.id !== bot.entity.id && e.type === "player")
-    .map((e) => ({
-      id: `entity:${e.id}`,
-      type: "player",
-      dist: Math.round(e.position.distanceTo(me)),
-      ...(e.username ? { name: e.username } : {}),
-      ...(e.heldItem !== undefined ? { heldItem: e.heldItem?.name ?? null } : {}),
-    }))
+    .filter(
+      (e) =>
+        e.id !== bot.entity.id &&
+        e.type === "player" &&
+        (!e.username || playerModes?.[e.username]?.gamemode !== 3),
+    )
+    .map((e) => {
+      const equip = (e as unknown as { equipment?: (unknown | null)[] }).equipment;
+      const armorPieces = Array.isArray(equip) ? equip.slice(1, 5).filter(Boolean).length : undefined;
+      return {
+        id: `entity:${e.id}`,
+        type: "player",
+        dist: Math.round(e.position.distanceTo(me)),
+        ...(e.username ? { name: e.username } : {}),
+        ...(e.heldItem !== undefined ? { heldItem: e.heldItem?.name ?? null } : {}),
+        ...(armorPieces !== undefined && armorPieces > 0 ? { armorPieces } : {}),
+      };
+    })
     .filter((p) => p.dist <= RADIUS)
     .sort((a, b) => a.dist - b.dist)
     .slice(0, limit);

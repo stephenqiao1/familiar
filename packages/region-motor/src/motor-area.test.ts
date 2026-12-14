@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { GoalOffer, Region, SkillEvent, Step } from "@familiar/contracts";
 import { createWorkspace } from "@familiar/core";
 import { areaRegions, createConditions, type ConditionKind } from "@familiar/neocortex";
-import { createMotorArea, type MotorOptions } from "./motor-area.js";
+import { createMotorArea, TOWARD_MOST_MS, type MotorOptions } from "./motor-area.js";
 import { UNLEARNED_MS } from "./step-run.js";
 
 const signal = new AbortController().signal;
@@ -19,17 +19,17 @@ function setUp(steps: (string | Step)[], more: Partial<MotorOptions> = {}, goal:
   top.setGoal({ text: "g", steps, reason: "", ...goal });
   let ms = 1000;
   /** One tick `afterMs` later, in a world whose data is `data`. The goal above is said again first, as the prefrontal cortex does. */
-  let running: { skill: string; startedAt: number } | null = null;
+  let running: { skill: string; target?: string; startedAt: number } | null = null;
   async function tick(data: Record<string, unknown> = {}, afterMs = 500) {
     ms += afterMs;
-    store.update({ schemaVersion: 1, tick: 0, timestamp: ms, data }, running && { ...running, target: undefined });
+    store.update({ schemaVersion: 1, tick: 0, timestamp: ms, data }, running && { ...running, target: running.target });
     top.setCortex("prefrontal", { feedback: { goal: store.goal() } });
     const out = await motor.run(store.viewFor("motor"), signal);
     return { proposals: out.proposals, trace: out.trace as Record<string, any>, ports: store.cortex().motor! };
   }
-  const event = (skill: string, type: SkillEvent["type"], reason?: string) => store.addEvent({ skill, type, timestamp: ms + 1, ...(reason ? { reason } : {}) });
+  const event = (skill: string, type: SkillEvent["type"], reason?: string, target?: string) => store.addEvent({ skill, type, timestamp: ms + 1, ...(reason ? { reason } : {}), ...(target ? { target } : {}) });
   /** The skill starts running now (or, with null, nothing runs any more). */
-  const run = (skill: string | null) => void (running = skill === null ? null : { skill, startedAt: ms });
+  const run = (skill: string | null, target?: string) => void (running = skill === null ? null : { skill, ...(target ? { target } : {}), startedAt: ms });
   return { store, tick, event, run, now: () => ms };
 }
 
@@ -87,6 +87,90 @@ describe("the motor area", () => {
     expect(plain.store.goal()!.stepsDone).toBe(0);
   });
 
+  it("a step with no done-when on a skill that ends on its own is finished when the skill ends done: its own run, not one at another target", async () => {
+    const m = setUp([{ text: "try things", skill: "tinker", target: "table" }, { text: "eat", skill: "eat", doneWhen: "has fed" }], { endsItself: (skill) => skill === "tinker" });
+    const first = await m.tick();
+    expect(first.proposals.map((p) => p.action)).toEqual([{ skill: "tinker", target: "table" }]);
+    expect(first.ports.up).not.toMatchObject({ as: "words" });
+    // The same skill ending at another target is not this step's end; a failure is not either.
+    m.event("tinker", "done", undefined, "bench");
+    m.event("tinker", "failed", "no parts", "table");
+    await m.tick();
+    expect(m.store.goal()!.stepsDone).toBe(0);
+    m.event("tinker", "done", undefined, "table");
+    const ended = await m.tick();
+    expect(ended.trace.advanced).toEqual({ step: 0, why: "done when: tinker done" });
+    expect(m.store.goal()!.stepsDone).toBe(1);
+    // A skill that does not end on its own is words with no done-when, as before.
+    const idle = setUp([{ text: "wait", skill: "idle" }], { endsItself: (skill) => skill === "tinker" });
+    expect((await idle.tick()).ports).toMatchObject({ up: { step: 0, as: "words" } });
+  });
+
+  it("a step whose skill cannot start is worked toward, not waited on; what is done toward it fails as the step's own and never finishes it", async () => {
+    let able = false;
+    const m = setUp([{ text: "hunt", skill: "forage" }], { endsItself: () => true, canStart: () => able, towards: () => ({ skill: "look_for", target: "nearest:pig" }), blockedWhy: () => "nothing in reach" });
+    const first = await m.tick();
+    expect(first.proposals.map((p) => p.action)).toEqual([{ skill: "look_for", target: "nearest:pig" }]);
+    expect(first.trace.toward).toBe("look_for nearest:pig");
+    expect(first.trace.stuck).toBeUndefined();
+    // Past the grace a step that cannot start is given: it is being worked toward.
+    expect((await m.tick({}, 30_000)).trace.stuck).toBeUndefined();
+    // Looked and found nothing: the step is stuck, and says what was tried.
+    m.event("look_for", "failed", "looked over 90 blocks and saw no pig", "nearest:pig");
+    expect((await m.tick()).trace.stuck).toMatchObject({ why: "forage cannot start (tried look_for nearest:pig: looked over 90 blocks and saw no pig)" });
+    // Looking ended done and still it cannot start, with no other way: the step is not finished by that; it is stuck.
+    const seen = setUp([{ text: "hunt", skill: "forage" }], { endsItself: () => true, canStart: () => false, towards: () => ({ skill: "look_for", target: "nearest:pig" }) });
+    await seen.tick();
+    seen.event("look_for", "done", undefined, "nearest:pig");
+    expect((await seen.tick()).trace.stuck.why).toBe("forage cannot start (did look_for nearest:pig, and forage still cannot start)");
+    expect(seen.store.goal()!.stepsDone).toBe(0);
+    // Worked toward for too long with nothing to show: stuck as well.
+    const long = setUp([{ text: "hunt", skill: "forage" }], { endsItself: () => true, canStart: () => false, towards: () => ({ skill: "look_for" }) });
+    await long.tick();
+    expect((await long.tick({}, TOWARD_MOST_MS + 1000)).trace.stuck.why).toMatch(/^forage cannot start \(\d+ s of look_for did not make it able to\)$/);
+    // Once it can start, the step's own skill is proposed.
+    const found = setUp([{ text: "hunt", skill: "forage" }], { endsItself: () => true, canStart: () => able, towards: () => ({ skill: "look_for" }) });
+    await found.tick();
+    able = true;
+    expect((await found.tick()).proposals.map((p) => p.action)).toEqual([{ skill: "forage" }]);
+  });
+
+  it("working toward a step is a ladder: a way that ends without making it able is crossed off and the next is asked for", async () => {
+    const ways = [{ skill: "go_to", target: "nearest:oak_log" }, { skill: "look_for" }];
+    const m = setUp([{ text: "cut wood", skill: "harvest", target: "nearest:oak_log", doneWhen: "has wood" }], {
+      canStart: () => false,
+      towards: (_s, _t, _ws, tried) => ways.find((w) => !tried.includes(`${w.skill}${w.target ? ` ${w.target}` : ""}`)) ?? null,
+    });
+    expect((await m.tick()).trace.toward).toBe("go_to nearest:oak_log");
+    // Gone to, and still it cannot start: the next way.
+    m.event("go_to", "done", undefined, "nearest:oak_log");
+    expect((await m.tick()).trace.toward).toBe("look_for");
+    // A way that was done changed something: what was crossed off before it may be tried again.
+    m.event("look_for", "done");
+    expect((await m.tick()).trace.toward).toBe("go_to nearest:oak_log");
+    // That fails too: no way is left, and the step says all that was tried.
+    m.event("go_to", "failed", "no route", "nearest:oak_log");
+    expect((await m.tick()).trace.stuck.why).toBe("harvest cannot start (did look_for, and harvest still cannot start; tried go_to nearest:oak_log: no route)");
+  });
+
+  it("a way toward a step that is under way is kept until it ends, whatever would be answered afresh", async () => {
+    let way: { skill: string; target?: string } = { skill: "harvest", target: "nearest:iron_ore" };
+    const m = setUp([{ text: "make a sword", skill: "craft_item", target: "item:stone_sword", doneWhen: "has sword" }], { canStart: () => false, towards: () => way });
+    expect((await m.tick()).trace.toward).toBe("harvest nearest:iron_ore");
+    m.run("harvest", "nearest:iron_ore");
+    way = { skill: "look_for", target: "nearest:iron_ore" };
+    expect((await m.tick()).trace.toward).toBe("harvest nearest:iron_ore");
+    // It ended: the way is asked for afresh.
+    m.run(null);
+    expect((await m.tick()).trace.toward).toBe("look_for nearest:iron_ore");
+  });
+
+  it("a step given up while it was being worked toward says so, and why it could not start", async () => {
+    const m = setUp([{ text: "make torches", skill: "craft_item", doneWhen: "has torch", giveUpWhen: "has far" }], { canStart: () => false, towards: () => ({ skill: "look_for", target: "nearest:coal" }), blockedWhy: () => "needs 1 coal" });
+    await m.tick();
+    expect((await m.tick({ far: true })).trace.stuck.why).toBe("give up when: has far, which came true while doing look_for nearest:coal toward it (craft_item cannot start: needs 1 coal)");
+  });
+
   it("a skill the planner was not shown is not proposed: the step becomes the focus instead", async () => {
     const m = setUp([{ text: "do it", skill: "nonsense", doneWhen: "has chest" }]);
     const { proposals, ports, trace } = await m.tick();
@@ -101,6 +185,22 @@ describe("the motor area", () => {
     const { ports, trace } = await m.tick({ night: 1 });
     expect(trace.stuck).toEqual({ step: 0, why: "give up when: has night" });
     expect(ports.up).toMatchObject({ stuck: { step: 0, text: "walk", why: "give up when: has night", at: m.now() } });
+  });
+
+  it("a give-up-when that is true as the step begins gives nothing up: it counts once it has passed and comes true again", async () => {
+    const m = setUp([{ text: "walk", skill: "go_to", doneWhen: "has chest", giveUpWhen: "has night" }]);
+    // Night already: that is how things stood when the step was planned. The step goes ahead.
+    for (let i = 0; i < 5; i++) {
+      const { proposals, ports, trace } = await m.tick({ night: 1 }, 10_000);
+      expect(proposals).toHaveLength(1);
+      expect(ports.up).toEqual({ step: 0, as: "skill" });
+      expect(trace.notArmed).toEqual({ giveUpWhen: "has night" });
+    }
+    // Day comes, then night again: now it is something that happened to the step.
+    expect((await m.tick()).trace.notArmed).toBeUndefined();
+    expect((await m.tick({ night: 1 })).trace.stuck).toEqual({ step: 0, why: "give up when: has night" });
+    // And it stays armed through the report: half a minute on, still night, it is reported again.
+    expect((await m.tick({ night: 1 }, 31_000)).trace.stuck).toEqual({ step: 0, why: "give up when: has night" });
   });
 
   it("stuck when its skill has failed three times, and backs off between pre-launch failures", async () => {
@@ -126,6 +226,22 @@ describe("the motor area", () => {
     m.run("go_to");
     expect((await m.tick({}, 5900)).ports.up).toEqual({ step: 0, as: "skill" });
     expect((await m.tick({}, 200)).ports.up).toMatchObject({ stuck: { why: "go_to has run 6 s, over 3 times its usual 2 s" } });
+  });
+
+  it("its skill running at another target is not the step under way: it goes on being offered, and that run's time and failures are not its own", async () => {
+    const m = setUp([{ text: "walk", skill: "go_to", target: "pos:1,2,3", doneWhen: "has chest" }], { usualMs: () => 2000 });
+    await m.tick();
+    // Another region's go_to, aimed elsewhere, runs and fails: none of it is the step's.
+    m.run("go_to", "pos:9,9,9");
+    for (let i = 0; i < 3; i++) m.event("go_to", "failed", "no way there", "pos:9,9,9");
+    const other = await m.tick({}, 5000);
+    expect(other.proposals).toMatchObject([{ action: { skill: "go_to", target: "pos:1,2,3" } }]);
+    expect(other.ports.up).toEqual({ step: 0, as: "skill" });
+    // Not having got to run at all, for three times its usual time, is what is wrong.
+    expect((await m.tick({}, 1500)).ports.up).toMatchObject({ stuck: { why: "go_to has not got to run for 7 s" } });
+    // Its own run is timed from when that started.
+    m.run("go_to", "pos:1,2,3");
+    expect((await m.tick({}, 500)).ports.up).toMatchObject({ step: 0, as: "skill" });
   });
 
   it("a skill that only rests is not judged by time while it runs, however long the wait; any other is, at 30 s while nothing is learned", async () => {
@@ -254,11 +370,42 @@ describe("the motor area", () => {
     expect((await m.tick({}, 100)).proposals).toHaveLength(1);
   });
 
+  it("does what has to be mended first, though the step could start, and then the step", async () => {
+    const step = { text: "mine coal", skill: "harvest", target: "nearest:coal_ore", doneWhen: "has chest" };
+    let mend: { skill: string } | null = { skill: "collect_drops" };
+    const run = setUp([step], { mend: () => mend });
+    expect((await run.tick()).proposals[0]?.action).toEqual({ skill: "collect_drops" });
+    mend = null;
+    expect((await run.tick()).proposals[0]?.action).toEqual({ skill: "harvest", target: "nearest:coal_ore" });
+  });
+
   it("proposes nothing for a skill that cannot start, or while the goal counts for nothing", async () => {
     const step = { text: "walk", skill: "go_to", doneWhen: "has chest" };
     expect((await setUp([step], { canStart: () => false }).tick()).trace.cannotStart).toBe("go_to");
     expect((await setUp([step], { canStart: () => false }).tick()).proposals).toEqual([]);
     expect((await setUp([step], { weightOf: () => 0 }).tick()).proposals).toEqual([]);
+  });
+
+  it("reports stuck immediately on tick 1 when blockedWhy gives a step-level blocker (e.g. occupied bed)", async () => {
+    const step = { text: "sleep through the night", skill: "sleep", doneWhen: "has morning" };
+    const m = setUp([step], {
+      canStart: () => false,
+      blockedWhy: (skill) => (skill === "sleep" ? "all nearby beds are occupied" : null),
+    });
+    const { proposals, ports, trace } = await m.tick();
+    expect(proposals).toEqual([]);
+    expect(trace.cannotStart).toBe("sleep");
+    expect(trace.stuck).toEqual({
+      step: 0,
+      why: "sleep cannot start (all nearby beds are occupied)",
+    });
+    expect(ports.up).toMatchObject({
+      stuck: { step: 0, why: "sleep cannot start (all nearby beds are occupied)" },
+    });
+    // Blocked skill steps are NOT passed down as instinct focus ("The step to do now") so instinct isn't ordered to execute an unrunnable skill while prefrontal replans.
+    expect(ports.feedback).toMatchObject({
+      step: null,
+    });
   });
 
   it("off, asleep or with no goal it says nothing, so the goal passes straight through to the area below", async () => {

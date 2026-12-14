@@ -4,7 +4,7 @@ import { thingsInView } from "./cues.js";
 import { surprised } from "./focus.js";
 import { needsNow } from "./needs.js";
 import { situationOf } from "./situation-labels.js";
-import { aimAt, BAD_SURPRISE_SIGNAL } from "@familiar/neuromodulators";
+import { aimAt, BAD_SURPRISE_SIGNAL, REWARD_SIGNAL } from "@familiar/neuromodulators";
 import { ORIENTING_SIGNAL, THREAT_SIGNAL } from "@familiar/region-brainstem";
 import { LARGE_MISMATCH, MISMATCH_SIGNAL } from "@familiar/region-cerebellum";
 import { DELIBERATE_SIGNAL, DELIBERATE_YIELDS_AT } from "@familiar/region-frontopolar";
@@ -25,7 +25,11 @@ export const HABIT_YIELDS_AT = 0.3;
 
 export function createPlayerStriatum<Ctx>(parts: { habits: Habits; selection: SelectionSettings; skills: readonly Skill<Ctx>[]; log?: (line: string) => void; /** How far a movement that went wrong counts as notable (the cerebellum's `mismatch` strength). Default: 0. */ mismatch?: number; /** How far a habit gives way to trouble (the cingulate's reading), 0 to 1. Default: 0. */ trouble?: number; /** How far a habit gives way when frontopolar arbitration favours deliberation, 0 to 1. Default: 0. */ deliberate?: number }): Striatum {
   const level = (ws: Workspace, signal: string, otherwise = 0) => ws.signals[signal]?.value ?? otherwise;
-  const risky = { has: (name: string) => parts.skills.find((s) => s.name === name)?.risky === true };
+  const canHabit = (name: string) => {
+    const skill = parts.skills.find((s) => s.name === name);
+    // Procedural motor habits require a non-risky skill that uses body parts (`parts: []` is tonic rest, never a habit).
+    return skill?.risky !== true && skill?.parts?.length !== 0;
+  };
   // Whether the bot's predictions hold, read the way focus reads it (the focus level itself is also up in an unfamiliar place, which is no reason to drop a habit).
   const failing = surprised();
   return createStriatum({
@@ -43,7 +47,8 @@ export function createPlayerStriatum<Ctx>(parts: { habits: Habits; selection: Se
       if (!aim.startsWith("kind:")) return aim.startsWith("id:") ? aim.slice(3) : aim.slice(1);
       return thingsInView(ws.state).find((t) => t.kind === aim.slice(5))?.id ?? null;
     },
-    risky: (skill) => risky.has(skill),
+    canHabit,
+    progressing: (ws) => level(ws, REWARD_SIGNAL) > 0,
     notable(ws) {
       const notHolding = failing.read(ws, ws.state.timestamp) > 0;
       if ((ws.needs?.readings ?? needsNow(ws)).some((r) => r.kind === "safety" && r.pressing > 0)) return "a safety need presses";

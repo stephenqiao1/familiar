@@ -111,7 +111,7 @@ const SKILLS = [
 ];
 
 /** The whole brain on one workspace, one tick at a time. The engine prefers the running skill, else idles. */
-function bot(options: { brainstem?: Partial<BrainstemSettings>; colliculus?: Partial<ColliculusSettings>; thalamus?: Partial<ThalamusSettings>; defence?: Partial<DefenceSettings>; arousal?: Partial<ArousalSettings>; drives?: DriveSettings; only?: string[]; spread?: Record<string, number>; engineFails?: boolean; plan?: Plan; sameTime?: boolean; selection?: SelectionSettings; skills?: Skill<null>[]; amygdala?: AmygdalaOptions; cerebellum?: CerebellumOptions; cortex?: CortexSettings; plans?: (request: PlanRequest) => Plan; usualMs?: (skill: string) => number | null; map?: MapStore; notes?: Notes; insula?: InsulaSettings; cingulate?: CingulateSettings; frontopolar?: FrontopolarSettings; chunks?: boolean; names?: { name: string; description: string } } = {}) {
+function bot(options: { brainstem?: Partial<BrainstemSettings>; colliculus?: Partial<ColliculusSettings>; thalamus?: Partial<ThalamusSettings>; defence?: Partial<DefenceSettings>; arousal?: Partial<ArousalSettings>; drives?: DriveSettings; only?: string[]; spread?: Record<string, number>; engineFails?: boolean; plan?: Plan; sameTime?: boolean; selection?: SelectionSettings; skills?: Skill<null>[]; amygdala?: AmygdalaOptions; cerebellum?: CerebellumOptions; cortex?: CortexSettings; commit?: number; plans?: (request: PlanRequest) => Plan; usualMs?: (skill: string) => number | null; map?: MapStore; notes?: Notes; insula?: InsulaSettings; cingulate?: CingulateSettings; frontopolar?: FrontopolarSettings; chunks?: boolean; names?: { name: string; description: string } } = {}) {
   // A list of its own: it grows when the bot saves a skill for itself.
   const skills = [...(options.skills ?? SKILLS)];
   const chains = createChunks();
@@ -166,7 +166,8 @@ function bot(options: { brainstem?: Partial<BrainstemSettings>; colliculus?: Par
       ...(options.drives ? { drives: options.drives } : {}),
       ...(options.amygdala ? { amygdala: options.amygdala } : {}),
       ...(options.cerebellum ? { cerebellum: options.cerebellum } : {}),
-      ...(options.cortex ? { cortex: options.cortex, conditions } : {}),
+      // Unless a test says otherwise, the planner is asked whenever it is wanted (commitment has its own tests).
+      ...(options.cortex ? { cortex: { ...options.cortex, commit: options.commit ?? 0 }, conditions } : { cortex: { ...DEFAULT_CORTEX, commit: options.commit ?? 0 } }),
       ...(options.usualMs ? { usualMs: options.usualMs } : {}),
       ...(options.notes ? { notes: options.notes } : {}),
       ...(options.insula ? { insula: options.insula } : {}),
@@ -190,11 +191,12 @@ function bot(options: { brainstem?: Partial<BrainstemSettings>; colliculus?: Par
   const arbiter = createArbiter({ ...(options.cortex ? { cortex: options.cortex } : {}), selection: options.selection ?? NO_SELECTION, sameTime: options.sameTime ?? false, scorebook, personality: DEFAULT_PERSONALITY, patience: DEFAULT_PATIENCE, skills });
   let ms = 0;
   /** Runs every region in the brain's order (the planner too), then the arbiter. */
-  async function tick(patch: Patch = {}, running: string | null = null, afterMs = 500) {
+  /** `running`: the skill under way (a name alone: with no target), or the skill and what it is aimed at. */
+  async function tick(patch: Patch = {}, running: string | { skill: string; target: string } | null = null, afterMs = 500) {
     ms += afterMs;
     // With the clock faked (the cortex's tests), it keeps step with the states.
     if (vi.isFakeTimers()) vi.advanceTimersByTime(afterMs);
-    store.update(state(patch, ms), running ? { skill: running, target: undefined, startedAt: 0 } : null);
+    store.update(state(patch, ms), running ? { ...(typeof running === "string" ? { skill: running, target: undefined } : running), startedAt: 0 } : null);
     const candidates: Candidate[] = [];
     const traces: Record<string, Record<string, unknown>> = {};
     const errors: string[] = [];
@@ -1316,10 +1318,28 @@ describe("the motor area through the real brain", () => {
     expect((await off.tick(away, "idle")).winner).toMatchObject({ region: "instinct", action: { skill: "idle" } });
   });
 
+  it("commitment: a planner whose plans get no step finished is asked less and less, and at once again after a step is finished", async () => {
+    // A step that never gets finished (the body stays where it is), and a planner that plans it again every time it is asked.
+    const stuckFor = async (commit: number) => {
+      const b = bot({ cortex: DEFAULT_CORTEX, commit, plan: { goal: "Go home.", steps: [home, night], reason: "" } });
+      for (let i = 0; i < 60; i++) await b.tick(away, null, 2000);
+      return b;
+    };
+    // Two minutes of it: asked at every turn without commitment; with it, after 5, 10, 20 and 40 s and then no more.
+    expect((await stuckFor(0)).calls.planner).toBeGreaterThan(50);
+    const held = await stuckFor(1);
+    expect(held.calls.planner).toBe(5);
+    // The step is finished after all: the next plan comes at once.
+    await held.tick({}, null, 2000);
+    expect(held.calls.planner).toBe(6);
+  });
+
   it("a stuck step is reported upward and the planner is told why, for each of the three causes", async () => {
     const stuckNote = (b: ReturnType<typeof bot>) => b.calls.requests.find((r) => r.woken)?.woken;
     // Its give-up-when comes true.
     const gaveUp = bot({ cortex: DEFAULT_CORTEX, plan: { goal: "Wait.", steps: [night], reason: "" } });
+    await gaveUp.tick({}, null, 6000);
+    // (The step is under way a tick with nothing to give it up for: the condition comes true after.)
     await gaveUp.tick({}, null, 6000);
     await gaveUp.tick({ self: { inventory: { dirt: 9 } } }, null, 6000);
     expect(gaveUp.store.cortex().motor?.up).toMatchObject({ stuck: { step: 0, why: "give up when: carrying 9 dirt" } });
@@ -1330,7 +1350,7 @@ describe("the motor area through the real brain", () => {
     await failing.tick(away, null, 6000);
     for (let i = 0; i < 3; i++) {
       await failing.tick(away, null, 6000);
-      failing.event("go_to", "failed", "no way there");
+      failing.event("go_to", "failed", "no way there", { target: home.target });
     }
     await failing.tick(away, null, 6000);
     await failing.tick(away, null, 6000);
@@ -1338,10 +1358,11 @@ describe("the motor area through the real brain", () => {
     // Its skill runs past three times the time the cerebellum has learned for it.
     const slow = bot({ cortex: DEFAULT_CORTEX, plan: { goal: "Go home.", steps: [home], reason: "" }, usualMs: () => 4000 });
     await slow.tick(away, null, 6000);
-    await slow.tick(away, "go_to", 6000);
+    const going = { skill: "go_to", target: home.target };
+    await slow.tick(away, going, 6000);
     expect(stuckNote(slow)).toBeUndefined();
-    await slow.tick(away, "go_to", 7000);
-    await slow.tick(away, "go_to", 6000);
+    await slow.tick(away, going, 7000);
+    await slow.tick(away, going, 6000);
     expect(stuckNote(slow)).toMatch(/is stuck: go_to has run 1\d s, over 3 times its usual 4 s\. Plan another way\./);
   });
 
@@ -1538,7 +1559,7 @@ describe("the planner's notes through the real brain", () => {
     expect(b.store.goal()!.text).toBe("Get to the ledge.");
     for (let i = 0; i < 3; i++) {
       await b.tick({}, null, 6000);
-      b.event("go_to", "failed", "no way there");
+      b.event("go_to", "failed", "no way there", { target: ledge.target });
     }
     await b.tick({}, null, 6000);
     await b.tick({}, null, 6000);

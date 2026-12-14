@@ -21,6 +21,7 @@ import { doEquip } from "../primitives/equip.js";
 import { doPlace } from "../primitives/place-block.js";
 import { doUseOnBlock } from "../primitives/use-on.js";
 import { watched } from "../primitives/watch.js";
+import { isOutOfReach, markOutOfReach, matchesBlockFamily, noteWalkTo } from "../resolve-target.js";
 import type { MinecraftCtx } from "../skill-context.js";
 import { parseTarget } from "../target.js";
 import { bestCarriedToolTier, bestToolForBlock, canHarvestBlock } from "../tools.js";
@@ -70,11 +71,16 @@ function resolveExplicitHarvestBlock(bot: Bot, rawTarget: string): Block | null 
 
   if (parsed.kind === "nearest") {
     const feetY = Math.floor(me.y);
-    const positions = scanMatchingBlocks(bot, (name) => name === parsed.name, HARVEST_RADIUS, 96).sort(
-      (a, b) => a.distanceTo(me) + Math.max(0, a.y - feetY) * 0.75 - (b.distanceTo(me) + Math.max(0, b.y - feetY) * 0.75),
+    const feetBelow = me.floored().offset(0, -1, 0);
+    const score = (p: Vec3) =>
+      p.distanceTo(me) + Math.max(0, p.y - feetY) * 0.75 + (p.y < feetY ? (feetY - p.y) * 2.5 : 0);
+    // (What the body could not get to a little while ago is not the nearest to work on: resolve-target.ts.)
+    const positions = scanMatchingBlocks(bot, (name) => matchesBlockFamily(name, parsed.name), HARVEST_RADIUS, 96).filter((p) => !isOutOfReach(bot, p)).sort(
+      (a, b) => score(a) - score(b),
     );
-    // Prefer open horizontal trunks for logs (within reach height) and exposed faces for stone/ores, with fallback to any perceived harvestable match.
+    // Prefer open horizontal trunks for logs (within reach height) and bench-level exposed faces for stone/ores (never directly underfoot).
     const preferred = positions.find((pos) => {
+      if (pos.equals(feetBelow)) return false;
       const block = bot.blockAt(pos);
       if (!isValidExplicitHarvestBlock(bot, block)) return false;
       if (isTreeLog(block.name) && (pos.y > feetY + 2 || !hasOpenHorizontalFace(bot, pos))) return false;
@@ -84,6 +90,7 @@ function resolveExplicitHarvestBlock(bot: Bot, rawTarget: string): Block | null 
     if (preferred) return bot.blockAt(preferred);
 
     const any = positions.find((pos) => {
+      if (pos.equals(feetBelow)) return false;
       const block = bot.blockAt(pos);
       if (!isValidExplicitHarvestBlock(bot, block)) return false;
       if (isTreeLog(block.name) && pos.y > feetY + 2) return false;
@@ -149,9 +156,10 @@ function findAutoCandidate(bot: Bot, nameMatch: (name: string) => boolean, radiu
   const me = bot.entity.position;
   const feetY = Math.floor(me.y);
   const feetBelow = me.floored().offset(0, -1, 0);
-  const positions = scanMatchingBlocks(bot, nameMatch, radius, 96).sort(
-    (a, b) => a.distanceTo(me) + Math.max(0, a.y - feetY) * 0.75 - (b.distanceTo(me) + Math.max(0, b.y - feetY) * 0.75),
-  );
+  // Strongly prefer bench-level / horizontal faces (`y >= feetY`) over floor blocks below feet to avoid digging vertical pits.
+  const score = (p: Vec3) =>
+    p.distanceTo(me) + Math.max(0, p.y - feetY) * 0.75 + (p.y < feetY ? (feetY - p.y) * 2.5 : 0);
+  const positions = scanMatchingBlocks(bot, nameMatch, radius, 96).filter((p) => !isOutOfReach(bot, p)).sort((a, b) => score(a) - score(b));
   for (const pos of positions) {
     if (pos.equals(feetBelow)) continue;
     const block = bot.blockAt(pos);
@@ -220,12 +228,19 @@ function chooseHarvestBlock(ctx: MinecraftCtx, target: string | undefined): Bloc
 /** Harvests a perceived tree log, stone, ore, or ripe crop with the proper tool, replants crops, and gathers drops. */
 export const harvest: Skill<MinecraftCtx> = {
   name: "harvest",
+  seeks: true,
   description: "Harvest a nearby tree log, stone, ore, or ripe crop with the right tool and pick up its drops (pos:x,y,z, nearest:<block>, or auto-pick what is needed).",
   parts: ["legs", "hands", "head"],
   demanding: true,
 
   canRun(ctx, target) {
     return chooseHarvestBlock(ctx, target) !== null;
+  },
+
+  // (A reason of its own: going to the creature or looking for one would never make this able to start.)
+  whyBlocked(ctx, target) {
+    const kind = target?.trim().replace(/^nearest:/, "").toLowerCase();
+    return kind && kind in ctx.bot.registry.entitiesByName && !(kind in ctx.bot.registry.blocksByName) ? `harvest works on blocks and crops, and a ${kind} is a creature: hunt it with attack or forage` : null;
   },
 
   async run(ctx, target, signal) {
@@ -240,7 +255,9 @@ export const harvest: Skill<MinecraftCtx> = {
 
     if (!inImmediateReach) {
       const walkDest = new Vec3(targetPos.x, Math.min(targetPos.y, Math.floor(bot.entity.position.y) + 1), targetPos.z);
+      const began = Date.now();
       const walk = await ctx.locomotion.goTo(walkDest, { range: WALK_RANGE }, signal);
+      noteWalkTo(bot, targetPos, walk.status, began);
       if (walk.status !== "done") return walk;
     }
     if (signal.aborted) return { status: "interrupted" };
@@ -257,7 +274,11 @@ export const harvest: Skill<MinecraftCtx> = {
         broken = 1;
       } else {
         const unsteady = postureCheck(bot, "harvest", { kind: "break", at: targetPos });
-        if (unsteady) return { status: "failed", reason: unsteady };
+        // (Where it stands it is not to be broken: left out of "the nearest" for a while, so another of its kind is worked on.)
+        if (unsteady) {
+          markOutOfReach(bot, targetPos);
+          return { status: "failed", reason: unsteady };
+        }
 
         const tool = bestToolForBlock(bot, live);
         if (tool && bot.heldItem?.name !== tool.name) {
@@ -310,11 +331,13 @@ export const harvest: Skill<MinecraftCtx> = {
       if (broken === 0) return { status: "failed", reason: error instanceof Error ? error.message : String(error) };
     }
 
-    // Collect all spawned drops near the harvested block (walking over base spot + up to 5 nearby drop entities).
+    // Collect all spawned drops near the harvested block (walking over base spot unless it would drop into a below-foot hole).
     if (!signal.aborted && (hasEmptySlot(bot) || bot.inventory.items().some((i) => i.count < 64))) {
       await sleepFor(DROP_WAIT_MS, signal).catch(() => {});
-      const groundSpot = new Vec3(targetPos.x, Math.floor(bot.entity.position.y), targetPos.z);
-      if (!signal.aborted) {
+      const feetY = Math.floor(bot.entity.position.y);
+      const groundSpot = new Vec3(targetPos.x, feetY, targetPos.z);
+      const intoHole = targetPos.y < feetY && bot.blockAt(targetPos)?.boundingBox === "empty" && bot.blockAt(targetPos.offset(0, -1, 0))?.boundingBox === "empty";
+      if (!signal.aborted && !intoHole) {
         await ctx.locomotion
           .goTo(groundSpot, { range: 0 }, AbortSignal.any([signal, AbortSignal.timeout(DROP_PICKUP_MS)]))
           .catch(() => {});

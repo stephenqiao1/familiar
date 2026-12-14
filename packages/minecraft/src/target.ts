@@ -28,14 +28,31 @@ const USERNAME = /^[A-Za-z0-9_]{1,16}$/;
 export function parseTarget(str: string): Target | null {
   const whole = str.trim();
   if (whole === "ahead" || whole === "held") return { kind: whole };
-  const sep = str.indexOf(":");
+
+  // General natural-phrasing recovery for every skill:
+  // 1. "<label> at (pos:)x,y,z" copied verbatim from situation memory lines (e.g. "base chest at 93,64,-178")
+  const atCoord = /^.+\bat\s+(?:pos:)?(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)$/i.exec(whole);
+  if (atCoord) {
+    const [x, y, z] = [Number(atCoord[1]), Number(atCoord[2]), Number(atCoord[3])];
+    return [x, y, z].every(Number.isFinite) ? { kind: "pos", x, y, z } : null;
+  }
+
+  // 2. "nearest <optional-adjective> <name>" (e.g. "nearest lit campfire", "nearest oak log")
+  const nearestPhrase = /^nearest\s+(?:(?:lit|active|open|nearby)\s+)?([a-z0-9_]+(?:\s+[a-z0-9_]+)?)$/i.exec(whole);
+  if (nearestPhrase) {
+    const name = nearestPhrase[1]!.toLowerCase().replace(/\s+/g, "_");
+    return NAME.test(name) ? { kind: "nearest", name } : null;
+  }
+
+  const sep = whole.indexOf(":");
   if (sep < 0) return null;
-  const kind = str.slice(0, sep);
-  const rest = str.slice(sep + 1).trim();
+  const kind = whole.slice(0, sep);
+  const rest = whole.slice(sep + 1).trim();
 
   switch (kind) {
     case "nearest":
-      return NAME.test(rest) ? { kind, name: rest } : null;
+    case "discovery":
+      return NAME.test(rest) ? { kind: "nearest", name: rest } : null;
     case "pos": {
       const parts = rest.split(",").map((p) => p.trim());
       if (parts.length !== 3 || parts.some((p) => p === "")) return null;

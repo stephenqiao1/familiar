@@ -19,7 +19,8 @@ const LABELS: ((data: MinecraftStateData) => string)[] = [
   (d) => (nearestThreat(d) ? "threatened" : "safe"),
   (d) => (d.self.food < HUNGRY_FOOD ? "hungry" : "fed"),
   (d) => (d.self.distanceToBase <= BASE_RADIUS ? "at_base" : d.self.skyLight === 0 ? "underground" : "surface"),
-  (d) => (d.nearby.players.length > 0 ? "with_others" : "alone"),
+  // Company is its own camp; someone it does not know or trust is another matter.
+  (d) => (d.nearby.players.some((p) => p.type === "stranger" || p.type === "rival") ? "with_strangers" : d.nearby.players.length > 0 ? "with_others" : "alone"),
   // What the body is in the middle of: trouble it is already in is not the doing of whatever starts next.
   (d) => (d.self.falling ? "falling" : d.self.onFire || d.self.inLava ? "burning" : d.self.air < FULL_AIR ? "underwater" : "steady"),
 ];

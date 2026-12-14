@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createMemory } from "@familiar/memory";
 import { createChestMemory } from "@familiar/minecraft";
 import { createAssociations } from "@familiar/region-amygdala";
-import { moveOldLearning, loadChests, loadLearnedSkills, loadLexicon, loadMemories, loadNovelty, loadScorebook, saveChests, saveLexicon, saveMemories, saveNovelty, saveScorebook } from "./memory-store.js";
+import { moveOldLearning, loadChests, loadLearnedSkills, loadLexicon, loadMemories, loadNovelty, loadScorebook, saveChests, saveLearnedSkills, saveLexicon, saveMemories, saveNovelty, saveScorebook } from "./memory-store.js";
 
 let dir: string;
 beforeEach(async () => {
@@ -125,5 +125,22 @@ describe("memory store", () => {
       associations: { iron_ore: 1 },
       confidence: 1,
     });
+  });
+
+  it("serializes concurrent saves to the same file without ENOENT or corrupted JSON", async () => {
+    const file = join(dir, "learned-skills.json");
+    const writes = Array.from({ length: 8 }, (_, idx) => {
+      const skills = Array.from({ length: idx + 1 }, (__, k) => ({
+        name: `routine_${k}`,
+        description: `Observed routine ${k} in batch ${idx}`,
+        steps: [{ primitive: "turn", target: "dir:left" }, { primitive: "step" }],
+      }));
+      return saveLearnedSkills(skills, file);
+    });
+    await expect(Promise.all(writes)).resolves.toBeDefined();
+    const { skills, problems } = await loadLearnedSkills(file, ["turn", "step"], []);
+    expect(problems).toEqual([]);
+    expect(skills).toHaveLength(8);
+    expect(skills[7]!.description).toBe("Observed routine 7 in batch 7");
   });
 });

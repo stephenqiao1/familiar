@@ -1,9 +1,11 @@
 import { createInterface } from "node:readline";
-import type { Action, Candidate, NeedReading, SkillEvent, State, TickLog, Skill, Workspace } from "@familiar/contracts";
+import type { Action, Candidate, ItemWant, NeedReading, SkillEvent, State, TickLog, Skill, Workspace } from "@familiar/contracts";
+import { isDoing } from "@familiar/contracts";
 import { createBrainLoop, createChainSkill, createLogger, createSkillExecutor, createWorkspace, defaultLogPath } from "@familiar/core";
-import { createPlaceKeeper, createTrail, distance, feelingNear, type Place } from "@familiar/memory";
+import { createPlaceKeeper, createTrail, distance, feelingNear, type MapStore, type Place } from "@familiar/memory";
 import {
   baseFileFor,
+  bedHeadOf,
   CHAIN_RUN,
   createFirstSeenTracker,
   createGut,
@@ -13,14 +15,17 @@ import {
   createSleepClock,
   encodeState,
   homeOf,
+  isBedOccupied,
   isHearth,
   isHostile,
   isSignificantChange,
   keepMovements,
+  loadPeerClaimedBeds,
   minecraftSkills,
   posId,
   positionOf,
   primitives,
+  sameBed,
   saveBase,
   scanBlocks,
   setKnownBadFoods,
@@ -38,7 +43,13 @@ import {
   withTrust,
   type MinecraftCtx,
   type MinecraftStateData,
+  type RecipeBook,
   type RememberedLookup,
+  type ThermalBook,
+  blockNamesAround,
+  circumstances,
+  gameNames,
+  gameWays,
 } from "@familiar/minecraft";
 import {
   asleep,
@@ -46,6 +57,7 @@ import {
   CELL_BLOCKS,
   createCellReader,
   createMapRoutes,
+  createMirrorLearner,
   createPlayerStriatum,
   createRouteChecks,
   createThreatRecord,
@@ -53,9 +65,12 @@ import {
   cutShortReason,
   DEFENCE_REFLEXES,
   defenceMoment,
+  developmentalMaturityOf,
   driveFrom,
+  integrateComprehendedClaims,
   isHarmful,
   kindOfTarget,
+  createGroundTrail,
   madeProgress,
   MEASURE_BOUNDS,
   moveOver,
@@ -63,15 +78,21 @@ import {
   playerAmygdala,
   playerCerebellum,
   playerConditions,
+  relationFrom,
   playerLearned,
   playerMovements,
   REFLEX_SKILLS,
   situationOf,
+  stateFingerprintOf,
   targetAsKind,
   threatPresent,
+  gained,
+  namesIn,
+  type LetDown,
 } from "@familiar/minecraft-brain";
 import {
   ALARM_SIGNAL,
+  type BondStore,
   chanceOfPayoff,
   createAttention,
   createPersistence,
@@ -91,7 +112,7 @@ import { NO_READERS as NO_MODEL_READERS, READERS } from "@familiar/region-cerebe
 import { LEAVE_IT } from "@familiar/region-cingulate";
 import { createArbiter, createBrain, createGoalGate, createGoalStacking, patienceOf } from "./brain.js";
 import { createLearnedStore } from "./learned-skills.js";
-import { createHabits } from "@familiar/basal-ganglia";
+import { createHabits, createRefractoryTracker } from "@familiar/basal-ganglia";
 import { createEngine, createPlanner } from "./create-engine.js";
 import {
   chestsFile,
@@ -123,14 +144,29 @@ import {
   loadSteps,
   saveSteps,
   stepsFile,
+  knownFile,
+  loadKnown,
+  loadSources,
+  saveKnown,
+  saveSources,
+  sourcesFile,
   saveChains,
   chainsFile,
   bondsFile,
   lexiconFile,
+  knownRecipesFile,
+  knownTransformsFile,
+  ballisticsFile,
   loadBonds,
   loadLexicon,
+  loadBallistics,
+  saveBallistics,
+  loadKnownRecipes,
+  loadKnownTransforms,
   saveBonds,
   saveLexicon,
+  saveKnownRecipes,
+  saveKnownTransforms,
   saveLearnedSkills,
   loadNotes,
   saveNotes,
@@ -168,12 +204,52 @@ const FASTEST_TICK_MS = 150;
 /** One in-game day, in ms. */
 const GAME_DAY_MS = 1_200_000;
 
+/** How far from home the bot goes to look for something not in sight, in blocks. */
+const LOOK_REACH = { day: 96, night: 32 };
+/** A thing lacked with no way known to get it is asked of campmates for this long after a step last lacked it. */
+const ASK_WHILE_MS = 60_000;
+/** The same way is thought about again no sooner than this. */
+const WHY_AGAIN_MS = 3 * 60_000;
+/** What an explanation says to do is due for this long after the try it explains. */
+const MEND_WITHIN_MS = 45_000;
+
+export interface LoopTrackEnv {
+  botName: string;
+  stateData: () => MinecraftStateData | null;
+  bonds: BondStore;
+  recipes: RecipeBook;
+  transforms: ThermalBook;
+  map: MapStore | null;
+  wants: () => readonly ItemWant[];
+}
+
+export interface TrackLoopOverrides {
+  /** Built-in skill repertoire for this track (e.g. `skillsForStage(stage)` or `emergentSubstrateSkills`). Defaults to `minecraftSkills`. */
+  skills?: Skill<MinecraftCtx>[];
+  /** Whether to enable staged lunar gathering conventions (`moonPhase === 0`). Defaults to `false`. */
+  stagedLunarFusion?: boolean;
+  /** Optional track hook to attach stage-specific stores/callbacks onto `ctx` and return an optional save callback. */
+  extendCtx?: (
+    ctx: MinecraftCtx,
+    env: LoopTrackEnv,
+  ) => Promise<(() => Promise<void>) | void> | (() => Promise<void>) | void;
+  /** The agents start out knowing where every thing in the game comes from (which block or creature gives it) and every thing by name. Defaults to `false`: they find out. */
+  knowsWays?: boolean;
+  /** Optional track hook to append stage-specific notes to Prefrontal's situation view. */
+  extraNotes?: (ws: Workspace) => string[];
+}
+
 /**
  * The decision loop: each tick encodes the state, runs the brain's regions, and starts the
  * winning proposal's skill through the skill executor if it differs from the one running.
  * Runs until Ctrl+C.
  */
-export async function runLoop(server: ServerArgs, brainArgs: BrainArgs): Promise<void> {
+export async function runLoop(
+  server: ServerArgs,
+  brainArgs: BrainArgs,
+  overrides: TrackLoopOverrides = {},
+): Promise<void> {
+  const baseSkillSet = overrides.skills ?? minecraftSkills;
   // Read the settings first, so a bad bots.json stops the bot before it joins.
   const { personality, patience, noradrenaline, focus: focusSettings, brainstem, locomotion: locomotionSettings, reflexes, medulla, posture: postureSettings, colliculus, defence, arousal, drives, thalamus, selection, memory: memorySettings, amygdala: amygdalaSettings, cerebellum: cerebellumConfig, cortex, insula, cingulate, frontopolar, oxytocin, tpj, language } = await loadBotConfig(server.name);
   const { bot, base } = await joinWithBase(server);
@@ -187,7 +263,18 @@ export async function runLoop(server: ServerArgs, brainArgs: BrainArgs): Promise
   const targets = await loadTargets(targetsFile(server.name));
   const bonds = await loadBonds(bondsFile(server.name));
   const lexicon = await loadLexicon(lexiconFile(server.name));
-  const chests = await loadChests(chestsFile(server.name));
+  const recipes = await loadKnownRecipes(knownRecipesFile(server.name));
+  const transforms = await loadKnownTransforms(knownTransformsFile(server.name));
+  const ballistics = await loadBallistics(ballisticsFile(server.name));
+  const rawChests = await loadChests(chestsFile(server.name));
+  const chests: typeof rawChests = {
+    remember(chest, contents, seenAt) {
+      rawChests.remember(chest, contents, seenAt);
+      void saveChests(rawChests, chestsFile(server.name)).catch(() => {});
+    },
+    recall: (chest) => rawChests.recall(chest),
+    entries: () => rawChests.entries(),
+  };
   const memory = await loadMemories(memoriesFile(server.name), { halfLifeMs: memorySettings.halfLifeDays * GAME_DAY_MS, order: memorySettings.order });
   // The hippocampus's own map: learned by moving about, saved in map.json. With `memory.map` 0 none is kept.
   const map = memorySettings.map > 0 ? await loadMap(mapFile(server.name), { rate: memorySettings.map }) : null;
@@ -219,34 +306,51 @@ export async function runLoop(server: ServerArgs, brainArgs: BrainArgs): Promise
   const baseSig = () => JSON.stringify({ chest: base.chest, bed: base.bed, camp: base.camp });
   let savedBaseSig = baseSig();
   let syncAdoptedBase = () => {};
+  let peerClaimedBeds = await loadPeerClaimedBeds(baseFileFor(server.name));
+  let lastPeerBedRefreshMs = Date.now();
   // Learned skills are chains of abilities the bot already has, kept as data; none ship with the bot. A chain may
   // use anything but what only reflexes may use. The bot saves new ones for itself (chunks), and retires those that fail.
-  const chainable = minecraftSkills.filter((s) => !s.reflexOnly);
-  const learned = await loadLearnedSkills(learnedSkillsFile(server.name), chainable.map((s) => s.name), minecraftSkills.filter((s) => s.reflexOnly).map((s) => s.name));
+  const chainable = baseSkillSet.filter((s) => !s.reflexOnly);
+  const learned = await loadLearnedSkills(learnedSkillsFile(server.name), chainable.map((s) => s.name), baseSkillSet.filter((s) => s.reflexOnly).map((s) => s.name));
   for (const problem of learned.problems) console.error(`Learned skill left out: ${problem}`);
   // This list grows and shrinks as skills are learned and retired: everything that reads it reads it afresh.
-  const skills = [...minecraftSkills, ...learned.skills.map((s) => createChainSkill(s, chainable, tidyBody, CHAIN_RUN))];
+  const skills = [...baseSkillSet, ...learned.skills.map((s) => createChainSkill(s, chainable, tidyBody, CHAIN_RUN))];
   const chains = await loadChains(chainsFile(server.name));
   // How each kind of step has ended (finished, or stuck): the plan check goes by it.
   const stepRecord = await loadSteps(stepsFile(server.name));
+  // What the bot knows of (seen, held, found stored or made) and the ways it has got things: learned, kept between runs.
+  const known = await loadKnown(knownFile(server.name));
+  // A track may have its agents start out knowing the game's own ways (and so every thing by name).
+  const innateWays = overrides.knowsWays ? gameWays(bot) : [];
+  // (Every thing is then known by name for as long as the track runs: nothing is added to what the bot itself has met, which is what is saved.)
+  if (overrides.knowsWays) {
+    console.log(`Knows from the start: where ${new Set(innateWays.map((w) => w.item)).size} things come from (${innateWays.length} ways), and every thing by name.`);
+  }
+  // A skill that says it adds nothing to what is carried (`effects.inventory`) is no way to get a thing.
+  const sources = await loadSources(sourcesFile(server.name), (skill) => !["none", "remove"].includes(skills.find((s) => s.name === skill)?.effects?.inventory ?? "add"), innateWays);
+  const isGameName = gameNames(bot);
   /** Set once the executor exists: adds a learned skill to it, or takes one away. */
   let teach: { learn(skill: Skill<MinecraftCtx>): void; forget(name: string): void } | null = null;
   const learnedStore = createLearnedStore({
     saved: learned,
-    builtIn: minecraftSkills.map((s) => s.name),
+    builtIn: baseSkillSet.map((s) => s.name),
     onLearn(skill) {
       const made = createChainSkill(skill, chainable, tidyBody, CHAIN_RUN);
       skills.push(made);
       teach?.learn(made);
       console.log(`    learned a skill: ${skill.name} (${skill.steps.map((s) => s.primitive).join(", then ")}): ${skill.description}`);
-      void saveLearnedSkills(learnedStore.entries(), learnedSkillsFile(server.name));
+      void saveLearnedSkills(learnedStore.entries(), learnedSkillsFile(server.name)).catch((err) =>
+        console.error(`Could not save learned skills: ${err}`),
+      );
     },
     onRetire(skill) {
       const at = skills.findIndex((s) => s.name === skill.name);
       if (at >= 0) skills.splice(at, 1);
       teach?.forget(skill.name);
       console.log(`    retired a learned skill: ${skill.name} (it failed ${skill.fails} times running)`);
-      void saveLearnedSkills(learnedStore.entries(), learnedSkillsFile(server.name));
+      void saveLearnedSkills(learnedStore.entries(), learnedSkillsFile(server.name)).catch((err) =>
+        console.error(`Could not save learned skills: ${err}`),
+      );
     },
   });
   // What a step's "done when" can say, and the goal channel every offered goal goes through.
@@ -327,7 +431,22 @@ export async function runLoop(server: ServerArgs, brainArgs: BrainArgs): Promise
   if (movedOver !== null) console.log(`Amygdala: moved ${movedOver} cue(s) over from the older learning rules (the old files are backed up in data/${server.name}/before-amygdala).`);
   // With the amygdala left out of the brain (--regions), nothing would be learned: every reader goes back to its old source.
   const fearSettings = !brainArgs.regions || brainArgs.regions.includes("amygdala") ? amygdalaSettings : { ...amygdalaSettings, readers: NO_READERS };
-  const amygdala = playerAmygdala({ bot, store: associations, settings: fearSettings, innateThreats: defence.innateThreats, innateHurts: reflexes.innateHurts, innateBadFoods: medulla.innateBadFoods, gut, pain, threats: threatRecord, memory, hostile, area: () => view.place?.area ?? null, neverHurts });
+  const amygdala = playerAmygdala({
+    bot,
+    store: associations,
+    settings: fearSettings,
+    innateThreats: defence.innateThreats,
+    innateHurts: reflexes.innateHurts,
+    innateBadFoods: medulla.innateBadFoods,
+    gut,
+    pain,
+    threats: threatRecord,
+    memory,
+    hostile,
+    area: () => view.place?.area ?? null,
+    neverHurts,
+    vicariousHarms: (now) => senses.peerHarms?.(now) ?? [],
+  });
   // The body notes its own movements for the cerebellum from here on, and asks it what to expect of each.
   keepMovements(bot);
   setLearnedExpectations(bot, cerebellum.expects);
@@ -347,6 +466,7 @@ export async function runLoop(server: ServerArgs, brainArgs: BrainArgs): Promise
     locomotion,
     log: (msg) => console.log(`    ${msg}`),
   });
+  const processedClaimKeys = new Set<string>();
   const ctx: MinecraftCtx = {
     bot,
     base,
@@ -357,10 +477,40 @@ export async function runLoop(server: ServerArgs, brainArgs: BrainArgs): Promise
     lastHurt: () => bodyEvents.lastHurt(),
     wants: () => workspace.goal()?.wants ?? [],
     chests: believedChests,
+    recipes,
+    transforms,
+    ballistics,
+    senses,
+    huntingGrounds: (kinds) => (mapRoutes ? mapRoutes.huntingGrounds(bot.entity.position, kinds) : []),
+    // Looking is kept within reach of home: further by day than by night (no home yet: no leash).
+    ...(mapRoutes ? { whereToLook: (kind?: string) => mapRoutes.whereToLook(bot.entity.position, kind, ((home) => (home ? { home, reach: bot.time.isDay ? LOOK_REACH.day : LOOK_REACH.night } : null))(homeOf(base))) } : {}),
+    provisionTarget: (needName) => view.needs?.readings.find((r) => r.name === needName)?.target,
+    onExchangeCompleted: (partnerName, gaveItem, receivedItem) => {
+      const now = Date.now();
+      bonds.fulfillPromise(server.name, gaveItem, now);
+      bonds.fulfillRestitution(server.name, gaveItem, now);
+      bonds.recordAct(partnerName, "shared", now);
+      if (receivedItem) {
+        bonds.fulfillPromise(partnerName, receivedItem, now);
+        bonds.fulfillRestitution(partnerName, receivedItem, now);
+        bonds.recordAct(partnerName, "received", now);
+      }
+    },
     level: (signal) => view.signals[signal]?.value ?? 0,
     log: (msg) => console.log(`    ${msg}`),
   };
-  const storage = { chests: believedChests, baseChest: base.chest ? posId(base.chest) : null };
+  const saveTrackExtras = overrides.extendCtx
+    ? await overrides.extendCtx(ctx, {
+        botName: server.name,
+        stateData: () => (view.state.data as unknown as MinecraftStateData | undefined) ?? null,
+        bonds,
+        recipes,
+        transforms,
+        map,
+        wants: () => workspace.goal()?.wants ?? [],
+      })
+    : undefined;
+  const storage = { chests: believedChests, baseChest: base.chest ? posId(base.chest) : null, recipes, transforms };
   syncAdoptedBase = () => {
     const next = baseSig();
     if (next === savedBaseSig) return;
@@ -394,6 +544,55 @@ export async function runLoop(server: ServerArgs, brainArgs: BrainArgs): Promise
   const frontopolarRead = frontopolar.arbitrate > 0 && (!brainArgs.regions || brainArgs.regions.includes("frontopolar"));
   const notes = await loadNotes(notesFile(server.name));
   const striatum = createPlayerStriatum({ habits, selection, skills, mismatch: cerebellumSettings.mismatch, trouble: cingulateRead ? cingulate.readers.habit : 0, deliberate: frontopolarRead ? frontopolar.readers.habit : 0, log: (msg) => console.log(`    ${msg}`) });
+  // Epistemic Juvenile Stage ("Childhood as Simulated Annealing"): continuous maturity in [0, 1] from real experience.
+  const selfMaturity = () => {
+    const totalRuns = scorebook.entries().reduce((sum, entry) => sum + (Number.isFinite(entry.runs) ? entry.runs : 0), 0);
+    const m = developmentalMaturityOf(totalRuns, recipes.count(), learnedStore.skills().length);
+    return Number.isFinite(m) ? Math.min(1, Math.max(0, m)) : 0;
+  };
+  const initialJuvenilePlasticity = 1 - selfMaturity();
+  const effectivePersonality = {
+    ...personality,
+    learningRate: Math.min(0.5, Number((personality.learningRate * (1 + 0.5 * initialJuvenilePlasticity)).toFixed(3))),
+    noveltyBonus: Math.min(1, Number((personality.noveltyBonus * (1 + 0.4 * initialJuvenilePlasticity)).toFixed(3))),
+  };
+  let lastBodySpokeAt = -Infinity;
+  const tpjExtras = { senses, maturity: selfMaturity };
+  const whoIs = relationFrom(bonds);
+  // Things a step lacked with no way known to get them (said to campmates while that is fresh).
+  let mend: { action: { skill: string; target?: string }; until: number } | null = null;
+  const noWayTo = new Map<string, number>();
+  const languageExtras = {
+    ...(map ? { map } : {}),
+    lastSpokeAt: () => lastBodySpokeAt,
+    toAskFor: () => [...noWayTo].filter(([item, at]) => Date.now() - at < ASK_WHILE_MS && !sources.of(item).length).map(([item]) => item),
+  };
+  const chainableSet = new Set(chainable.map((s) => s.name));
+  const mirrorLearner = createMirrorLearner({
+    chainableSkills: chainableSet,
+    isValidCondition: (dw) => conditions.parse(dw) !== null,
+    recordChain: (dw, links) => chains.finished(dw, [...links]),
+    onReadyCheck: () => {
+      if (cortex.chunks <= 0) return;
+      const readyList = chains.ready();
+      if (readyList.length === 0) return;
+      for (const ready of readyList) {
+        const made = learnedStore.add(ready, {
+          name: "",
+          description: `Observed routine (${ready.doneWhen}): ${ready.links.map((l) => `${l.skill}${l.target ? ` ${l.target}` : ""}`).join(", then ")}.`,
+        });
+        chains.made(ready, made.name);
+      }
+      void saveChains(chains, chainsFile(server.name)).catch(() => {});
+    },
+    seedSkillPrior: (skill, peerTrust, _now, wsNow) => {
+      const sit = situationOf(wsNow.state);
+      if (scorebook.get(sit, skill).runs === 0) {
+        scorebook.learn(sit, skill, 0.25 * peerTrust, 0.2);
+      }
+    },
+    maturity: selfMaturity,
+  });
   const regions = createBrain(
     {
       amygdala: amygdala.options,
@@ -409,7 +608,7 @@ export async function runLoop(server: ServerArgs, brainArgs: BrainArgs): Promise
       planner,
       scorebook,
       novelty,
-      personality,
+      personality: effectivePersonality,
       patience,
       noradrenaline,
       focus: focusSettings,
@@ -423,6 +622,8 @@ export async function runLoop(server: ServerArgs, brainArgs: BrainArgs): Promise
       drives,
       targets,
       whyNoSleep: () => sleepProblem(ctx),
+      knowledge: { isGameName, knows: (name) => overrides.knowsWays === true || known.has(name), sourcesOf: (item) => sources.of(item), noWayTo: (item) => void noWayTo.set(item, Date.now()), mend: () => (mend && Date.now() < mend.until ? mend.action : null) },
+      ...(overrides.extraNotes ? { extraNotes: overrides.extraNotes } : {}),
       postureNotes: () => posture.notes(),
       justLearnedBadFoods: () => gut.justLearned(),
       sore: () => pain.sore(Date.now()),
@@ -441,7 +642,11 @@ export async function runLoop(server: ServerArgs, brainArgs: BrainArgs): Promise
       lexicon,
       oxytocin,
       tpj,
+      tpjExtras,
       language,
+      selfName: server.name,
+      socialNeedsOptions: { stagedLunarFusion: overrides.stagedLunarFusion ?? false },
+      languageExtras,
       conditions,
       usualMs: cerebellum.usualMs,
       learned: playerLearned({
@@ -449,11 +654,12 @@ export async function runLoop(server: ServerArgs, brainArgs: BrainArgs): Promise
         trusted: cerebellumSettings.trusted,
         amygdala: { store: associations, settings: fearSettings, area: () => view.place?.area ?? null },
         usualMs: cerebellum.usualMs,
-        // The check's own sources, read only while the check is on: how such steps have ended, a "give up when" that is true already, and what the known way passes.
+        // Whether a condition can be read, and holds now: what a plan is checked by at any strength (a step whose "done when" cannot be read can never be judged finished).
+        holds: (condition, ws) => conditions.parse(condition)?.holds(ws) ?? null,
+        // The check's learned sources, read only while the check is on: how such steps have ended, and what the known way passes.
         ...(cortex.check > 0
           ? {
               steps: (skill, target, state) => stepRecord.get(stepKey(skill, kindOfTarget(target, state, () => scorebook.things()))),
-              holds: (condition, ws) => conditions.parse(condition)?.holds(ws) ?? null,
               ...(mapRoutes ? { way: (target: string) => ((to) => (to ? mapRoutes.wayTo(bot.entity.position, to) : null))(positionOf(bot, target)) } : {}),
             }
           : {}),
@@ -474,7 +680,7 @@ export async function runLoop(server: ServerArgs, brainArgs: BrainArgs): Promise
     },
     brainArgs.regions,
   );
-  const logPath = defaultLogPath(ROLE);
+  const logPath = defaultLogPath((server.name || ROLE).toLowerCase());
   console.log(`Regions: ${regions.map((r) => r.name).join(", ")}. Engine: ${engine.name}. Planner: ${planner.name}.`);
   console.log(`Personality: resting DA ${personality.restingDA}, learning step ${personality.learningRate}, novelty bonus ${personality.noveltyBonus}, wasted effort ${personality.wastedEffort}, situation worth ${personality.situationWorth}, wanting ${personality.wanting}.`);
   console.log(
@@ -499,12 +705,73 @@ export async function runLoop(server: ServerArgs, brainArgs: BrainArgs): Promise
   console.log(`Arousal: resting ${arousal.resting}, bedtime ${arousal.bedtime}, wake threshold ${arousal.wakeThreshold}, gate ${arousal.gate}.`);
   const languageReaders = Object.entries(language.readers).filter(([, strength]) => strength > 0).map(([reader, strength]) => `${reader} ${strength}`);
   console.log(`Language: wernicke ${language.wernicke}, broca ${language.broca}, inner speech ${language.innerSpeech}, grounding ${language.grounding} (${lexicon.groundedCount()} grounded words); ${languageReaders.length ? `read by ${languageReaders.join(", ")}` : "in shadow (no reader goes by it)"}.`);
+  console.log(`Recipes: ${recipes.count()} discovered (${recipes.list().map((r) => r.output).join(", ") || "none yet — will discover via tinker"}).`);
+  console.log(`Thermal transforms: ${transforms.count()} discovered (${transforms.list().map((t) => `${t.input}->${t.output}`).join(", ") || "none yet — will discover via smelt"}).`);
   if (learned.skills.length || learned.retired.length) console.log(`Learned skills: ${learned.skills.map((s) => s.name).join(", ") || "none in use"}${learned.retired.length ? `; retired: ${learned.retired.map((s) => s.name).join(", ")}` : ""}.`);
   console.log(`Logging to ${logPath}`);
 
   const pendingEvents: SkillEvent[] = [];
+  /** The run under way, as it began: what it was aimed at and what was carried then. */
+  let runBegan: { skill: string; carried: Record<string, number> } | null = null;
+  // A way that has worked and now gave nothing is thought about: the planner is asked why, with the tries side by side.
+  // Its answer is kept only as a fact later tries can test (`Sources.explain`), and what it says to do is done when that fact is so.
+  const askedWhy = new Map<string, number>();
+  const carriedNow = (item: string) => bot.inventory.items().reduce((n, i) => n + (i.name === item ? i.count : 0), 0);
+  /**
+   * Does what an explanation says to do, and judges the explanation by whether doing it gets the thing:
+   * only what is gained while that very ability runs counts (the thing got some other way in the meantime says nothing).
+   * One that is not done in time counts against the thought.
+   */
+  let testing: { way: LetDown; so: { skill: string; target?: string }; had: number | null; timer: NodeJS.Timeout } | null = null;
+  const judged = (recovered: boolean, how: string) => {
+    if (!testing) return;
+    const { way, so, timer } = testing;
+    clearTimeout(timer);
+    testing = null;
+    mend = null;
+    sources.bornOut(way.item, way.skill, way.kind, recovered);
+    console.log(`  thought tested: ${so.skill}${so.target ? ` (${so.target})` : ""} ${recovered ? `got the ${way.item}: it holds` : `${how}: it counts against the thought`}`);
+  };
+  const actOn = (way: LetDown, so: { skill: string; target?: string } | undefined) => {
+    if (!so || testing) return;
+    mend = { action: so, until: Date.now() + MEND_WITHIN_MS };
+    testing = { way, so, had: null, timer: setTimeout(() => judged(false, "was not done in time"), MEND_WITHIN_MS).unref() };
+  };
+  /** Told of every run's start and end: the run of the ability under test is where the thing has to come from. */
+  const testedBy = (event: SkillEvent) => {
+    if (!testing || event.skill !== testing.so.skill) return;
+    if (event.type === "started") testing.had = carriedNow(testing.way.item);
+    else if (testing.had !== null) judged(carriedNow(testing.way.item) > testing.had, `did not get the ${testing.way.item}`);
+  };
+  const thinkWhy = (way: LetDown, facts: string[]) => {
+    const key = `${way.skill} ${way.kind ?? ""} ${way.item}`;
+    // A fact may be thought again with another thing to do about it, but not a third time.
+    const mayBe = [...new Set(way.tries.filter((t) => !t.gave).flatMap((t) => t.facts))].filter((fact) => way.ruledOut.filter((r) => r.because === fact).length < 2);
+    if (!planner.explain || !mayBe.length || Date.now() - (askedWhy.get(key) ?? 0) < WHY_AGAIN_MS) return;
+    askedWhy.set(key, Date.now());
+    const said = `${way.skill}${way.kind ? ` at ${way.kind}` : ""} gives ${way.item}`;
+    console.log(`  let down: ${said} gave nothing (${facts.join("; ")}); thinking why`);
+    void planner
+      .explain({ way: said, tries: way.tries, abilities: skills.filter((s) => !s.reflexOnly && !s.primitive && !s.risky).map((s) => `${s.name} (${s.description})`), mayBe, ruledOut: way.ruledOut.map((r) => `${r.because}${r.so ? `, and doing ${r.so} about it` : ""}`) })
+      .then((thought) => {
+        const so = thought.so && skills.some((s) => s.name === thought.so!.skill && !s.reflexOnly && !s.risky) ? { skill: thought.so.skill, ...(thought.so.target ? { target: thought.so.target } : {}) } : undefined;
+        const kept = sources.explain(way.item, way.skill, way.kind, { because: thought.because, why: thought.why, ...(so ? { so } : {}) });
+        console.log(`  thought (${kept ? "kept, to be tested" : "not kept: its fact is in no try that gave nothing"}): because "${thought.because}"${so ? `, so ${so.skill}${so.target ? ` (${so.target})` : ""}` : ""} — ${thought.why}`);
+        if (kept && facts.includes(thought.because)) actOn(way, so);
+      })
+      .catch((error: unknown) => console.log(`  thinking why failed: ${error instanceof Error ? error.message : String(error)}`));
+  };
+
+  let lookedAroundAt = -Infinity;
   /** The region whose proposal is starting a skill right now, and the one that started the skill now running. */
   let startingBy: string | undefined;
+  const refractoryTracker = createRefractoryTracker();
+  const currentFingerprint = (): string => {
+    const wsState = workspace.viewFor("arbiter").state;
+    if (wsState && wsState.timestamp > 0) return stateFingerprintOf(wsState);
+    const p = bot.entity?.position;
+    return p ? `${Math.floor(p.x)},${Math.floor(p.y)},${Math.floor(p.z)}|` : "unknown";
+  };
   let runningBy: string | undefined;
   const onEvent = (event: SkillEvent) => {
     // Every event of a run says who started it (the chunks leave out what a reflex did).
@@ -529,9 +796,44 @@ export async function runLoop(server: ServerArgs, brainArgs: BrainArgs): Promise
         }
       }
     }
+    if (event.skill === "tinker" && event.type === "done") {
+      void saveKnownRecipes(recipes, knownRecipesFile(server.name)).catch(() => {});
+    }
+    if (event.skill === "smelt" && event.type === "done") {
+      void saveKnownTransforms(transforms, knownTransformsFile(server.name)).catch(() => {});
+    }
+    if (event.skill === "speak" && (event.type === "started" || event.type === "done")) {
+      lastBodySpokeAt = Math.max(lastBodySpokeAt, event.timestamp);
+    }
+    testedBy(event);
+    // What a run gave is learned as a way to get it, when the skill itself says what it worked on (a thing picked up on the way while doing something else is no way to get it).
+    if (!event.alongside) {
+      const carried: Record<string, number> = {};
+      for (const item of bot.inventory.items()) carried[item.name] = (carried[item.name] ?? 0) + item.count;
+      if (event.type === "started") runBegan = { skill: event.skill, carried };
+      else if (runBegan?.skill === event.skill) {
+        const said = Object.values(event.changes ?? {}).find((v): v is string => typeof v === "string" && isGameName(v));
+        // What the run gave is what the skill says it gave, when it says (`changes.gained`); else all that was gained while it ran.
+        const itsOwn = event.changes?.gained;
+        const got = gained(runBegan.carried, carried).filter((item) => !itsOwn || typeof itsOwn !== "object" || ((itsOwn as Record<string, number>)[item] ?? 0) > 0);
+        // (Told of every finished run, also one that gave nothing: a source is what gives a thing more often than not.)
+        // A run cut short that had already given something (its step was finished by what it gave) is learned from by the kind it was aimed at.
+
+        const aimed = event.type === "interrupted" && got.length ? event.target?.match(/^nearest:(.+)$/)?.[1] : undefined;
+        const kind = said && event.type === "done" ? said : aimed && isGameName(aimed) ? aimed : undefined;
+        if (kind) {
+          const facts = circumstances(bot);
+          const letDown = sources.gave(event.skill, kind, got, facts);
+          // A way that gave nothing: foretold by its explanation, what that says to do is due (and is its test); else it is thought about.
+          for (const way of letDown) way.foretoldBy ? actOn(way, way.foretoldBy.so) : thinkWhy(way, facts);
+        }
+        runBegan = null;
+      }
+    }
     pendingEvents.push(event);
     workspace.addEvent(event);
     persistence.observe(event);
+    refractoryTracker.recordEvent(event, currentFingerprint(), event.timestamp);
     syncAdoptedBase();
     logEvent(event);
   };
@@ -542,6 +844,15 @@ export async function runLoop(server: ServerArgs, brainArgs: BrainArgs): Promise
   // A movement run alongside the main skill is logged, but it is not the bot's "current skill":
   // the brain's regions (rewards, persistence) never see it.
   const onSideEvent = (event: SkillEvent) => {
+    if (event.skill === "tinker" && event.type === "done") {
+      void saveKnownRecipes(recipes, knownRecipesFile(server.name)).catch(() => {});
+    }
+    if (event.skill === "smelt" && event.type === "done") {
+      void saveKnownTransforms(transforms, knownTransformsFile(server.name)).catch(() => {});
+    }
+    if (event.skill === "speak" && (event.type === "started" || event.type === "done")) {
+      lastBodySpokeAt = Math.max(lastBodySpokeAt, event.timestamp);
+    }
     pendingEvents.push(event);
     logEvent(event);
   };
@@ -552,6 +863,8 @@ export async function runLoop(server: ServerArgs, brainArgs: BrainArgs): Promise
   let lastState: State | null = null;
   let lastNeeds: NeedReading[] = [];
   let lastInterrupt = 0;
+  /** Where the body has lately been, for whether it is covering ground. */
+  const trail = createGroundTrail();
   /** The skill that was running when this tick's state was read. */
   let runningAtTick: string | undefined;
   /**
@@ -569,7 +882,8 @@ export async function runLoop(server: ServerArgs, brainArgs: BrainArgs): Promise
     lastReward = reward?.at ?? lastReward;
     // So does a need easing or ground covered: the skill is getting somewhere.
     const needs = needsNow(view, drives);
-    if (lastState && madeProgress(lastState, view.state, lastNeeds, needs)) persistence.progress(now);
+    // (Ground covered is new ground: where the body has not been in the last while, whichever skill took it there.)
+    if (lastState && madeProgress(lastState, view.state, lastNeeds, needs, trail)) persistence.progress(now);
     lastState = view.state;
     lastNeeds = needs;
     // Asleep and undisturbed is the skill working, however long the night: its clock restarts.
@@ -581,7 +895,8 @@ export async function runLoop(server: ServerArgs, brainArgs: BrainArgs): Promise
     lastInterrupt = interrupt?.at ?? lastInterrupt;
     // A hard reflex keeping its own skill going is never stopped by the fright that came with it.
     const savingItself = (view.signals[REFLEX_SIGNAL]?.value ?? 0) >= 1 && "skill" in action;
-    if (!("skill" in action) || action.skill === executor.current()?.skill) return interrupted && !savingItself ? executor.interrupt() : undefined;
+    // (The same skill at another target is another action: it takes the running one's place.)
+    if (!("skill" in action) || isDoing(executor.current(), action)) return interrupted && !savingItself ? executor.interrupt() : undefined;
     // The choice was to keep going with a skill that has finished since the tick began: it is done, not due again.
     if (action.skill === runningAtTick && executor.current() === null) return;
     // A protective reflex cutting a skill short switches it off as a failure, naming the reflex and
@@ -626,7 +941,7 @@ export async function runLoop(server: ServerArgs, brainArgs: BrainArgs): Promise
     regions,
     workspace,
     // The basal ganglia decide what runs alongside too (a contest for each channel of the body).
-    arbiter: createArbiter({ scorebook, personality, patience, persistence, skills, selection, cortex, sameTime: brainArgs.sameTime ?? false, onChoice: striatum.observe }),
+    arbiter: createArbiter({ scorebook, personality: effectivePersonality, patience, persistence, skills, ctx, refractory: refractoryTracker, selection, cortex, sameTime: brainArgs.sameTime ?? false, onChoice: striatum.observe }),
     alongside: { onAction: (action: Action) => ("skill" in action ? executor.startAlongside(action.skill, action.target) : undefined) },
     getState: () => {
       const { x, y, z } = bot.entity.position.floored();
@@ -635,6 +950,13 @@ export async function runLoop(server: ServerArgs, brainArgs: BrainArgs): Promise
       budgetNow = budget();
       const limit = budgetNow.nearby;
       runningAtTick = executor.current()?.skill;
+      const nowMs = Date.now();
+      const storedContainers = Object.entries(chests.entries()).flatMap(([id, rec]) => {
+        const pos = positionOf(bot, id);
+        if (!pos) return [];
+        const trust = focusSettings.sensesVsMemory > 0 ? trustOf(nowMs - rec.seenAt, trustHalfLifeMs) : 1;
+        return trust > 0.05 ? [{ position: { x: pos.x, y: pos.y, z: pos.z }, trust, contents: rec.contents }] : [];
+      });
       const state = encodeState(bot, encoded++, {
         base,
         current: executor.current(),
@@ -648,8 +970,11 @@ export async function runLoop(server: ServerArgs, brainArgs: BrainArgs): Promise
         displaced: posture.displaced(),
         locomotion: (({ moving, pattern, gait, stuck }) => ({ moving, pattern, gait, stuck }))(locomotion.status()),
         senses,
+        storedContainers,
         defence: threats.assess,
-        memory: feelingNear(memory, { x, y, z, dimension: bot.game.dimension }, Date.now()),
+        // With a social sense, each player is known by what they are to this bot (its bond with them).
+        ...(tpj.enabled > 0 ? { relationOf: (name: string | undefined) => whoIs(name, nowMs) } : {}),
+        memory: feelingNear(memory, { x, y, z, dimension: bot.game.dimension }, nowMs),
       });
       const { nearby } = state.data as unknown as MinecraftStateData;
       if (!base.chest) {
@@ -673,12 +998,60 @@ export async function runLoop(server: ServerArgs, brainArgs: BrainArgs): Promise
         }
       }
       if (!base.bed && Array.isArray(bot.registry?.blocksArray) && typeof bot.world?.getBlockStateId === "function") {
+        if (nowMs - lastPeerBedRefreshMs > 5_000) {
+          lastPeerBedRefreshMs = nowMs;
+          void loadPeerClaimedBeds(baseFileFor(server.name))
+            .then((beds) => {
+              peerClaimedBeds = beds;
+            })
+            .catch(() => {});
+        }
         for (const pos of scanBlocks(bot, (name) => name.endsWith("_bed"), USEFUL_BLOCK_RADIUS, 8)) {
           if (pos.distanceTo(bot.entity.position) <= 2 || sightOf(bot, pos.offset(0.5, 0.5, 0.5)).seen) {
-            base.bed = pos;
-            base.camp ??= pos;
+            const head = bedHeadOf(bot, pos);
+            if (isBedOccupied(bot, head) || peerClaimedBeds.some((p) => sameBed(bot, head, p))) continue;
+            base.bed = head;
+            base.camp ??= head;
             namePlaces();
             break;
+          }
+        }
+      }
+      const hasNearTable = nearby.blocks.some((b) => b.type === "crafting_table" && b.dist <= 10);
+      const hasNearHeat = nearby.blocks.some(
+        (b) => (b.type === "campfire" || b.type === "soul_campfire" || b.type === "furnace" || b.type === "smoker" || b.type === "blast_furnace") && b.dist <= 10,
+      );
+      for (const peer of nearby.players) {
+        if (peer.seen === true && peer.dist <= 8 && peer.name && peer.heldItem) {
+          const observedItem = peer.heldItem;
+          const peerName = peer.name;
+          if (!recipes.has(observedItem)) {
+            void loadKnownRecipes(knownRecipesFile(peerName))
+              .then((peerBook) => {
+                const peerRec = peerBook.get(observedItem);
+                if (!peerRec || (peerRec.size === 3 && !hasNearTable)) return;
+                if (recipes.record({ ...peerRec, learnedBy: "observed", discoveredAt: Date.now() })) {
+                  console.log(`    imitation: learned ${peerRec.size}x${peerRec.size} recipe for ${observedItem} by watching ${peerName}`);
+                  return saveKnownRecipes(recipes, knownRecipesFile(server.name));
+                }
+              })
+              .catch(() => {});
+          }
+          if (hasNearHeat && transforms.forOutput(observedItem).length === 0) {
+            void loadKnownTransforms(knownTransformsFile(peerName))
+              .then((peerTBook) => {
+                const matches = peerTBook.forOutput(observedItem);
+                if (matches.length === 0) return;
+                let added = false;
+                for (const m of matches) {
+                  if (transforms.record({ ...m, learnedBy: "observed", discoveredAt: Date.now() })) {
+                    added = true;
+                    console.log(`    imitation: learned ${m.station} transform ${m.input}->${m.output} by watching ${peerName}`);
+                  }
+                }
+                if (added) return saveKnownTransforms(transforms, knownTransformsFile(server.name));
+              })
+              .catch(() => {});
           }
         }
       }
@@ -687,6 +1060,8 @@ export async function runLoop(server: ServerArgs, brainArgs: BrainArgs): Promise
         const hitLimit = [nearby.hazards, nearby.mobs, nearby.blocks, nearby.players].some((list) => list.length >= limit);
         swamped = attention.report(hitLimit, Date.now()) ?? swamped;
       }
+      // (What this state shows is known before anything reads it.)
+      known.add(namesIn(state));
       return state;
     },
     // Alarm shortens the time between ticks, down to the fastest the loop allows.
@@ -696,6 +1071,30 @@ export async function runLoop(server: ServerArgs, brainArgs: BrainArgs): Promise
     isSignificantChange,
     logger: {
       log(entry: TickLog) {
+        mirrorLearner.observe(view);
+        if (view.language?.comprehended?.length) {
+          integrateComprehendedClaims(
+            view.language.comprehended,
+            {
+              dimension: bot.game.dimension,
+              selfY: Math.round(bot.entity.position.y),
+              selfName: server.name,
+              bonds,
+              ...(map ? { map } : {}),
+            },
+            processedClaimKeys,
+          );
+        }
+        bonds.expirePromises(Date.now());
+        for (const v of map?.consumeVerifiedReports?.() ?? []) {
+          bonds.recordEpistemicCheck(v.informant, v.verified, Date.now());
+        }
+        // Whatever the body has met is known from then on, by the game's own name for it.
+        const around = entry.state.timestamp - lookedAroundAt >= 2000 ? ((lookedAroundAt = entry.state.timestamp), blockNamesAround(bot)) : [];
+        const stored = Object.values(believedChests.entries()).flatMap((rec) => Object.keys(rec.contents));
+        const made = recipes.list().flatMap((r) => [r.output, ...Object.keys(r.ingredients)]);
+        const met = known.add([...namesIn(entry.state), ...around, ...stored, ...made]);
+        if (met.length) console.log(`  came to know of: ${met.join(", ")}`);
         const seen = firstSeen(entry.state);
         const overruled = overruledDefence(entry);
         const before = diedDefending;
@@ -729,6 +1128,8 @@ export async function runLoop(server: ServerArgs, brainArgs: BrainArgs): Promise
       saveNotes(notes, notesFile(server.name)),
       saveChains(chains, chainsFile(server.name)),
       saveSteps(stepRecord, stepsFile(server.name)),
+      saveKnown(known, knownFile(server.name)),
+      saveSources(sources, sourcesFile(server.name)),
       saveLearnedSkills(learnedStore.entries(), learnedSkillsFile(server.name)),
       saveBody({ sleptAtAge: sleepClock.sleptAtAge() }, bodyFile(server.name)),
       saveMemories(memory, memoriesFile(server.name)),
@@ -736,6 +1137,10 @@ export async function runLoop(server: ServerArgs, brainArgs: BrainArgs): Promise
       saveModels(models, modelsFile(server.name)),
       saveBonds(bonds, bondsFile(server.name)),
       saveLexicon(lexicon, lexiconFile(server.name)),
+      saveKnownRecipes(recipes, knownRecipesFile(server.name)),
+      saveKnownTransforms(transforms, knownTransformsFile(server.name)),
+      saveBallistics(ballistics, ballisticsFile(server.name)),
+      ...(saveTrackExtras ? [saveTrackExtras()] : []),
       ...(map ? [saveMap(map, mapFile(server.name))] : []),
     ]).catch((error) => console.error(`Could not save what the bot learned: ${error}`));
   };

@@ -115,4 +115,51 @@ describe("Base, base-store, setupBase and wilderness skills", () => {
     expect(gatherAtHearth.canRun(wildCtx)).toBe(false);
     expect(shareFood.canRun(wildCtx)).toBe(false);
   });
+
+  it("normalizes 2-block bed halves and prevents a second bot from claiming the foot half of a campmate's bed", async () => {
+    const propsByPos = new Map<string, Record<string, unknown>>([
+      ["-8,68,14", { part: "head", facing: "north", occupied: false }],
+      ["-8,68,15", { part: "foot", facing: "north", occupied: false }],
+    ]);
+    const makeCampBot = (extraBed = false) => {
+      if (extraBed) {
+        propsByPos.set("-6,68,14", { part: "head", facing: "north", occupied: false });
+        propsByPos.set("-6,68,15", { part: "foot", facing: "north", occupied: false });
+      }
+      const blocks: Record<string, string> = {
+        "-8,68,16": "chest",
+        "-8,68,14": "red_bed",
+        "-8,68,15": "red_bed",
+        ...(extraBed ? { "-6,68,14": "red_bed", "-6,68,15": "red_bed" } : {}),
+      };
+      const fb = fakeBot({ blocks });
+      fb.state.entity.position = new Vec3(-8, 68, 17);
+      const origBlockAt = fb.state.blockAt;
+      fb.state.blockAt = (pos: Vec3) => {
+        const b = origBlockAt(pos);
+        const p = propsByPos.get(`${b.position.x},${b.position.y},${b.position.z}`);
+        return p ? ({ ...b, getProperties: () => p } as typeof b) : b;
+      };
+      Object.assign(fb.state, { waitForChunksToLoad: async () => {} });
+      installRaycast(fb.bot, fb.state);
+      return fb;
+    };
+
+    const alphaFile = join(dir, "Alpha", "base.json");
+    const betaFile = join(dir, "Beta", "base.json");
+
+    const alpha = makeCampBot(false);
+    const alphaBase = await setupBase(alpha.bot, alphaFile);
+    expect(alphaBase.bed).toEqual(new Vec3(-8, 68, 14));
+
+    // Only 1 bed exists (2 blocks: z=14 head, z=15 foot): Beta must NOT claim Alpha's foot block!
+    const betaSingle = makeCampBot(false);
+    const betaBaseSingle = await setupBase(betaSingle.bot, betaFile);
+    expect(betaBaseSingle.bed).toBeNull();
+
+    // When a 2nd bed exists at x=-6, Beta skips Alpha's bed and claims the 2nd bed's head!
+    const betaDual = makeCampBot(true);
+    const betaBaseDual = await setupBase(betaDual.bot, betaFile);
+    expect(betaBaseDual.bed).toEqual(new Vec3(-6, 68, 14));
+  });
 });

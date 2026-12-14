@@ -18,7 +18,7 @@ export interface CortexSettings {
   chunks: number;
   /** How much of what the bot has learned the planner is shown, under "What you have learned:" (0: none of it, and the planner is told nothing of it). */
   worth: number;
-  /** How readily a plan the check thinks poor is sent back to the planner for one second try (0: none is, and the check goes by the skills' own records alone). */
+  /** How readily a plan the check thinks poor is sent back to the planner for one second try (0: only a plan that is plainly wrong whatever has been learned is: a condition nobody can read, a first step that cannot start, a skill that cannot bring its own "done when" about). */
   check: number;
   /** The goal stack: how many goals there may be at once (1 + 2 x this) and how long one set aside is kept (this x ten minutes). 0: no goal is set aside, and the forced retreat wipes the goal as before. */
   stack: number;
@@ -26,12 +26,14 @@ export interface CortexSettings {
   veto: number;
   /** Above 0: the planner's situation report includes target ids, nearby blocks, players and sounds, and everything the thalamus's view passes without the 5-item cap (0: the plain report as before). */
   situation: number;
+  /** Commitment: how long a plan is given to act before the planner is asked again, as a share of the full rest (5 s after an answer that got no step finished, doubling for each in a row up to 80 s). 0: it is asked whenever it is wanted, as before. */
+  commit: number;
 }
 
 /** (The parts of the prefrontal extension start at 0 until their live checks pass.) */
-export const DEFAULT_CORTEX: CortexSettings = { motor: 1, conditions: 1, holdBack: 1, goalGate: 1, sensory: 1, notes: 1, chunks: 1, worth: 0, check: 0, stack: 0, veto: 0, situation: 0 };
+export const DEFAULT_CORTEX: CortexSettings = { motor: 1, conditions: 1, holdBack: 1, goalGate: 1, sensory: 1, notes: 1, chunks: 1, worth: 0, check: 0, stack: 0, veto: 0, situation: 0, commit: 1 };
 /** Every part off: the cortex as it was with two areas. */
-export const NO_CORTEX: CortexSettings = { motor: 0, conditions: 0, holdBack: 0, goalGate: 0, sensory: 0, notes: 0, chunks: 0, worth: 0, check: 0, stack: 0, veto: 0, situation: 0 };
+export const NO_CORTEX: CortexSettings = { motor: 0, conditions: 0, holdBack: 0, goalGate: 0, sensory: 0, notes: 0, chunks: 0, worth: 0, check: 0, stack: 0, veto: 0, situation: 0, commit: 0 };
 
 /** What is wrong with the settings, or null. */
 export function cortexProblem(settings: CortexSettings): string | null {

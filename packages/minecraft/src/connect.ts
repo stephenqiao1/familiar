@@ -1,6 +1,7 @@
 import mineflayer, { type Bot } from "mineflayer";
 import { pathfinder } from "mineflayer-pathfinder";
 import { rememberDamageTypes } from "./body-events.js";
+import { installVehicleProprioception } from "./locomotion/vehicle.js";
 
 export interface ConnectOptions {
   host: string;
@@ -15,6 +16,7 @@ export function connect({ host, port, username }: ConnectOptions): Promise<Bot> 
   const bot = mineflayer.createBot({ host, port, username, hideErrors: true });
   bot.loadPlugin(pathfinder);
   rememberDamageTypes(bot);
+  installVehicleProprioception(bot);
 
   return new Promise((resolve, reject) => {
     const fail = (message: string) => {

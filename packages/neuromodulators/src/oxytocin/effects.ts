@@ -4,7 +4,7 @@ export const SYNCHRONY_SIGNAL = "synchrony";
 /** Trust threshold above which an individual counts as a bonded in-group campmate. */
 export const TRUSTED_THRESHOLD = 0.4;
 /** Trust below which an individual counts as a distrusted out-group / rival. */
-const DISTRUST_THRESHOLD = 0.2;
+export const DISTRUST_THRESHOLD = 0.2;
 
 /**
  * Parochial vigilance multiplier (De Dreu et al. 2010):

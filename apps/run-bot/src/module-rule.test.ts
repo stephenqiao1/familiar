@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { doorwayViolations, embodimentRuleViolations, moduleRuleViolations, regionRuleViolations, travelViolations } from "../scripts/skill-check/module-rule.ts";
+import {
+  doorwayViolations,
+  embodimentRuleViolations,
+  moduleRuleViolations,
+  regionRuleViolations,
+  trackIsolationViolations,
+  travelViolations,
+} from "../scripts/skill-check/module-rule.ts";
 
 describe("the module rules", () => {
   it("no game-agnostic package imports Minecraft code", () => {
@@ -34,5 +41,9 @@ describe("the module rules", () => {
     expect(found).toHaveLength(2);
     expect(found[0]).toMatch(/bad-travel\.ts:\d+: bot\.pathfinder\.setGoal\(goal\);/);
     expect(found[1]).toMatch(/bad-travel\.ts:\d+: holdKey\(bot, "forward", true\);/);
+  });
+
+  it("isolates tracks: substrate never imports tracks, and emergent never imports staged", () => {
+    expect(trackIsolationViolations()).toEqual([]);
   });
 });

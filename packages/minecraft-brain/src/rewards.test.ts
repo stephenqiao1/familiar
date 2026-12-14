@@ -3,8 +3,8 @@ import type { Reward, RewardRule } from "@familiar/neuromodulators";
 import { describe, expect, it } from "vitest";
 import type { MinecraftStateData } from "@familiar/minecraft";
 import { fakeState, type StatePatch } from "./state.test-helper.js";
-import { danger, foodBar, foodStock, health, nightLight, playerNeeds, tools, torches } from "./needs.js";
-import { curiosity, died, playerRewards, newLife, skillFailed, sleptThroughNight, toolTierUpgraded } from "./rewards.js";
+import { danger, exposure, foodBar, foodStock, health, nightLight, playerNeeds, tools, torches } from "./needs.js";
+import { curiosity, died, forageSucceeded, playerRewards, newLife, recipeDiscovered, skillFailed, sleptThroughNight, toolTierUpgraded, transformDiscovered } from "./rewards.js";
 import { createNoveltyMemory, needChangeReward } from "@familiar/neuromodulators";
 import { readNeeds, type Need } from "@familiar/region-hypothalamus";
 import type { State } from "@familiar/contracts";
@@ -188,5 +188,48 @@ describe("player rewards", () => {
         [event("craft_item", "done")],
       ),
     ).toEqual({ amount: 0.25, reason: "upgraded pickaxe to stone", skill: "craft_item" });
+  });
+
+  it("rewards discovering new recipes via tinker on curiosity", () => {
+    expect(check(recipeDiscovered, {}, {}, [{ skill: "tinker", type: "done", timestamp: 0, changes: { discovered: [], tried: 3 } }])).toBeNull();
+    expect(
+      check(recipeDiscovered, {}, {}, [
+        { skill: "tinker", type: "done", timestamp: 0, changes: { discovered: ["oak_planks", "stick"], tried: 2 } },
+      ]),
+    ).toEqual({ amount: 0.7, reason: "discovered recipe for oak_planks, stick", skill: "tinker" });
+  });
+
+  it("rewards locating unseen prey or wild spoor via forage", () => {
+    expect(check(forageSucceeded, {}, {}, [{ skill: "forage", type: "done", timestamp: 0, changes: { cue: "acoustic_stalk" } }])).toBeNull();
+    expect(
+      check(forageSucceeded, {}, {}, [
+        { skill: "forage", type: "done", timestamp: 0, changes: { cue: "acoustic_stalk", spotted: "cow" } },
+      ]),
+    ).toEqual({ amount: 0.2, reason: "tracked and spotted cow", skill: "forage" });
+  });
+
+  it("rewards discovering thermal transformations via smelt and pays progressive exposure relief as shelter walls/roof are built", () => {
+    expect(
+      check(transformDiscovered, {}, {}, [
+        { skill: "smelt", type: "done", timestamp: 0, changes: { smelted: "charcoal", discoveredTransforms: ["charcoal"] } },
+      ]),
+    ).toEqual({ amount: 0.35, reason: "discovered thermal transform for charcoal", skill: "smelt" });
+
+    // Clear warm day -> exposure is inactive (`null`).
+    expect(check(exposure, { self: { enclosed: false } }, { self: { enclosed: true, shelterCover: 1 } })).toBeNull();
+
+    // Night or rain -> adding windbreak walls (`0 -> 0.6`) and overhead roof (`0.6 -> 1.0`) each pay positive dopamine!
+    const wallGain = check(
+      exposure,
+      { time: { isNight: true }, self: { enclosed: false } },
+      { time: { isNight: true }, self: { enclosed: false, shelterCover: 0.6 } },
+    );
+    const roofGain = check(
+      exposure,
+      { time: { isNight: true }, self: { enclosed: false, shelterCover: 0.6 } },
+      { time: { isNight: true }, self: { enclosed: true, shelterCover: 1 } },
+    );
+    expect(wallGain?.amount).toBeGreaterThan(0.35);
+    expect(roofGain?.amount).toBeGreaterThan(0.05);
   });
 });

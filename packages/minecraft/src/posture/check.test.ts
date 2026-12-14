@@ -33,6 +33,13 @@ describe("unsteadyReason: breaking", () => {
     expect(unsteadyReason(world({ "0,62,0": "magma_block" }), dig(0, 63, 0))).toBe("would drop me onto magma_block");
   });
 
+  it("refuses digging straight down inside a 1x1 pit where dropping would leave zero step-up exits", () => {
+    // Bot already stands 1 block down at (0,63,0) surrounded by stone walls on all 4 sides at y=63;
+    // digging (0,62,0) would drop it to y=62 (2 blocks below the y=64 rim) with no 1-block step-up exit!
+    const pitWorld = world({ "0,63,0": "air" }, [0, 63, 0], 63);
+    expect(unsteadyReason(pitWorld, dig(0, 62, 0))).toBe("would trap me in a pit");
+  });
+
   it("refuses a block with lava or water against it", () => {
     expect(unsteadyReason(world({ "3,64,0": "stone", "3,65,0": "lava" }), dig(3, 64, 0))).toBe("would let lava in");
     expect(unsteadyReason(world({ "3,64,0": "stone", "4,64,0": "water" }), dig(3, 64, 0))).toBe("would let water in");

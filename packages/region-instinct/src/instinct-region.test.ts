@@ -110,4 +110,25 @@ describe("createInstinctArea", () => {
     await area!.run(store.viewFor("instinct"), signal);
     expect(told).toEqual([{ goal: { text: "find iron" } }]);
   });
+
+  it("short-circuits rest-only action menus without calling the engine", async () => {
+    let called = 0;
+    const countingEngine: DecisionEngine = {
+      name: "counting",
+      decide: async () => {
+        called++;
+        return answers;
+      },
+    };
+    const restOnly: Question[] = [{ kind: "choice", id: "next_action", prompt: "?", options: ["idle"] }];
+    const region = createInstinctRegion({
+      engine: countingEngine,
+      questions: () => restOnly,
+      rests: (skill) => skill === "idle",
+    });
+    const out = await region.run(createWorkspace().viewFor("instinct"), signal);
+    expect(called).toBe(0);
+    expect(out.proposals).toEqual([]);
+    expect(out.trace).toMatchObject({ skipped: "rest-only menu", options: ["idle"] });
+  });
 });

@@ -221,7 +221,7 @@
       "size": 1,
       "detail": 1,
       "limits": {
-        "instinct": 1500,
+        "instinct": 2000,
         "prefrontal": 4000
       }
     },
@@ -338,7 +338,7 @@
       "size": 1,
       "detail": 1,
       "limits": {
-        "instinct": 1500,
+        "instinct": 2000,
         "prefrontal": 4000
       }
     }

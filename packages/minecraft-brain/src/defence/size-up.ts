@@ -49,6 +49,8 @@ export interface ThreatFacts {
   due?: boolean;
   /** How much harm the amygdala says this kind predicts here and now, if it was asked. */
   harm?: number;
+  /** Effective pursuit persistence (0 to 1, learned + current encounter): scales safe disengagement distance. */
+  pursuit?: number;
   beatable: boolean;
 }
 
@@ -58,6 +60,8 @@ export interface ThreatView extends Threat {
   shoots: boolean;
   /** How much harm the amygdala says this kind predicts here and now, if it was asked. */
   harm?: number;
+  /** Effective pursuit persistence (0 to 1, learned + current encounter): scales safe disengagement distance. */
+  pursuit?: number;
   /** How it was judged to have noticed, or null. */
   noticedBy: "approach" | "facing" | "hurt" | "struck" | "lately" | null;
 }
@@ -103,7 +107,7 @@ export function sizeUp(facts: ThreatFacts, bravery: number, flightStrength = 1, 
           : "possible";
   // Coming only on a guess at its reach (not looming, and it has not hurt the bot lately, which would settle it): to be watched, not yet run from.
   const settling = facts.settling === true && stage === "coming" && !facts.looming && !hurtLately;
-  return { id, kind, dist, stage, noticed, canReach, escapable, danger: round(danger), beatable, flightDistance: round(flight), seen, shoots, noticedBy, ...(facts.harm === undefined ? {} : { harm: round(facts.harm) }), ...(settling ? { settling } : {}) };
+  return { id, kind, dist, stage, noticed, canReach, escapable, danger: round(danger), beatable, flightDistance: round(flight), seen, shoots, noticedBy, ...(facts.harm === undefined ? {} : { harm: round(facts.harm) }), ...(facts.pursuit === undefined ? {} : { pursuit: round(facts.pursuit) }), ...(settling ? { settling } : {}) };
 }
 
 const round = (n: number) => Math.round(n * 100) / 100;

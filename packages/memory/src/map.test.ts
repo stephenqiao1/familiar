@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createMap, type CellNow, type MapStore } from "./map.js";
-import { nearestCell, routeThrough } from "./map-route.js";
+import { bestPatchesForKinds, nearestCell, routeThrough } from "./map-route.js";
 import { previewRoute, replayBackward, replayInOrder } from "./map-replay.js";
 import { createTrail } from "./trail.js";
 
@@ -224,5 +224,27 @@ describe("replay", () => {
     expect(trail.sinceRest()).toEqual(["a", "b", "c"]);
     trail.clearRest();
     expect(trail.sinceRest()).toEqual([]);
+  });
+});
+
+describe("hunting grounds (bestPatchesForKinds)", () => {
+  it("ranks reachable unfeared cells where prey or berries were seen, skipping the current cell and feared cells", () => {
+    const map = createMap();
+    const end = walk(map, [
+      cell(0),
+      cell(1),
+      cell(2, { seen: { cow: 2, sweet_berry_bush: 1 } }),
+      cell(3, { seen: { pig: 5 } }),
+      cell(4, { seen: { sheep: 1 } }),
+    ]);
+    // Mark cell 3 (`pig: 5`) as feared (`harm = 0.8 >= FEARED_CELL`)
+    map.mark("w:3,0", "harm", 0.8);
+
+    const patches = bestPatchesForKinds(map, { x: 0, y: 64, z: 0 }, ["cow", "pig", "sheep", "sweet_berry_bush"], end, {
+      fromCellKey: "w:0,0",
+    });
+    expect(patches.map((p) => p.key)).toEqual(["w:2,0", "w:4,0"]);
+    expect(patches[0]!.kinds).toEqual({ cow: 2, sweet_berry_bush: 1 });
+    expect(patches[0]!.score).toBeGreaterThan(patches[1]!.score);
   });
 });

@@ -12,6 +12,8 @@ export interface InstinctOptions {
   toProposals?(answers: Answer[], ws: Workspace): Proposal[];
   /** True to skip this tick without asking the engine (e.g. while asleep). Default: never. */
   paused?(ws: Workspace): boolean;
+  /** Optional: true for non-motor rest skills (e.g. `idle` with `parts: []`). When the action menu contains only rest, skips the engine call and emits no proposals so subcortical drives can act unopposed. */
+  rests?(skill: string): boolean;
   /** Default: "instinct". */
   name?: string;
   /** Default: 1. */
@@ -54,12 +56,33 @@ async function ask(options: InstinctOptions, ws: Workspace, feedback?: Feedback 
   const { engine, questions, toProposals = (answers) => actionProposal(answers), name = "instinct" } = options;
   if (options.paused?.(ws)) return { proposals: [], trace: { paused: true } };
   const asked = questions(ws, feedback);
+  const actionQ = asked.find((q) => q.kind === "choice" && q.id === ACTION_QUESTION_ID);
+  if (options.rests && actionQ?.kind === "choice" && actionQ.options.length > 0 && actionQ.options.every((s) => options.rests!(s))) {
+    return { proposals: [], trace: { skipped: "rest-only menu", options: actionQ.options } };
+  }
   const started = performance.now();
   // The engine is shown what this reader is told (the thalamus's view), not the full state.
   const answers = await engine.decide(ws.view(name), asked, signal);
   const engineMs = engine.lastTiming?.()?.totalMs ?? performance.now() - started;
   shareSignals(ws, asked, answers);
-  return { proposals: toProposals(answers, ws), trace: { engine: engine.name, engineMs, questions: asked, answers } };
+  return { proposals: seconding(toProposals(answers, ws), feedback?.inHand), trace: { engine: engine.name, engineMs, questions: asked, answers } };
+}
+
+/**
+ * The proposals, with any that choose the skill the area above has in hand turned into that very
+ * action: the area below seconds what is being done and does not do its own version of it (the
+ * same skill at another target would cut the one in hand short, tick after tick). A choice of
+ * another skill stands as it is.
+ */
+export function seconding(proposals: Proposal[], inHand: Feedback["inHand"]): Proposal[] {
+  if (!inHand) return proposals;
+  const out: Proposal[] = [];
+  for (const p of proposals) {
+    const same = "skill" in p.action && p.action.skill === inHand.skill;
+    if (same && out.some((o) => "skill" in o.action && o.action.skill === inHand.skill)) continue;
+    out.push(same ? { ...p, action: { ...inHand }, reason: `${p.reason}; seconding what is in hand` } : p);
+  }
+  return out;
 }
 
 export interface ActionProposalOptions {

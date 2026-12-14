@@ -60,6 +60,8 @@ export function createSizes(): Sizes {
 const EVERY_TIME: Sizes = { of: (_key, measure) => measure(), next: () => {} };
 /** The brief form of a nearby thing: what it is, how far and which way. (A mob keeps the two flags its shape requires.) */
 const brief = <T extends { id: string; type: string; dist: number; bearing?: unknown }>(t: T) => ({ id: t.id, type: t.type, dist: t.dist, ...(t.bearing === undefined ? {} : { bearing: t.bearing }) });
+/** A person in brief keeps their name: who it is, is the point of telling of them. */
+const briefPerson = <T extends { id: string; type: string; dist: number; bearing?: unknown; name?: string }>(p: T) => ({ ...brief(p), ...(p.name === undefined ? {} : { name: p.name }) });
 const briefMob = (m: Mob): Mob => ({ ...brief(m), hostile: m.hostile, reachable: m.reachable }) as Mob;
 const soundId = (h: Near["heard"][number]) => `sound:${h.type}@${h.position.x},${h.position.y},${h.position.z}`;
 
@@ -85,7 +87,7 @@ export function splitState(state: State, sizes: Sizes = EVERY_TIME): Split {
     const threat = threats.get(m.id);
     lists[threat || m.hostile ? "threats" : "creatures"].push({ id: m.id, kind: m.type, dist: m.dist, ...fresh(m.id), threat: threat ? (PRESSING[threat.stage] ?? IN_VIEW) : m.hostile ? IN_VIEW : 0, cost: { full: full(m.id, m) + extras(m.id), brief: short(m.id, () => briefMob(m)) } });
   }
-  for (const p of nearby.players) lists.players.push({ id: p.id, kind: p.type, dist: p.dist, ...fresh(p.id), cost: { full: full(p.id, p) + extras(p.id), brief: short(p.id, () => brief(p)) } });
+  for (const p of nearby.players) lists.players.push({ id: p.id, kind: p.type, dist: p.dist, ...fresh(p.id), cost: { full: full(p.id, p) + extras(p.id), brief: short(p.id, () => briefPerson(p)) } });
   for (const b of nearby.blocks) lists.things.push({ id: b.id, kind: b.type, dist: b.dist, ...fresh(b.id), cost: { full: full(b.id, b) + extras(b.id), brief: short(b.id, () => brief(b)) } });
   for (const h of nearby.hazards) lists.hazards.push({ id: h.id, kind: h.type, dist: h.dist, vital: h.dist <= HAZARD_WITHIN, cost: { full: full(h.id, h), brief: full(h.id, h) } });
   for (const h of nearby.heard) lists.sounds.push({ id: soundId(h), kind: h.type, dist: h.dist, place: placeOfThing(data, h.bearing.angle, h.dist), ...((h.msAgo ?? 0) <= NEW_SOUND_MS ? { fresh: true } : {}), cost: { full: size(h), brief: size(h) } });
@@ -107,7 +109,7 @@ function assemble(state: State, data: MinecraftStateData, forms: ReadonlyMap<str
     hazards: kept(nearby.hazards, (h) => h),
     mobs: kept(nearby.mobs, briefMob),
     blocks: kept(nearby.blocks, (b) => brief(b) as typeof b),
-    players: kept(nearby.players, (p) => brief(p) as typeof p),
+    players: kept(nearby.players, (p) => briefPerson(p) as typeof p),
     // That a listed thing is news goes with its full form; a change on no list is its own item.
     sudden: nearby.sudden.filter((s) => (listed.has(s.id) ? form(s.id) === "full" : form(s.id) !== "counted")),
     heard: nearby.heard.filter((h) => form(soundId(h)) !== "counted"),

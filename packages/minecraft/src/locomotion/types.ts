@@ -3,7 +3,7 @@ import type { Vec3 } from "vec3";
 import type { Entity } from "../mc-types.js";
 
 /** A way of moving, chosen from what the body senses. `dash` is the straight-line run an urgent journey uses on land. */
-export type PatternName = "walk" | "swim" | "dash";
+export type PatternName = "walk" | "swim" | "dash" | "boat";
 /** How fast the legs go: walking, sprinting on straight stretches, or sprinting whenever the game allows. */
 export type Gait = "walk" | "jog" | "sprint";
 

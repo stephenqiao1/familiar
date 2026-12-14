@@ -22,8 +22,17 @@ export interface StuckSpots {
    * has moved enough that a route planned before would no longer go round it.
    */
   area(name: string, centre: { x: number; y: number; z: number }, radius: number, ms: number, now: number): boolean;
-  /** Whether a position is on a spot being avoided. */
-  avoid(pos: { x: number; y: number; z: number }, now: number): boolean;
+  /**
+   * Whether a position is on a spot being avoided. `ends`: where the body is and where the journey
+   * is going. An area that holds either is not avoided: there is no going round the place one is
+   * in or bound for (the choice to go there was made above), and counting it only hides the way.
+   * "through": no area is avoided at all (no way round was found: going round is a wish, not a wall).
+   */
+  avoid(pos: { x: number; y: number; z: number }, now: number, ends?: readonly ({ x: number; y: number; z: number } | null)[] | "through"): boolean;
+  /** Whether any area is being kept clear of right now. */
+  hasAreas(now: number): boolean;
+  /** What is being avoided right now, in a few words (for the log). */
+  describe(now: number): string;
   /** Forgets every mark and failure. */
   clear(): void;
 }
@@ -50,12 +59,18 @@ export function createStuckSpots(): StuckSpots {
       areas.set(name, { centre: at, radius, until: now + ms });
       return !was || was.until <= now || was.centre.distanceTo(at) >= AREA_MOVED;
     },
-    avoid(pos, now) {
+    avoid(pos, now, ends = []) {
       marked = marked.filter((m) => m.until > now);
       for (const [name, a] of areas) if (a.until <= now) areas.delete(name);
       if (marked.some((m) => near(pos, m.pos, AVOID_RADIUS))) return true;
-      for (const a of areas.values()) if (near(pos, a.centre, a.radius)) return true;
+      if (ends === "through") return false;
+      for (const a of areas.values()) if (near(pos, a.centre, a.radius) && !ends.some((end) => end !== null && near(end, a.centre, a.radius))) return true;
       return false;
+    },
+    hasAreas: (now) => [...areas.values()].some((a) => a.until > now),
+    describe(now) {
+      const live = [...areas].filter(([, a]) => a.until > now).map(([name, a]) => `${name} (${a.radius} round ${a.centre.floored()})`);
+      return `${marked.filter((m) => m.until > now).length} spots${live.length ? `, areas: ${live.join(", ")}` : ", no areas"}`;
     },
     clear() {
       failures = [];

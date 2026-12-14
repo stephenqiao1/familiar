@@ -1,8 +1,9 @@
 import { DEFAULT_CORTEX, type CortexSettings } from "@familiar/neocortex";
-import type { Choice, SelectionSettings } from "@familiar/basal-ganglia";
+import type { Choice, RefractoryTracker, SelectionSettings } from "@familiar/basal-ganglia";
 import type { Candidate, Skill, State, Workspace } from "@familiar/contracts";
 import { thingsInView } from "./cues.js";
 import { needsNow } from "./needs.js";
+import { minecraftDataOf } from "./read-state.js";
 import { situationOf } from "./situation-labels.js";
 import {
   aimAt,
@@ -46,8 +47,29 @@ export interface SelectionParts<Ctx> {
   cortex?: CortexSettings;
   /** Told what each choice came to (the striatum). Default: nobody. */
   onChoice?(choice: Choice, ws: Workspace): void;
+  /** Live skill execution context: when supplied, Basal Ganglia gates out proposals whose `skill.canRun(ctx, target)` is false. */
+  ctx?: Ctx;
+  /** Biological refractory tracker: when supplied, inhibits fast zero-progress failure loops at the same physical state. */
+  refractory?: RefractoryTracker;
   /** The time, for what goes by the clock (the stay bonus, the wait after giving up). Default: the wall clock. A replay passes the recorded time. */
   now?(): number;
+}
+
+/**
+ * Coarse physical state fingerprint (`4×2×4` spatial cell + sorted non-zero inventory)
+ * used by the Basal Ganglia refractory gate so 1-block pathfinding jitter doesn't prematurely
+ * reset inhibition, while moving out of the cell or changing inventory lifts it immediately.
+ */
+export function stateFingerprintOf(state: State): string {
+  const data = minecraftDataOf(state);
+  if (!data?.self) return "unknown";
+  const { x, y, z } = data.self.position;
+  const inv = Object.entries(data.self.inventory ?? {})
+    .filter(([, n]) => n > 0)
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    .map(([k, n]) => `${k}:${n}`)
+    .join(",");
+  return `${Math.floor(x / 4)},${Math.floor(y / 2)},${Math.floor(z / 4)}|${inv}`;
 }
 
 /** The current patience, or the bot's resting level when the serotonin region is off. */

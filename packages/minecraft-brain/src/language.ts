@@ -1,14 +1,19 @@
-import type { LanguageReading, State, Workspace } from "@familiar/contracts";
+import type { LanguageReading, MeaningFrame, State, Workspace } from "@familiar/contracts";
+import type { MapStore } from "@familiar/memory";
 import { INNATE_BAD_FOODS, type MinecraftStateData, type Nearby, type Sighted } from "@familiar/minecraft";
 import type { BondStore } from "@familiar/neuromodulators";
-import type {
-  BrocaPeer,
-  HeardUtteranceInput,
-  LanguageInput,
-  LanguageRegionOptions,
-  PerceivedReferent,
+import {
+  formatDisplacedOffset,
+  spokenName,
+  type BrocaPeer,
+  type DisplacedSpeechPlan,
+  type HeardUtteranceInput,
+  type LanguageInput,
+  type LanguageRegionOptions,
+  type PerceivedReferent,
 } from "@familiar/region-language";
 import { asleep } from "./focus.js";
+import { cellKey } from "./place.js";
 import { isPerceived, minecraftDataOf, sightedOf } from "./read-state.js";
 
 const EARSHOT_BLOCKS = 24;
@@ -151,11 +156,203 @@ function surplusFoodOf(self: MinecraftStateData["self"]): { kind: string; count:
   return best;
 }
 
+export interface PlayerLanguageExtras {
+  map?: Pick<MapStore, "cells" | "seenIn">;
+  /** Timestamp of the most recent body `speak` event (including `alongside` head-channel speech). */
+  lastSpokeAt?: () => number;
+  /** The things this bot lacks with no way known to get them: said to campmates ("need <thing>"). How one is got is never said. */
+  toAskFor?: () => string[];
+}
+
+/** A need is said to campmates trusted this far. */
+const NEED_TRUST = 0.35;
+
+function approxPeerWorldOrigin(
+  d: MinecraftStateData,
+  peer: MinecraftStateData["nearby"]["players"][number] | undefined,
+): { x: number; z: number } {
+  const selfPos = d.self.position;
+  if (!peer) return { x: selfPos.x, z: selfPos.z };
+  if (peer.seen === false && peer.lastSeen?.at) {
+    return { x: peer.lastSeen.at.x, z: peer.lastSeen.at.z };
+  }
+  const s = sightedOf(peer);
+  const headingDeg = (((d.self.gaze?.yaw ?? 0) + s.bearing.angle) % 360 + 360) % 360;
+  const rad = (headingDeg * Math.PI) / 180;
+  // yaw 0 = north (-z), 90 = west (-x), 180 = south (+z), 270 = east (+x)
+  return {
+    x: Math.round(selfPos.x - Math.sin(rad) * peer.dist),
+    z: Math.round(selfPos.z - Math.cos(rad) * peer.dist),
+  };
+}
+
+/** Every displaced report worth making now, the first to be said first (Broca says the first it has not yet said). */
+function chooseDisplacedReports(
+  d: MinecraftStateData,
+  bonds: BondStore | undefined,
+  extras: PlayerLanguageExtras,
+  hearers: readonly BrocaPeer[],
+  now: number,
+): DisplacedSpeechPlan[] {
+  // A thing lacked with no way known to get it is said, once to each gathering of trusted campmates within earshot.
+  const to = hearers.filter((p) => p.trust >= NEED_TRUST).map((p) => p.name).sort().join(",");
+  const needs: DisplacedSpeechPlan[] = to
+    ? (extras.toAskFor?.() ?? []).map((item) => ({
+        key: `ask:${item}>${to}`,
+        words: ["need", spokenName(item)],
+        speechAct: "request" as const,
+        reason: `tell ${to} that ${item} is needed`,
+      }))
+    : [];
+  return [...needs, ...[chooseDisplacedReport(d, bonds, extras.map, now)].flatMap((r) => r ?? [])];
+}
+
+function chooseDisplacedReport(
+  d: MinecraftStateData,
+  bonds: BondStore | undefined,
+  map: PlayerLanguageExtras["map"],
+  now: number,
+): DisplacedSpeechPlan | null {
+  // 1. Third-party reputation gossip at the hearth (indirect reciprocity: "<peer> broke/kept word").
+  if (bonds) {
+    const recent = bonds.recentVerdicts(now - 180_000);
+    if (recent.length > 0) {
+      const latest = recent[recent.length - 1]!;
+      const isRule = latest.verdict === "broke_rule" || latest.verdict === "restored_rule";
+      const verb = latest.verdict === "kept_word" || latest.verdict === "restored_rule" ? "kept" : "broke";
+      const domain = isRule ? "rule" : "word";
+      return {
+        key: `verdict:${latest.subject.toLowerCase()}:${latest.verdict}`,
+        words: [latest.subject.toLowerCase(), verb, domain],
+        speechAct: "verdict",
+        reason: `share reputation verdict (${latest.subject} ${verb} ${domain})`,
+      };
+    }
+  }
+
+  // 2. Displaced spatial warning or resource report from explored distant map cells (> 25m away).
+  if (map) {
+    const selfPos = d.self.position;
+    for (const c of map.cells()) {
+      const dx = c.spot.x - selfPos.x;
+      const dz = c.spot.z - selfPos.z;
+      const dist = Math.hypot(dx, dz);
+      if (dist < 25 || dist > 300) continue;
+      const offsetWords = formatDisplacedOffset({ dx, dz });
+      if (offsetWords.length === 0) continue;
+
+      if ((c.led?.harm ?? 0) >= 0.5 && c.visits > 0) {
+        const seen = map.seenIn(c.key, now);
+        const hazardKind = Object.keys(seen).find((k) => k === "lava" || COMMON_HOSTILES.has(k)) ?? "lava";
+        return {
+          key: `warn:${c.key}:${hazardKind}`,
+          words: ["danger", hazardKind.replace(/_ore$/, ""), ...offsetWords],
+          speechAct: "warn",
+          reason: `warn peers of distant ${hazardKind} at ${c.key}`,
+        };
+      }
+
+      const seen = map.seenIn(c.key, now);
+      const scarce = Object.keys(seen).find(
+        (k) =>
+          (k === "obsidian" || k === "iron_ore" || k === "diamond_ore" || k === "flint" || k === "nautilus_shell") &&
+          (seen[k] ?? 0) > 0,
+      );
+      if (scarce && c.visits > 0) {
+        return {
+          key: `inform:${c.key}:${scarce}`,
+          words: ["find", scarce.replace(/_ore$/, ""), ...offsetWords],
+          speechAct: "inform",
+          reason: `inform peers of distant ${scarce} at ${c.key}`,
+        };
+      }
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Integrates comprehended displaced `MeaningFrame`s (from speech OR carved signs) into:
+ *   - `MapStore.noteReport` (trust-weighted spatial hazard & resource priors),
+ *   - `BondStore.recordPromise` (future commitments `"later share ..."`), and
+ *   - `BondStore.applyGossip` (third-party indirect reciprocity `"<peer> kept/broke word"`).
+ */
+export function integrateComprehendedClaims(
+  frames: readonly MeaningFrame[],
+  context: {
+    dimension: string;
+    selfY: number;
+    selfName: string;
+    bonds?: BondStore;
+    map?: Pick<MapStore, "noteReport">;
+    promiseWindowMs?: number;
+  },
+  processedKeys?: Set<string>,
+): void {
+  const { dimension, selfY, selfName, bonds, map, promiseWindowMs = 120_000 } = context;
+  for (const f of frames) {
+    const dedup = `${f.speaker}@${f.at}:${f.words.join("_")}`;
+    if (processedKeys?.has(dedup)) continue;
+    processedKeys?.add(dedup);
+
+    const speakerTrust =
+      f.medium === "inscribed"
+        ? bonds
+          ? Math.max(0.45, bonds.trustOf(f.speaker, f.at))
+          : 0.55
+        : bonds
+          ? bonds.trustOf(f.speaker, f.at)
+          : 0.5;
+
+    if (f.speechAct === "verdict" && f.subjectPeer && f.reputationVerdict && bonds) {
+      bonds.applyGossip(f.speaker, f.subjectPeer, f.reputationVerdict, f.at);
+      continue;
+    }
+
+    if (f.speechAct === "promise" && bonds) {
+      bonds.recordPromise({
+        promisor: f.speaker,
+        promisee: selfName,
+        topic: f.referent ?? "share",
+        ...(f.worldPos ? { where: f.worldPos } : {}),
+        createdAt: f.at,
+        dueAt: f.at + promiseWindowMs,
+      });
+    }
+
+    if (f.worldPos && f.referent && map?.noteReport) {
+      const sign: "harm" | "good" | null =
+        f.speechAct === "warn" ? "harm" : f.speechAct === "inform" || f.speechAct === "direct" ? "good" : null;
+      if (sign) {
+        const spot = { x: f.worldPos.x, y: selfY, z: f.worldPos.z };
+        const key = cellKey(dimension, spot);
+        map.noteReport(
+          key,
+          spot,
+          {
+            kind: f.referent,
+            sign,
+            informant: f.speaker,
+            trust: speakerTrust,
+            at: f.at,
+          },
+        );
+      }
+    }
+  }
+}
+
 /**
  * Translates Minecraft world state + `BondStore` into `@familiar/region-language` inputs each tick,
- * strictly enforcing embodied visual (`isPerceived`) and auditory (`<= 24` block earshot) boundaries.
+ * strictly enforcing embodied visual (`isPerceived`) and auditory (`<= 24` block earshot) boundaries,
+ * and unifying spoken utterances with visually perceived carved signs (`d.nearby.signs`).
  */
-export function playerLanguage(bonds?: BondStore, selfName?: string): Pick<LanguageRegionOptions, "read"> {
+export function playerLanguage(
+  bonds?: BondStore,
+  selfName?: string,
+  extras: PlayerLanguageExtras = {},
+): Pick<LanguageRegionOptions, "read"> {
   return {
     read(ws: Workspace): LanguageInput | null {
       const d = minecraftDataOf(ws.state);
@@ -177,12 +374,12 @@ export function playerLanguage(bonds?: BondStore, selfName?: string): Pick<Langu
         if (block) return block.type;
         const mob = perceivedMobs.find((m) => m.id === targetId);
         if (mob) return mob.type;
-        if (perceivedPlayers.some((p) => p.id === targetId)) return "player";
-        return null;
+        return perceivedPlayers.find((p) => p.id === targetId)?.type ?? null;
       };
 
-      const utterances: HeardUtteranceInput[] = spoken.map((u) => {
+      const spokenUtterances: HeardUtteranceInput[] = spoken.map((u) => {
         const pointingAtKind = resolvePointedKind(u.pointingAt);
+        const speakerEnt = d.nearby.players.find((p) => peerNameOf(p) === u.speaker);
         return {
           speaker: u.speaker,
           text: u.text,
@@ -190,8 +387,30 @@ export function playerLanguage(bonds?: BondStore, selfName?: string): Pick<Langu
           pointingAtKind,
           speakerTrust: bonds ? bonds.get(u.speaker, now).trust : 0.5,
           at: u.at,
+          originPos: approxPeerWorldOrigin(d, speakerEnt),
+          medium: "spoken",
         };
       });
+
+      const signUtterances: HeardUtteranceInput[] = (d.nearby.signs ?? []).map((s) => {
+        const firstWord = s.text.trim().split(/\s+/)[0]?.toLowerCase() ?? "";
+        const knownPeer = bonds
+          ? Object.keys(bonds.entries()).find((k) => k.toLowerCase() === firstWord)
+          : undefined;
+        const author = knownPeer ?? `sign:${s.id}`;
+        return {
+          speaker: author,
+          text: s.text,
+          pointingAt: null,
+          pointingAtKind: null,
+          speakerTrust: knownPeer && bonds ? bonds.trustOf(knownPeer, now) : 0.55,
+          at: now,
+          originPos: { x: s.position.x, z: s.position.z },
+          medium: "inscribed",
+        };
+      });
+
+      const utterances: HeardUtteranceInput[] = [...spokenUtterances, ...signUtterances];
 
       const perceived: PerceivedReferent[] = [
         ...perceivedBlocks.map((b) => ({ id: b.id, kind: b.type, dist: b.dist })),
@@ -250,6 +469,8 @@ export function playerLanguage(bonds?: BondStore, selfName?: string): Pick<Langu
           }
         : null;
 
+      const displacedReport = chooseDisplacedReports(d, bonds, extras, peers, now);
+
       return {
         ...(selfName ? { selfName } : {}),
         peersInEarshot,
@@ -263,6 +484,15 @@ export function playerLanguage(bonds?: BondStore, selfName?: string): Pick<Langu
         threat,
         surplusFood,
         spottedWatch,
+        ...(displacedReport.length ? { displacedReport } : {}),
+        ...(extras.lastSpokeAt
+          ? {
+              didSpeak: (sinceMs: number) => {
+                const t = extras.lastSpokeAt!();
+                return t >= sinceMs ? t : false;
+              },
+            }
+          : {}),
       };
     },
   };

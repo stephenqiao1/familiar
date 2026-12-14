@@ -1,6 +1,6 @@
-import type { ItemWant, SkillEvent } from "@familiar/contracts";
+import type { ItemWant, Skill, SkillEvent } from "@familiar/contracts";
 import { createChainSkill, createSkillExecutor } from "@familiar/core";
-import { createGut, createLocomotion, createPain, homeOf, minecraftSkills, setKnownBadFoods, setKnownHurts, setUpPosture, CHAIN_RUN, tidyBody, trackBodyEvents } from "@familiar/minecraft";
+import { createGut, createLocomotion, createPain, homeOf, minecraftSkills, setKnownBadFoods, setKnownHurts, setUpPosture, CHAIN_RUN, tidyBody, trackBodyEvents, type MinecraftCtx } from "@familiar/minecraft";
 import type { ServerArgs } from "./args.js";
 import { loadBotConfig } from "./bot-config.js";
 import { formatChanges, formatSkillEvent } from "./format-skill-event.js";
@@ -16,15 +16,20 @@ export interface SkillRun {
   lingerMs?: number;
   /** What to carry, standing in for a goal's wants. Default: nothing. */
   wants?: ItemWant[];
+  /** Custom skill repertoire (e.g. from `@familiar/track-staged` or `@familiar/track-emergent`). */
+  skills?: Skill<MinecraftCtx>[];
+  /** Optional track hook to attach stage-specific stores onto `ctx`. */
+  extendCtx?: (ctx: MinecraftCtx) => Promise<void> | void;
 }
 
 /** Runs one skill through the executor (no decision loop), prints every event, then logs out. */
-export async function runSkill({ server, skill, target, interruptAfterMs, lingerMs, wants = [] }: SkillRun): Promise<void> {
+export async function runSkill({ server, skill, target, interruptAfterMs, lingerMs, wants = [], skills: customSkills, extendCtx }: SkillRun): Promise<void> {
+  const baseSkillSet = customSkills ?? minecraftSkills;
   const { reflexes, medulla, posture: postureSettings } = await loadBotConfig(server.name);
   // A learned skill is a chain of anything the bot can already do, less what only reflexes may use.
-  const chainable = minecraftSkills.filter((s) => !s.reflexOnly);
-  const learned = await loadLearnedSkills(learnedSkillsFile(server.name), chainable.map((s) => s.name), minecraftSkills.filter((s) => s.reflexOnly).map((s) => s.name));
-  const skills = [...minecraftSkills, ...learned.skills.map((s) => createChainSkill(s, chainable, tidyBody, CHAIN_RUN))];
+  const chainable = baseSkillSet.filter((s) => !s.reflexOnly);
+  const learned = await loadLearnedSkills(learnedSkillsFile(server.name), chainable.map((s) => s.name), baseSkillSet.filter((s) => s.reflexOnly).map((s) => s.name));
+  const skills = [...baseSkillSet, ...learned.skills.map((s) => createChainSkill(s, chainable, tidyBody, CHAIN_RUN))];
   if (!skills.some((s) => s.name === skill)) {
     throw new Error(`Unknown skill "${skill}". Run "pnpm start -- skills" to list them.`);
   }
@@ -54,9 +59,11 @@ export async function runSkill({ server, skill, target, interruptAfterMs, linger
   });
   let finish: (event: SkillEvent) => void = () => {};
   const finished = new Promise<SkillEvent>((resolve) => (finish = resolve));
+  const ctx: MinecraftCtx = { bot, base, wants: () => wants, chests, pain, gut, lastHurt: () => bodyEvents.lastHurt(), locomotion, log: (msg) => console.log(`  ${msg}`) };
+  if (extendCtx) await extendCtx(ctx);
   const executor = createSkillExecutor({
     skills,
-    ctx: { bot, base, wants: () => wants, chests, pain, gut, lastHurt: () => bodyEvents.lastHurt(), locomotion, log: (msg) => console.log(`  ${msg}`) },
+    ctx,
     onEvent(event) {
       console.log(formatSkillEvent(event));
       const changes = formatChanges(event);

@@ -28,8 +28,10 @@ export interface WorthSources {
   feared(): { name: string; harm: number; good: number }[];
   /** The learned harm of what a target is, 0 to 1. Null: nothing trusted is known. Default: nothing is. */
   harm?(target: string): number | null;
-  /** Whether a condition (a step's "give up when") is true right now. Null: it cannot be read. Default: none can. */
+  /** Whether a condition (a step's "done when" or "give up when") is true right now. Null: it cannot be read (it is not in the vocabulary). Default: none is asked. */
   holds?(condition: string): boolean | null;
+  /** Why a skill cannot start right now, in a few words. Null: it is not immediately blocked. Default: none. */
+  blockedNow?(skill: string, target?: string): string | null;
   /** What the way to a target passes that the bot has learned led to harm, in words. Null: nothing, or no way is known. Default: nothing. */
   way?(target: string): string | null;
 }

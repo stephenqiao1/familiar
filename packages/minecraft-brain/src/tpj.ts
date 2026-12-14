@@ -1,8 +1,21 @@
-import type { Social, SocialUtterance, State, Workspace } from "@familiar/contracts";
-import { isHearth, type MinecraftStateData } from "@familiar/minecraft";
-import type { BondStore, OxytocinMoment, SocialAct } from "@familiar/neuromodulators";
+import type { ObservedAction, Social, SocialUtterance, State, Workspace } from "@familiar/contracts";
+import { isHearth, type MinecraftStateData, type Relation, type Senses } from "@familiar/minecraft";
+import { DISTRUST_THRESHOLD, TRUSTED_THRESHOLD, type BondStore, type OxytocinMoment, type SocialAct } from "@familiar/neuromodulators";
 import type { RawPeer, TpjInput, TpjRegionOptions } from "@familiar/region-tpj";
 import { isPerceived, minecraftDataOf } from "./read-state.js";
+
+/**
+ * Who a player is to the bot, from its bond with them: the one place a bond becomes a relation.
+ * The encoder writes it into the state as the player's kind, so nothing downstream works it out
+ * again (or is left with the bare word "player"). One with no name or no bond is a stranger.
+ */
+export function relationFrom(bonds: Pick<BondStore, "get">): (name: string | undefined, now?: number) => Relation {
+  return (name, now) => {
+    if (!name) return "stranger";
+    const { trust } = bonds.get(name, now);
+    return trust >= TRUSTED_THRESHOLD ? "campmate" : trust < DISTRUST_THRESHOLD ? "rival" : "stranger";
+  };
+}
 
 const HEARTH_DIST = 6;
 const WARM_BLOCK_LIGHT = 12;
@@ -45,12 +58,18 @@ export function playerOxytocinMoment(bonds: BondStore): (ws: Workspace) => Oxyto
 
     const acts: { peer: string; act: SocialAct }[] = [];
 
-    // 1. Completed `share_food` skill -> positive sharing bond with target peer.
+    // 1. Completed `share_food` or camp `deposit_items` near campmates -> positive sharing bond.
     for (const ev of ws.recentEvents) {
       if (ev.skill === "share_food" && ev.type === "done" && ev.timestamp > lastShareEventAt) {
         lastShareEventAt = ev.timestamp;
         const targetPeer = players.find((p) => p.id === ev.target || `player:${p.name}` === ev.target) ?? players[0];
         if (targetPeer) acts.push({ peer: peerNameOf(targetPeer), act: "shared" });
+      } else if (ev.skill === "deposit_items" && ev.type === "done" && ev.timestamp > lastShareEventAt) {
+        const campPeers = players.filter((p) => p.dist <= 16);
+        if (campPeers.length > 0) {
+          lastShareEventAt = ev.timestamp;
+          for (const cp of campPeers) acts.push({ peer: peerNameOf(cp), act: "shared" });
+        }
       }
     }
 
@@ -84,17 +103,57 @@ export function playerOxytocinMoment(bonds: BondStore): (ws: Workspace) => Oxyto
   };
 }
 
+export interface PlayerTpjExtras {
+  /** Live perceptual event tracker for mirror-observed peer actions. */
+  senses?: Pick<Senses, "peerActions">;
+  /** Developmental maturity of `self` in `[0, 1]` (`0` = newborn juvenile, `1` = experienced elder). */
+  maturity?: () => number;
+}
+
+/**
+ * Pure observable distress estimator for a perceived peer (`0..1`, zero private server health/hunger reads!):
+ * combines visible `trauma` (`entityHurt`, relieved by `entityEat`), nearby hostile threats closing on the peer,
+ * spoken help/hunger words, and alloparental sensitivity when an experienced elder sees a bare-handed novice.
+ */
+export function inferObservablePeerDistress(
+  d: MinecraftStateData,
+  p: MinecraftStateData["nearby"]["players"][number],
+  selfMaturity = 0.5,
+): { distress: number; novice: boolean } {
+  const peerName = peerNameOf(p);
+  const trauma = p.trauma ?? 0;
+  const hostilePressingPeer = d.nearby.mobs.some((m) => m.hostile && m.dist <= Math.max(6, p.dist + 4));
+  const spokenHelp = (d.nearby.spoken ?? []).some(
+    (u) => u.speaker === peerName && /\b(help|hurt|hungry|starving|food|danger)\b/i.test(u.text),
+  );
+  const selfEquipped =
+    d.self.bestWeapon !== null ||
+    d.self.foodItems >= 2 ||
+    Object.keys(d.self.inventory).some((k) => k.endsWith("_pickaxe") || k.endsWith("_axe"));
+  const peerBare = !p.heldItem && (p.armorPieces ?? 0) === 0;
+  const novice = selfMaturity >= 0.3 && selfEquipped && peerBare;
+
+  let distress = trauma;
+  if (hostilePressingPeer && (peerBare || trauma > 0)) distress = Math.max(distress, 0.65);
+  if (spokenHelp) distress = Math.min(1, distress + 0.55);
+  if (novice) distress = Math.max(distress, 0.42);
+  return { distress: Math.round(Math.min(1, distress) * 1000) / 1000, novice };
+}
+
 /** Translates Minecraft state + `BondStore` into `@familiar/region-tpj` inputs each tick. */
-export function playerTpj(bonds: BondStore): Pick<TpjRegionOptions, "read"> {
+export function playerTpj(bonds: BondStore, extras: PlayerTpjExtras = {}): Pick<TpjRegionOptions, "read"> {
   return {
     read(ws): TpjInput | null {
       const d = minecraftDataOf(ws.state);
       if (!d) return null;
       const now = ws.state.timestamp;
+      const selfMat = extras.maturity?.() ?? 0.5;
+      const juvenile = Math.max(0, 1 - selfMat);
       const players = perceivedPlayersOf(d);
       const peers: RawPeer[] = players.map((p) => {
         const name = peerNameOf(p);
         const bond = bonds.get(name, now);
+        const { distress, novice } = inferObservablePeerDistress(d, p, selfMat);
         return {
           id: p.id,
           name,
@@ -103,6 +162,8 @@ export function playerTpj(bonds: BondStore): Pick<TpjRegionOptions, "read"> {
           holding: p.heldItem ?? null,
           trust: bond.trust,
           familiarity: bond.familiarity,
+          ...(distress > 0 ? { distress } : {}),
+          ...(novice ? { novice: true } : {}),
         };
       });
       const utterances: SocialUtterance[] = (d.nearby.spoken ?? []).map((u) => ({
@@ -111,11 +172,14 @@ export function playerTpj(bonds: BondStore): Pick<TpjRegionOptions, "read"> {
         pointingAt: u.pointingAt,
         at: u.at,
       }));
+      const observedActions: ObservedAction[] = (extras.senses?.peerActions?.(now) ?? []).map((a) => ({ ...a }));
       return {
         myFocus: d.self.gaze.id ?? ws.attended?.id ?? null,
         peers,
         atHearth: atHearthOf(d),
         utterances,
+        ...(observedActions.length > 0 ? { observedActions } : {}),
+        imitationGain: Math.round((1 + 0.8 * juvenile) * 100) / 100,
       };
     },
   };
@@ -130,6 +194,8 @@ export function withSocial(view: State, social: Social | null, strength: number)
     line: social.line,
     ...(social.sharedTarget ? { sharedTarget: social.sharedTarget } : {}),
     ...(social.jointGoal ? { jointGoal: social.jointGoal } : {}),
+    ...(social.careDemand !== undefined && social.careDemand > 0 ? { careDemand: social.careDemand } : {}),
+    ...(social.observedActions && social.observedActions.length > 0 ? { observedActions: social.observedActions } : {}),
     ...(social.heard.length ? { heard: social.heard.map((u) => `${u.speaker}: ${u.words.join(" ")}`) } : {}),
   };
   return { ...view, data: { ...view.data, social: summary } };

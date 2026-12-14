@@ -168,7 +168,7 @@ describe("senses versus memory: a stale chest", () => {
 
   it("assumes the old contents at low focus (familiar, daytime)", () => {
     const { text, lookups } = plannerSees(0.2);
-    expect(text).toContain("- base chest pos:1,63,1: 8 bread");
+    expect(text).toContain("- base chest pos:1,63,1 (opened 10 min ago): 8 bread");
     expect(lookups).toEqual([{ what: "chest pos:1,63,1", used: true }]);
   });
 

@@ -2,7 +2,7 @@ import type { Workspace } from "@familiar/contracts";
 import type { Cue, Outcome } from "@familiar/region-amygdala";
 import { createPlayerHits } from "./defence/threat-record.js";
 import type { MinecraftStateData } from "@familiar/minecraft";
-import { namedCauses } from "@familiar/minecraft";
+import { isPerson, namedCauses } from "@familiar/minecraft";
 import { minecraftDataOf, sightedOf } from "./read-state.js";
 import { selfCaused } from "./startle.js";
 
@@ -24,6 +24,8 @@ export interface AmygdalaSenses {
   sickness?(effect: string): number;
   /** Whether a cue is already feared (a player who is, is no longer given the benefit of the doubt). Default: never. */
   feared?(key: string, now: number): boolean;
+  /** Seen harms suffered by nearby peers (`entityHurt` on a hazard block or mob), for vicarious conditioning! */
+  vicariousHarms?(now: number): { cueKey: string; size: number; what: string; at: number }[];
 }
 
 /** How much each kind of cue stands out. The thing attended to stands out most. */
@@ -61,7 +63,7 @@ export function inbornFears(senses: Pick<AmygdalaSenses, "innateThreats" | "inna
   return Object.fromEntries([...of("kind", senses.innateThreats === "game" ? [] : senses.innateThreats, BORN.threat), ...of("block", senses.innateHurts, BORN.hurt), ...of("food", senses.innateBadFoods, BORN.badFood)]);
 }
 
-export const kindKey = (type: string, id: string, senses: Pick<AmygdalaSenses, "nameOf">) => (type === "player" ? `kind:player:${senses.nameOf?.(id) ?? "unknown"}` : `kind:${type}`);
+export const kindKey = (type: string, id: string, senses: Pick<AmygdalaSenses, "nameOf">) => (isPerson(type) ? `kind:player:${senses.nameOf?.(id) ?? "unknown"}` : `kind:${type}`);
 
 /** The part of the day, in four bands. */
 export function timeBand(time: MinecraftStateData["time"]): string {
@@ -113,8 +115,14 @@ const where: Reader = (_d, ws) => (ws.place ? [{ key: `area:${ws.place.area}`, s
 const when: Reader = (d) => [{ key: `time:${timeBand(d.time)}`, salience: STANDS_OUT.time }];
 const sounds: Reader = (d) => d.nearby.heard.filter((h) => (h.msAgo ?? 0) <= 1000).map((h) => ({ key: `sound:${h.type}`, salience: STANDS_OUT.sound * h.loudness }));
 const signs: Reader = (_d, ws, senses) => (senses.signs?.(ws.state.timestamp) ?? []).map((sign) => ({ key: `sign:${sign}`, salience: STANDS_OUT.sign }));
+const vicariousCues: Reader = (_d, ws, senses) =>
+  (senses.vicariousHarms?.(ws.state.timestamp) ?? []).map((vh) => ({
+    key: vh.cueKey,
+    salience: STANDS_OUT.attended,
+    ...(vh.cueKey.startsWith("block:") ? { direct: true } : {}),
+  }));
 
-export const CUE_READERS: readonly Reader[] = [thingsSeen, blocksTouched, foodEaten, where, when, sounds, signs];
+export const CUE_READERS: readonly Reader[] = [thingsSeen, blocksTouched, foodEaten, where, when, sounds, signs, vicariousCues];
 
 /** The cues around this tick, one per name (the most striking sighting of each). */
 export function playerCues(senses: AmygdalaSenses): (ws: Workspace) => Cue[] {
@@ -136,6 +144,7 @@ export function playerOutcomes(senses: AmygdalaSenses): (ws: Workspace) => Outco
   const hits = createPlayerHits();
   let was: { health: number; deaths: number; effects: Set<string>; needs: Map<string, number>; hurtAt: number } | null = null;
   let diedAt = -Infinity;
+  let lastVicariousAt = -Infinity;
   /** Whether the last hit from a player counted. */
   let counted = true;
   return (ws) => {
@@ -162,8 +171,8 @@ export function playerOutcomes(senses: AmygdalaSenses): (ws: Workspace) => Outco
       out.push({ sign: "harm", size: 1, final: true, what: `died${by ? ` to ${by.slice(5)}` : hurt?.kind ? ` (${hurt.kind})` : ""}`, points });
     } else if (lost > 0 && !died) {
       // One hit from a player may be an accident.
-      if (by !== null && attacker?.type === "player" && Math.abs(hurtAt - before.hurtAt) > 50) counted = (senses.feared?.(by, now) ?? false) || hits.counts(by, now);
-      const accident = by !== null && attacker?.type === "player" && !counted;
+      if (by !== null && attacker !== undefined && isPerson(attacker.type) && Math.abs(hurtAt - before.hurtAt) > 50) counted = (senses.feared?.(by, now) ?? false) || hits.counts(by, now);
+      const accident = by !== null && attacker !== undefined && isPerson(attacker.type) && !counted;
       if (!accident && !own) out.push({ sign: "harm", size: feltSize(lost), what: `lost ${Math.round(lost * 10) / 10} health${by ? ` to ${by.slice(5)}` : hurt?.kind ? ` (${hurt.kind})` : ""}`, points });
     }
 
@@ -178,6 +187,14 @@ export function playerOutcomes(senses: AmygdalaSenses): (ws: Workspace) => Outco
       for (const [name, level] of needs) {
         const drop = (before.needs.get(name) ?? level) - level;
         if (drop >= NEED_DROP) out.push({ sign: "good", size: Math.min(1, Math.round(drop * 1000) / 1000), what: `${name} eased by ${Math.round(drop * 100) / 100}`, ...(ate ? { through: "gut" } : {}) });
+      }
+    }
+
+    // Vicarious social fear learning (Olsson & Phelps 2007): watching a peer get hurt by a block/mob teaches harm!
+    for (const vh of senses.vicariousHarms?.(now) ?? []) {
+      if (vh.at > lastVicariousAt) {
+        lastVicariousAt = vh.at;
+        out.push({ sign: "harm", size: Math.min(1, vh.size), what: vh.what, points: [vh.cueKey] });
       }
     }
     return out;

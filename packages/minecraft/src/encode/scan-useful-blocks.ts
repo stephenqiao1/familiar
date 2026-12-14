@@ -15,8 +15,25 @@ const MAX_BEDS = 2;
 export const CONTAINERS = new Set(["chest", "trapped_chest", "barrel"]);
 /** Lit campfires that serve as shared hearths for cooking, warmth and dusk gathering. */
 export const HEARTHS = new Set(["campfire", "soul_campfire"]);
-/** Workstations for 3x3 crafting and smelting/cooking. */
-const WORKSTATIONS = new Set(["crafting_table", "furnace", "smoker", "blast_furnace"]);
+/** Workstations for crafting, smelting, masonry, smithing, and civic reading/writing. */
+const WORKSTATIONS = new Set([
+  "crafting_table",
+  "furnace",
+  "smoker",
+  "blast_furnace",
+  "stonecutter",
+  "smithing_table",
+  "anvil",
+  "chipped_anvil",
+  "damaged_anvil",
+  "grindstone",
+  "cartography_table",
+  "lectern",
+  "chiseled_bookshelf",
+  "cauldron",
+  "water_cauldron",
+  "hopper",
+]);
 /** Exposed mineral ores worth spotting, pointing out, and mining. */
 const ORES = new Set([
   "coal_ore",

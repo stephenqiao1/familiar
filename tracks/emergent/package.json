@@ -1,0 +1,21 @@
+{
+  "name": "@familiar/track-emergent",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "dependencies": {
+    "@familiar/contracts": "workspace:*",
+    "@familiar/minecraft": "workspace:*",
+    "@familiar/minecraft-brain": "workspace:*",
+    "@familiar/neuromodulators": "workspace:*",
+    "@familiar/run-bot": "workspace:*"
+  }
+}

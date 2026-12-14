@@ -16,9 +16,26 @@ function enough(target: string | undefined): number {
   return level === undefined ? FULL : Math.min(FULL, Math.max(1, Number(level)));
 }
 
-/** What to eat next: the best food not known to be bad; a known-bad one only when starving with nothing else. */
-function nextFood(bot: Bot) {
-  return foodsByValue(bot)[0] ?? (bot.food <= STARVING ? badFoods(bot)[0] : undefined);
+/**
+ * What to eat next: the best non-bad food above its productive `capitalReserve` (so seed-tubers like
+ * `potato` and `carrot` are spared for planting unless the bot is starving with no alternative!).
+ */
+function nextFood(ctx: MinecraftCtx) {
+  const { bot } = ctx;
+  const candidates = foodsByValue(bot);
+  const totals = new Map<string, number>();
+  for (const it of bot.inventory.items()) {
+    totals.set(it.name, (totals.get(it.name) ?? 0) + it.count);
+  }
+  const nonSeedMeal = candidates.find((item) => {
+    const reserve = ctx.capitalReserve?.(item.name) ?? 0;
+    return (totals.get(item.name) ?? item.count) > reserve;
+  });
+  if (nonSeedMeal) return nonSeedMeal;
+  if (bot.food <= STARVING) {
+    return candidates[0] ?? badFoods(bot)[0];
+  }
+  return undefined;
 }
 
 /**
@@ -31,9 +48,10 @@ export const eat: Skill<MinecraftCtx> = {
   description: "Eat the best food in the inventory until full (or to level:<n>).",
   // Eating is all in the hands, so the head and legs are free.
   parts: ["hands"],
+  effects: { inventory: "remove", movesAgent: false, world: false },
 
   canRun(ctx, target) {
-    return ctx.bot.food < enough(target) && nextFood(ctx.bot) !== undefined;
+    return ctx.bot.food < enough(target) && nextFood(ctx) !== undefined;
   },
 
   async run(ctx, target, signal) {
@@ -42,7 +60,7 @@ export const eat: Skill<MinecraftCtx> = {
     const ate: string[] = [];
     while (bot.food < until) {
       if (signal.aborted) return { status: "interrupted", changes: { ate: ate.join(", ") } };
-      const food = nextFood(bot);
+      const food = nextFood(ctx);
       if (!food) break;
 
       ctx.log(`eat: eating ${food.name} (food ${bot.food}/${FULL}, until ${until})`);

@@ -1,7 +1,7 @@
 import type { Candidate } from "@familiar/contracts";
 import { createWorkspace } from "@familiar/core";
 import { describe, expect, it } from "vitest";
-import { createBasalGanglia, givenUp, holdForWant, learnedValue, stay, type Term } from "./index.js";
+import { createBasalGanglia, createRefractoryTracker, givenUp, holdForWant, learnedValue, refractory, runnable, stay, type Term } from "./index.js";
 
 const cand = (skill: string, urgency: number, layer = 1): Candidate => ({ region: layer === 0 ? "reflex" : "instinct", layer, urgency, action: { skill }, reason: skill });
 const view = () => createWorkspace().viewFor("arbiter");
@@ -60,5 +60,69 @@ describe("the basal ganglia", () => {
     const [a, b] = [pick(terms(), candidates), pick(terms(), candidates)];
     expect(a.winner).toEqual(b.winner);
     expect({ ...a.trace, ms: 0, worstMs: 0 }).toEqual({ ...b.trace, ms: 0, worstMs: 0 });
+  });
+
+  it("invariant: runnable gate blocks unrunnable candidates across all layers (including urgency-1 settledEarly reflexes) while preserving ws.current", () => {
+    const allowed = new Set(["go_to", "forage"]);
+    const arbiter = createBasalGanglia({
+      terms: [runnable({ canRun: (skill) => allowed.has(skill) })],
+    });
+    const airSteer = cand("air_steer", 1, 0);
+    const goTo = cand("go_to", 0.6, 1);
+
+    // Unrunnable layer-0 urgency-1 reflex cannot hijack settledEarly OR win choose/pick!
+    expect(arbiter.settledEarly!([airSteer, goTo], [1], view())).toBeNull();
+    expect(arbiter.pick([airSteer, goTo], view())).toMatchObject({ action: { skill: "go_to" } });
+
+    // An already-running skill (e.g. `sleep` after lying down) is never self-evicted by `runnable`
+    const store = createWorkspace();
+    store.update({ schemaVersion: 1, tick: 1, timestamp: 1000, data: {} }, { skill: "sleep", target: undefined, startedAt: 500 });
+    expect(arbiter.pick([cand("sleep", 0.7, 1), cand("go_to", 0.5, 1)], store.viewFor("arbiter"))).toMatchObject({
+      action: { skill: "sleep" },
+    });
+  });
+
+  it("invariant: state-keyed refractory gate inhibits zero-progress failure loops (including layer-0 after 2 consecutive failures) and auto-releases on state change", () => {
+    let now = 10_000;
+    let fp = "93,64,-176|wooden_axe:1";
+    const tracker = createRefractoryTracker({ baseCooldownMs: 2_000, reflexThreshold: 2 });
+    const arbiter = createBasalGanglia({
+      terms: [refractory({ tracker, fingerprintOf: () => fp, now: () => now })],
+    });
+
+    // 1. Decider skill (`build_shelter`, layer 1) fails rapidly with unchanged state -> gated immediately on next tick!
+    tracker.recordEvent({ skill: "build_shelter", type: "started", timestamp: now }, fp, now);
+    now += 400;
+    tracker.recordEvent({ skill: "build_shelter", type: "failed", reason: "could not place any shelter blocks", timestamp: now }, fp, now);
+    expect(arbiter.pick([cand("build_shelter", 0.8, 1), cand("forage", 0.5, 1)], view())).toMatchObject({
+      action: { skill: "forage" },
+    });
+
+    // 2. Layer-0 reflex (`air_steer`) failing once is allowed one retry; failing twice at the identical state gates it on tick 3!
+    tracker.recordEvent({ skill: "air_steer", type: "failed", reason: "cannot run", timestamp: now }, fp, now);
+    expect(arbiter.settledEarly!([cand("air_steer", 1, 0)], [1], view())).not.toBeNull();
+    now += 500;
+    tracker.recordEvent({ skill: "air_steer", type: "failed", reason: "cannot run", timestamp: now }, fp, now);
+    expect(arbiter.settledEarly!([cand("air_steer", 1, 0), cand("go_to", 0.6, 1)], [1], view())).toBeNull();
+    expect(arbiter.pick([cand("air_steer", 1, 0), cand("go_to", 0.6, 1)], view())).toMatchObject({
+      action: { skill: "go_to" },
+    });
+
+    // 3. The instant the physical state fingerprint changes (moved 1 block or inventory changed), inhibition lifts immediately!
+    fp = "94,64,-176|wooden_axe:1";
+    expect(arbiter.settledEarly!([cand("air_steer", 1, 0)], [1], view())).toMatchObject({
+      action: { skill: "air_steer" },
+    });
+    expect(arbiter.pick([cand("build_shelter", 0.8, 1), cand("forage", 0.5, 1)], view())).toMatchObject({
+      action: { skill: "build_shelter" },
+    });
+
+    // 4. Slow pathfinding failure ("No path to the goal!" after 6s) in the same coarse cell is also inhibited!
+    tracker.recordEvent({ skill: "return_to_base", type: "started", timestamp: now }, fp, now);
+    now += 6_000;
+    tracker.recordEvent({ skill: "return_to_base", type: "failed", reason: "No path to the goal!", timestamp: now }, fp, now);
+    expect(arbiter.pick([cand("return_to_base", 0.9, 1), cand("forage", 0.5, 1)], view())).toMatchObject({
+      action: { skill: "forage" },
+    });
   });
 });

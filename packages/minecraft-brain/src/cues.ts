@@ -74,7 +74,7 @@ export function skillsToward<Ctx>(skills: Skill<Ctx>[], ctx: Ctx): (thing: Thing
 }
 
 /**
- * The kinds of things the bot notices, for novelty: mob types, useful blocks, "player", the
+ * The kinds of things the bot notices, for novelty: mob types, useful blocks, who a person is ("campmate", "stranger"), the
  * biome ("biome:plains") and every item carried ("item:bread"). Hazards are left out, so the bot
  * isn't rewarded for walking up to lava.
  */
@@ -93,7 +93,7 @@ export function noticedIn(state: State): string[] {
   return [
     ...nearby.mobs.filter(isPerceived).map((m) => m.type),
     ...nearby.blocks.filter(isPerceived).map((b) => b.type),
-    ...(nearby.players.filter(isPerceived).length ? ["player"] : []),
+    ...new Set(nearby.players.filter(isPerceived).map((p) => p.type)),
     ...(self.biome ? [`biome:${self.biome}`] : []),
     ...Object.keys(self.inventory).map((item) => `item:${item}`),
   ];

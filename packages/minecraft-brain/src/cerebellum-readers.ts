@@ -34,6 +34,9 @@ export interface PlayerCerebellum {
 }
 
 const thingOf = (label: string) => label.split("|")[1] ?? "";
+/** Open-ended navigation/foraging skills whose duration scales with distance (governed by locomotion's own pace/stuck sense). */
+const TRAVEL_SKILLS = new Set(["go_to", "return_to_base", "forage", "flee"]);
+const MIN_TRAVEL_USUAL_MS = 30_000;
 
 export function playerCerebellum(parts: { store: ModelStore; settings: CerebellumSettings; timing?: TimingSources }): PlayerCerebellum {
   const { store, settings } = parts;
@@ -48,7 +51,9 @@ export function playerCerebellum(parts: { store: ModelStore; settings: Cerebellu
     mostBaseMs: LIMIT_BOUNDS.most * TODAY_GIVE_UP_SECONDS * 1000,
     usualMs(skill, now) {
       const usual = predict(store, "skill", skill, [""], "seconds", now, settings);
-      return usual ? usual.value * 1000 : null;
+      if (!usual) return null;
+      const ms = usual.value * 1000;
+      return TRAVEL_SKILLS.has(skill) ? Math.max(MIN_TRAVEL_USUAL_MS, ms) : ms;
     },
     expects(name, facts, bodyParts, written) {
       const learned = learnedExpectations(store, "primitive", name, keysOf({ kind: "primitive", facts, parts: bodyParts }), written, Date.now(), settings);

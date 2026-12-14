@@ -1,6 +1,6 @@
 import type { Arbiter, Candidate, Workspace } from "@familiar/contracts";
 import { channelsOf, contests, decidedAcross, share, type Body } from "./channels.js";
-import { mostUrgent } from "./choose.js";
+import { enter, mostUrgent } from "./choose.js";
 import { CONFLICT_SIGNAL } from "./signals.js";
 import { skillOf, type Term } from "./term.js";
 import { round, say, traceOf, who } from "./trace.js";
@@ -114,11 +114,18 @@ export function createBasalGanglia({ terms, body = ONE_CONTEST, wait, onChoice }
     choose,
 
     // Nothing still running can beat a full-urgency candidate for the main channel unless it is from a faster layer.
+    // Gate terms (e.g. `runnable`, `refractory`) filter candidates before early settlement so unrunnable reflexes never hijack the tick.
     settledEarly(candidates, pendingLayers, ws) {
-      const best = mostUrgent(mainOnly(candidates, ws));
+      const entered = enter(mainOnly(candidates, ws), terms, ws);
+      const best = mostUrgent(entered.pool);
       if (!best || best.urgency < 1) return null;
       if (!pendingLayers.every((layer) => layer >= best.layer)) return null;
-      trace = { urgent: true, early: true, candidates: [{ ...who(best), won: true }] };
+      trace = {
+        urgent: true,
+        early: true,
+        candidates: [{ ...who(best), won: true }],
+        ...(entered.removed.length ? { removed: entered.removed.map((r) => ({ ...who(r.candidate), by: r.by })) } : {}),
+      };
       return best;
     },
 

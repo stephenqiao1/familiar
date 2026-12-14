@@ -1,11 +1,13 @@
 export type { Action } from "./action.js";
+export { isDoing } from "./action.js";
 export type { Answer, ChoiceAnswer, NoulAnswer, ScoreAnswer } from "./answer.js";
-export type { Arbiter, AreaPorts, Attended, Feedback, Candidate, Expectation, Feeling, Felt, FeltSurprise, FiredReflex, Frontopolar, Goal, GoalOffer, HoldBack, IfThen, ItemWant, JointGoal, LanguageReading, MeaningFrame, NeedReading, Needs, PeerView, PlaceNow, ProspectiveCue, Social, SocialUtterance, SpeechAct, TopDrive, BodyClock, Proposal, ReflexRule, Region, RegionOutput, Signal, Step, Trouble, TroubleEvent, Verdict, Workspace } from "./brain.js";
+export type { Arbiter, AreaPorts, Attended, Feedback, Candidate, Expectation, Feeling, Felt, FeltSurprise, FiredReflex, Frontopolar, Goal, GoalOffer, HoldBack, IfThen, ItemWant, JointGoal, LanguageReading, MeaningFrame, NeedReading, Needs, ObservedAction, PeerView, PlaceNow, ProspectiveCue, Social, SocialUtterance, SpeechAct, TopDrive, BodyClock, Proposal, ReflexRule, Region, RegionOutput, Signal, Step, Trouble, TroubleEvent, Verdict, Workspace } from "./brain.js";
 export type { DecisionEngine } from "./engine.js";
 export type { FirstSeen } from "./first-seen.js";
-export type { NameRequest, Plan, Planner, PlanRequest, Review, ReviewRequest } from "./planner.js";
+export type { Explained, ExplainRequest, WayTry, NameRequest, Plan, Planner, PlannerUsage, PlanRequest, Review, ReviewRequest } from "./planner.js";
 export type { Choice, Noul, Question, Score } from "./question.js";
-export type { BodyPart, Changes, RunningSkill, Skill, SkillResult } from "./skill.js";
+export { definePlannedSkill } from "./skill.js";
+export type { BodyPart, Changes, Lack, PlannedSkillSpec, RunningSkill, Skill, SkillEffects, SkillResult } from "./skill.js";
 export type { SkillEvent } from "./skill-event.js";
 export type { State } from "./state.js";
 export type { RegionLog, TickLog } from "./tick-log.js";

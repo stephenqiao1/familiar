@@ -1,24 +1,27 @@
-import { bodyFirst, CONFLICT_SIGNAL, createBasalGanglia, createGoalChannel, createGoalStack, DEFAULT_SELECTION, heldBack, desperateEasesRestraint, HABIT_SIGNAL, share, type SelectionSettings, type Striatum, givenUp, holdForWant, learnedValue, restraint, restYields, standingChoice, stay, switching, urgeLoosensStay } from "@familiar/basal-ganglia";
+import { bodyFirst, inHand, CONFLICT_SIGNAL, createBasalGanglia, createGoalChannel, createGoalStack, DEFAULT_SELECTION, heldBack, desperateEasesRestraint, HABIT_SIGNAL, refractory, runnable, share, type SelectionSettings, type Striatum, givenUp, holdForWant, learnedValue, restraint, restYields, standingChoice, stay, switching, urgeLoosensStay } from "@familiar/basal-ganglia";
 export { patienceOf } from "@familiar/minecraft-brain";
 export { createOldArbiter } from "./old-arbiter.js";
 import { BURST_SIGNAL, createThalamusRegion, DEFAULT_THALAMUS, type ThalamusSettings } from "@familiar/region-thalamus";
 import { COMPETE, createHypothalamusRegion, DEFAULT_DRIVES, describeDrives, DESPERATE_SIGNAL, pressing, STRESS_SIGNAL, UNMET_SIGNAL, type DriveSettings, type Need, type TargetMemory } from "@familiar/region-hypothalamus";
-import type { Arbiter, Candidate, DecisionEngine, Goal, NeedReading, Planner, Region, Skill, State, Step, Workspace } from "@familiar/contracts";
+import { isDoing, type Arbiter, type Candidate, type DecisionEngine, type Goal, type Lack, type NeedReading, type Planner, type Region, type Skill, type State, type Step, type Workspace } from "@familiar/contracts";
 import { createCerebellumRegion, LARGE_MISMATCH, MISMATCH_SIGNAL, type CerebellumOptions } from "@familiar/region-cerebellum";
 import { APPEAL_SIGNAL, createAmygdalaRegion, FEAR_SIGNAL, MATTERS_SIGNAL, NO_READERS, type AmygdalaOptions } from "@familiar/region-amygdala";
 import { createMemoryRegion, memoryNotes, notableMemories, type MemoryStore, type Place, type PlaceKeeper } from "@familiar/memory";
-import { DEFAULT_POSTURE, menuSkills, type PostureNotes, type PostureSettings } from "@familiar/minecraft";
+import { DEFAULT_POSTURE, isAlreadyAtGoToTarget, menuSkills, type MinecraftCtx, type PostureNotes, type PostureSettings } from "@familiar/minecraft";
 import {
   approachableThings,
   asleep,
   bodyNeeds,
   bodyOf,
+  capabilityNeeds,
   conditionsNote,
   createCallCounter,
   createDriveWatch,
   createPlayerReflexes,
   createReliefIndex,
   curiosity,
+  unknownIn,
+  withoutUnknown,
   DEFAULT_DEFENCE,
   DEFAULT_MEDULLA,
   describeSituation,
@@ -29,6 +32,7 @@ import {
   medullaUrges,
   moved,
   needsNow,
+  needWordsFor,
   newLife,
   partsOf,
   patienceOf,
@@ -61,6 +65,7 @@ import {
   sleptThroughNight,
   socialNeeds,
   startleOf,
+  stateFingerprintOf,
   stressOnOutlook,
   surpriseKept,
   TARGET_ADJUSTMENTS,
@@ -74,7 +79,9 @@ import {
   withSocial,
   type DefenceSettings,
   type MedullaSettings,
+  type PlayerLanguageExtras,
   type PlayerLearned,
+  type PlayerTpjExtras,
   type ReflexSettings,
   type SelectionParts,
   type Storage,
@@ -164,9 +171,9 @@ import { COMPREHENSION_SIGNAL, createLanguageRegion, DEFAULT_LANGUAGE, INNER_SPE
 import { createTpjRegion, DEFAULT_TPJ, type RootLexicon, type TpjSettings } from "@familiar/region-tpj";
 import { createInsulaRegion, DEFAULT_INSULA, told, type InsulaSettings } from "@familiar/region-insula";
 import { createInstinctArea } from "@familiar/region-instinct";
-import { createMotorArea, type Chunks, type MotorOptions, type Stuck } from "@familiar/region-motor";
+import { createMotorArea, endsWithSkill, type Chunks, type MotorOptions, type Stuck } from "@familiar/region-motor";
 import type { LearnedStore } from "./learned-skills.js";
-import { createPrefrontalArea, type Notes } from "@familiar/region-prefrontal";
+import { createPrefrontalArea, withFaults, type Notes, type StepFault } from "@familiar/region-prefrontal";
 import { createReflexRegion, REFLEX_SIGNAL } from "@familiar/region-reflex";
 import { createSensoryArea, STRONG_SURPRISE, UNEXPECTED_SIGNAL, type Surprise, type UsualSource } from "@familiar/region-sensory";
 
@@ -176,8 +183,22 @@ const DAY_MS = 20 * 60_000;
 const CALM_ALARM = 0.2;
 /** The alarm level at which a reflex's gain is exactly 1 (0.6 + 0.8 × 0.5). */
 const NEUTRAL_ALARM = 0.5;
-/** How often each deciding layer is normally called: the gate stretches these when arousal is low. */
-const USUAL_MS = { instinct: 500, planner: 15_000 };
+/** Poll cadence used ONLY when a goal has uncheckable prose steps or trouble >= 0.3; suppressed during clean checkable Motor execution. */
+const DEFAULT_PLANNER_MS = 45_000;
+/** Slow background fallback heartbeat (5.5 min, inside 5–8 min window) while Motor executes checkable steps cleanly with trouble < 0.3. */
+const DEFAULT_PLANNER_HEARTBEAT_MS = 330_000;
+/** Trouble level below which 45s polling is suppressed while unfinished checkable steps are running on Motor. */
+const QUIET_TROUBLE_BELOW = 0.3;
+/** Minimum gap after a plan runs before goal-completion / null-goal wakes can fire again (prevents 0-step or errored plans from spinning). */
+const GOAL_WAKE_GAP_MS = 5_000;
+const USUAL_MS = {
+  instinct: 500,
+  planner: Math.max(5_000, Number(process.env.FAMILIAR_PLANNER_MS) || DEFAULT_PLANNER_MS),
+  plannerHeartbeat: Math.max(
+    5_000,
+    Number(process.env.FAMILIAR_PLANNER_HEARTBEAT_MS) || DEFAULT_PLANNER_HEARTBEAT_MS,
+  ),
+};
 /** The line the planner is given while the bot is over-aroused. */
 const FRAZZLED_NOTE = "You are badly rattled right now: keep the plan short and simple, and put safety first.";
 /** Fear at its strongest raises alarm to this, before any harm has come. */
@@ -233,6 +254,15 @@ export interface BrainParts<Ctx> {
   arousal?: ArousalSettings;
   /** Why the bed skill cannot be started right now, in words (no bed in reach, it is day). Default: no reason given. */
   whyNoSleep?: () => string | null;
+  /**
+   * What the bot knows of, learned and not written in: which words are the game's names for things,
+   * which of those it has met (seen, held, found stored or made), and the ways it has got a thing
+   * by its own doing. A plan may name only what it knows, and what a step lacks is got by a known
+   * way. Default: nothing is held back and nothing is got for a step.
+   */
+  knowledge?: { isGameName(word: string): boolean; knows(name: string): boolean; sourcesOf(item: string): { skill: string; kind?: string }[]; /** Told that a step lacks this thing and no way to get it is known (it is then said to campmates). */ noWayTo?(item: string): void; /** What a way that just let the bot down left to be done, by its explanation (picking up what was left lying). */ mend?(): { skill: string; target?: string } | null };
+  /** Optional extra lines appended to Prefrontal's situation view (e.g. stage-specific ledger/civic notes). */
+  extraNotes?: (ws: Workspace) => string[];
   /** This bot's drives: how its needs are read, look ahead, compete and wear it down (from bots.json). Default: all on. */
   drives?: DriveSettings;
   /** This bot's thalamus: what the deciding layers are told of the state (from bots.json). Default: everything in the budget, field of view on. */
@@ -273,8 +303,16 @@ export interface BrainParts<Ctx> {
   oxytocin?: OxytocinSettings;
   /** Temporoparietal junction settings (from bots.json). */
   tpj?: TpjSettings;
+  /** Live developmental maturity + observed peer-action stream for TPJ and empathetic care. */
+  tpjExtras?: PlayerTpjExtras;
   /** Broca's & Wernicke's language settings (from bots.json). Default: all on. */
   language?: LanguageSettings;
+  /** Bot's own identity name for commitment obligations, third-party gossip, and self-filtering. */
+  selfName?: string;
+  /** Optional track-level social need flags (e.g. `{ stagedLunarFusion: true }` in `@familiar/track-staged`). */
+  socialNeedsOptions?: { stagedLunarFusion?: boolean };
+  /** Displaced spatial map reference for Broca's distant hazard/resource reports. */
+  languageExtras?: PlayerLanguageExtras;
   /** This bot's cortex: the motor area, conditions, graded hold-backs and the goal channel (from bots.json). Default: all on. */
   cortex?: CortexSettings;
   /** The game side's vocabulary of conditions, for a step's "done when". Default: none, so no step is one the code can judge. */
@@ -315,6 +353,46 @@ export interface BrainParts<Ctx> {
   storage: Storage;
   skills: Skill<Ctx>[];
   ctx: Ctx;
+}
+
+/**
+ * Generic skill effect-contract validator for planned steps:
+ * - Rejects `doneWhen` predicates requiring state changes the skill's `effects` contract says it cannot produce.
+ * - Delegates skill-specific plan invariants to `skill.validateStep?.(ctx, target, doneWhen)`.
+ */
+export function checkSkillStepContract<Ctx>(
+  skill: Skill<Ctx>,
+  ctx: Ctx,
+  target: string | undefined,
+  doneWhen: string | undefined,
+): string | null {
+  const hasDone = typeof doneWhen === "string" && doneWhen.trim().length > 0;
+  if (skill.effects) {
+    const fx = skill.effects;
+    if (fx.terminates === false && !hasDone) {
+      return `${skill.name} never finishes on its own, so a step using it without a valid time/recovery doneWhen will stall forever`;
+    }
+    if (hasDone) {
+      if (fx.inventory === "none" && /\b(?:not\s+)?carrying\b/i.test(doneWhen!)) {
+        return `${skill.name} does not add or remove inventory items, so "${doneWhen}" can never be caused by it`;
+      }
+      if (fx.inventory === "add" && /\bnot\s+carrying\b/i.test(doneWhen!)) {
+        return `${skill.name} only adds items to inventory, so "${doneWhen}" can never be caused by it`;
+      }
+      if (fx.movesAgent === false && /\bwithin\b/i.test(doneWhen!)) {
+        return `${skill.name} does not move you, so "${doneWhen}" can never be caused by it — use go_to/flee instead`;
+      }
+      if (fx.movesAgent === false && fx.world === false) {
+        if (/\b(?:not\s+)?sees\b/i.test(doneWhen!)) {
+          return `${skill.name} neither moves you nor changes the world, so "${doneWhen}" can never be caused by it — act directly or move with forage/go_to/flee`;
+        }
+        if (/\bneed\s+(?:food_stock|torches|tools|craftsmanship|having_enough|capability)\b/i.test(doneWhen!)) {
+          return `${skill.name} is purely passive and cannot relieve "${doneWhen}" — act directly to gather or craft instead`;
+        }
+      }
+    }
+  }
+  return skill.validateStep?.(ctx, target, doneWhen) ?? null;
 }
 
 /**
@@ -366,33 +444,27 @@ export function createBrain<Ctx>(parts: BrainParts<Ctx>, only?: string[]): Regio
   const readsFrontopolar = (reader: keyof FrontopolarSettings["readers"]) => (hasFrontopolar ? frontopolar.readers[reader] : 0);
   const readsLanguage = (reader: keyof LanguageSettings["readers"]) => (languageActive ? language.readers[reader] : 0);
   let lastFrontopolarNote: { note: string; at: number } | null = null;
-  const frontopolarUrgent = (ws: Workspace): { key: string; note: string } | null => {
-    if (!(readsFrontopolar("planner") > 0)) return null;
-    const note = ws.frontopolar?.note ?? null;
-    if (!note) return null;
-    if (lastFrontopolarNote && (lastFrontopolarNote.note === note || ws.state.timestamp - lastFrontopolarNote.at < FRONTOPOLAR_WAKE_GAP_MS)) return null;
-    lastFrontopolarNote = { note, at: ws.state.timestamp };
-    return { key: `frontopolar ${ws.state.timestamp} ${note.slice(0, 32)}`, note };
-  };
   const frontopolarWorthWaking = (ws: Workspace) =>
     readsFrontopolar("planner") > 0 &&
     ws.frontopolar?.note !== null &&
     ws.frontopolar?.note !== undefined &&
     (!lastFrontopolarNote || (lastFrontopolarNote.note !== ws.frontopolar.note && ws.state.timestamp - lastFrontopolarNote.at >= FRONTOPOLAR_WAKE_GAP_MS));
-  let lastLanguageNote: { note: string; at: number } | null = null;
-  const languageUrgent = (ws: Workspace): { key: string; note: string } | null => {
-    if (!(readsLanguage("planner") > 0)) return null;
-    const note = ws.language?.note ?? null;
-    if (!note) return null;
-    if (lastLanguageNote && (lastLanguageNote.note === note || ws.state.timestamp - lastLanguageNote.at < LANGUAGE_WAKE_GAP_MS)) return null;
-    lastLanguageNote = { note, at: ws.state.timestamp };
-    return { key: `language ${ws.state.timestamp} ${note.slice(0, 32)}`, note: `Heard from a campmate — ${note}. Plan with this in mind.` };
+  const frontopolarUrgent = (ws: Workspace): { key: string; note: string } | null => {
+    if (!frontopolarWorthWaking(ws)) return null;
+    const note = ws.frontopolar!.note!;
+    return { key: `frontopolar ${note}`, note };
   };
+  let lastLanguageNote: { note: string; at: number } | null = null;
   const languageWorthWaking = (ws: Workspace) =>
     readsLanguage("planner") > 0 &&
     ws.language?.note !== null &&
     ws.language?.note !== undefined &&
     (!lastLanguageNote || (lastLanguageNote.note !== ws.language.note && ws.state.timestamp - lastLanguageNote.at >= LANGUAGE_WAKE_GAP_MS));
+  const languageUrgent = (ws: Workspace): { key: string; note: string } | null => {
+    if (!languageWorthWaking(ws)) return null;
+    const note = ws.language!.note!;
+    return { key: `language ${note}`, note: `Heard from a campmate — ${note}. Plan with this in mind.` };
+  };
   const watchedByGoals = (kind: string, ws: Workspace) =>
     (ws.goal?.watchFor.includes(kind) ?? false) ||
     (readsFrontopolar("colliculus") > 0 && (ws.frontopolar?.watchFor.includes(kind) ?? false)) ||
@@ -403,8 +475,12 @@ export function createBrain<Ctx>(parts: BrainParts<Ctx>, only?: string[]): Regio
   const reads = (reader: keyof CingulateSettings["readers"]) => (hasCingulate ? cingulate.readers[reader] : 0);
   /** Control as the cingulate last worked it out (this tick's for what is listed after it, last tick's for what is listed before). */
   const control = (ws: Workspace) => ws.trouble?.control ?? 0;
-  /** The planner is woken for this: the verdict is to try harder, and control is high. */
-  const worthWaking = (ws: Workspace) => ws.trouble?.verdict === "try harder" && reads("planner") * control(ws) > WAKE_ABOVE;
+  const notOverCallBudget = (ws: Workspace) => !hasCingulate || calls.plannerPeek(ws.state.timestamp) < cingulate.callBudget;
+  /** The planner is woken for this: cingulate says "try harder", or Motor/Sensory flags a fresh stuck step or broken expectation within budget. */
+  const worthWaking = (ws: Workspace) =>
+    reads("planner") > 0 &&
+    ((ws.trouble?.verdict === "try harder" && reads("planner") * control(ws) >= TRY_HARDER_AT) ||
+      (notOverCallBudget(ws) && (freshStuck(stuckStep(ws), ws) || strongSurprise(ws) !== null)));
   /** What a learning rate is multiplied by: (0.5 + changeable), as far as the reader's strength goes. */
   const learningScale = (ws: Workspace) => (ws.trouble ? rateScale(ws.trouble.changeable, reads("learning")) : 1);
   const round3 = (n: number) => Math.round(n * 1000) / 1000;
@@ -431,7 +507,9 @@ export function createBrain<Ctx>(parts: BrainParts<Ctx>, only?: string[]): Regio
   // The motor area carries out steps the code can judge: with it or the conditions off, no step is one.
   const hasMotor = cortex.motor > 0 && (!only || only.includes(MOTOR));
   const conditions = hasMotor ? conditionsIn(cortex, parts.conditions) : NO_CONDITIONS;
-  const checkable = (step: Step) => conditions.parse(step.doneWhen) !== null;
+  /** A skill that ends on its own: a step of it with no "done when" is finished when the skill ends done. */
+  const endsItself = (name: string) => ((s) => s !== undefined && s.effects?.terminates !== false)(skills.find((k) => k.name === name));
+  const checkable = (step: Step) => (hasMotor && endsWithSkill(step, endsItself)) || conditions.parse(step.doneWhen) !== null;
   // Chunks need the motor area (it notes the chains) and are off at 0.
   const chunks = hasMotor && cortex.chunks > 0 ? parts.chunks : undefined;
   // The sensory area: what is unexpected here. Left out or off, nothing is, and none of its readers hears anything.
@@ -482,33 +560,315 @@ export function createBrain<Ctx>(parts: BrainParts<Ctx>, only?: string[]): Regio
   const gates = { instinct: createRateGate(USUAL_MS.instinct), planner: createRateGate(USUAL_MS.planner) };
   // A near tie the basal ganglia are waiting on sets them to full rate too: what they say next may settle it.
   const held = (gate: keyof typeof gates, ws: Workspace, urgent: boolean) => gates[gate].hold(level(ws, UPPER_RATE_SIGNAL, 1), ws.state.timestamp, urgent || (reads("gate") > 0 ? reads("gate") * control(ws) >= TRY_HARDER_AT : up(ws, CONFLICT_SIGNAL)));
-  // The prefrontal cortex is two regions: the planning (in the background) and what it holds (every tick).
+  // Event-driven Prefrontal wake tracking:
+  // Suppresses the 45s polling timer whenever `ws.goal` still has unfinished checkable steps and `ws.trouble.level < 0.3`,
+  // relying on immediate wakes (null goal, all steps finished, stuck step / try harder, REPLAN_SIGNAL, broken expectation,
+  // frontopolar cue, or campmate speech) plus a slow 5.5-minute background heartbeat (`everyMs: USUAL_MS.plannerHeartbeat`).
+  let lastPlannerAt = -Infinity;
+  const hasUnfinishedCheckableSteps = (ws: Workspace): boolean => {
+    const g = ws.goal;
+    if (!g || g.steps.length === 0 || g.stepsDone >= g.steps.length || !hasMotor) return false;
+    const activeSpec = g.specs[g.stepsDone];
+    return activeSpec !== undefined && checkable(activeSpec);
+  };
+  const allGoalStepsFinished = (ws: Workspace): boolean =>
+    ws.goal !== null && ws.goal.steps.length > 0 && ws.goal.stepsDone >= ws.goal.steps.length;
+
+  // State-transition tracking for `allGoalStepsFinished`:
+  // distinguishes a goal whose steps genuinely executed and transformed the world from a vacuous
+  // tautology whose `doneWhen` already held on its very first Motor tick (`0` actions run).
+  let trackedGoalSetAt = -1;
+  let goalRequiredTransition = false;
+  let lastVacuousWakeSig: string | null = null;
+  const vacuousSigOf = (g: Goal): string =>
+    g.specs.map((s) => `${s.skill ?? ""}:${(s.doneWhen ?? "").trim().toLowerCase()}`).join("|");
+  const syncGoalTransition = (ws: Workspace): void => {
+    const g = ws.goal;
+    if (!g) {
+      trackedGoalSetAt = -1;
+      goalRequiredTransition = false;
+      return;
+    }
+    if (g.setAt !== trackedGoalSetAt) {
+      trackedGoalSetAt = g.setAt;
+      goalRequiredTransition = g.steps.length > 0 && g.stepsDone < g.steps.length;
+      if (goalRequiredTransition) lastVacuousWakeSig = null;
+    } else if (g.stepsDone < g.steps.length) {
+      goalRequiredTransition = true;
+      lastVacuousWakeSig = null;
+    }
+  };
+  const isVacuousFinishedGoal = (ws: Workspace): boolean => {
+    syncGoalTransition(ws);
+    return allGoalStepsFinished(ws) && !goalRequiredTransition;
+  };
+  const vacuousGoalUrgent = (ws: Workspace): { key: string; note: string; wait?: boolean } | null => {
+    if (!isVacuousFinishedGoal(ws) || !ws.goal) return null;
+    const g = ws.goal;
+    const sig = vacuousSigOf(g);
+    const conds = g.specs.map((s) => s.doneWhen).filter(Boolean).join("; ");
+    const note =
+      `Your previous plan ("${g.text}") finished in 0 ticks without running any skill because its doneWhen (${JSON.stringify(conds)}) was ALREADY true in the current state. ` +
+      `Check condition polarity ("need health below 0.2" means healed, whereas "not need health below 0.5" means still hurt) and choose steps whose doneWhen is currently false.`;
+    return sig !== lastVacuousWakeSig
+      ? { key: `vacuous ${g.setAt}`, note }
+      : { key: `vacuous ${g.setAt}`, note, wait: true };
+  };
+
+  const suppress45sPoll = (ws: Workspace): boolean =>
+    hasUnfinishedCheckableSteps(ws) && (ws.trouble?.level ?? 0) < QUIET_TROUBLE_BELOW;
+  const eventWakeNow = (ws: Workspace): boolean => {
+    syncGoalTransition(ws);
+    const sinceLast = ws.state.timestamp - lastPlannerAt;
+    if (up(ws, REPLAN_SIGNAL) || up(ws, BURST_SIGNAL)) return true;
+    if (sinceLast >= GOAL_WAKE_GAP_MS && (ws.goal === null || (allGoalStepsFinished(ws) && goalRequiredTransition))) return true;
+    if (!suppress45sPoll(ws) && sinceLast >= USUAL_MS.planner) return true;
+    return false;
+  };
+  const urgentWakeNow = (ws: Workspace): boolean =>
+    (reads("planner") > 0
+      ? worthWaking(ws)
+      : up(ws, REPLAN_SIGNAL) || up(ws, BURST_SIGNAL) || freshStuck(stuckStep(ws), ws) || strongSurprise(ws) !== null) ||
+    frontopolarWorthWaking(ws) ||
+    languageWorthWaking(ws) ||
+    Boolean(vacuousGoalUrgent(ws) && !vacuousGoalUrgent(ws)!.wait);
+
+  /**
+   * A way the bot knows to get a thing, as a step: from a chest it remembers holding it, by a recipe
+   * it has discovered, or by what gave it before (`knowledge.sourcesOf`). Null: it knows of none.
+   * The one place a lack becomes something to do; a new kind of source is one more line here.
+   */
+  const wayToGet = (lack: Lack): Step | null => {
+    const carrying = `carrying ${lack.count} ${lack.item}`;
+    const stored = Object.values(storage?.chests?.entries() ?? {}).some((rec) => (rec.contents[lack.item] ?? 0) > 0);
+    if (stored) return { text: `Take ${lack.item} from a chest`, skill: "take_items", target: `item:${lack.item}`, doneWhen: carrying };
+    if (storage?.recipes?.has(lack.item)) return { text: `Craft ${lack.item}`, skill: "craft_item", target: `item:${lack.item}`, doneWhen: carrying };
+    const from = parts.knowledge?.sourcesOf(lack.item).find((s) => s.kind !== undefined && parts.knowledge!.isGameName(s.kind) && skills.some((k) => k.name === s.skill));
+    return from ? { text: `Get ${lack.item} from ${from.kind}`, skill: from.skill, target: `nearest:${from.kind}`, doneWhen: carrying } : null;
+  };
+  /** What a skill lacks to start, with a known way to get each (null: none known). */
+  const lacksOf = (name: string, target: string | undefined) => (skills.find((s) => s.name === name)?.lacks?.(ctx, target) ?? []).map((lack) => ({ lack, way: wayToGet(lack) }));
+  /**
+   * What to do so that a skill that cannot start can, as one action: the first thing it lacks is
+   * got by the way the bot knows (and what that way lacks first, and so on down); a thing it knows
+   * no way to get, or a target not in sight, is looked for. Null: it can start, or looking would
+   * not help. The one place "cannot start" becomes something to do: the motor area does it in the
+   * step's place, and the plan check does not call such a step a fault.
+   */
+  type Doing = { skill: string; target?: string };
+  const LOOK = "look_for";
+  /** Why the last thing `towards` would have looked for cannot be looked for (nowhere new left in reach), or null. */
+  let noLook: string | null = null;
+  const whatOf = (doing: Doing) => `${doing.skill}${doing.target ? ` ${doing.target}` : ""}`;
+  /** `tried`: the ways already taken toward this step that ended without making it able to start (the motor area's crossing off). */
+  const towards = (name: string, target: string | undefined, depth = 0, tried: readonly string[] = []): Doing | null => {
+    const skill = skills.find((s) => s.name === name);
+    if (!skill || skill.canRun(ctx, target) || depth > 4) return null;
+    const untried = (action: Doing | null): Doing | null => (action && !tried.includes(whatOf(action)) ? action : null);
+    const startable = (action: Doing): Doing | null => untried(skills.find((s) => s.name === action.skill)?.canRun(ctx, action.target) ? action : towards(action.skill, action.target, depth + 1, tried));
+    const lookFor = (kind: string | undefined) => {
+      if (name === LOOK) return null;
+      const look = { skill: LOOK, ...(kind ? { target: `nearest:${kind}` } : {}) };
+      const way = startable(look);
+      // (Why looking cannot be done either is the step's reason for being blocked: `noLook`.)
+      noLook = way ? null : (skills.find((s) => s.name === LOOK)?.whyBlocked?.(ctx, look.target) ?? null);
+      return way;
+    };
+    if (depth === 0) noLook = null;
+    const [first] = lacksOf(name, target);
+    // A thing with no known way to get it is looked for.
+    if (first && !first.way) parts.knowledge?.noWayTo?.(first.lack.item);
+    if (first) return first.way ? startable({ skill: first.way.skill!, ...(first.way.target ? { target: first.way.target } : {}) }) : lookFor(first.lack.item);
+    // A reason of the skill's own (full hands, nothing to put away) is not for looking to mend.
+    if (skill.whyBlocked?.(ctx, target)) return null;
+    const aimed = target?.match(/^nearest:(.+)$/)?.[1];
+    // Only what has to be found is looked for: a thing aimed at that is not in sight, or a skill given nothing to aim at that works on what it finds (`seeks`).
+    // (In sight but not in reach is gone to; not in sight is looked for.)
+    // (The one in sight that going to did not help with, or cannot be got to, is not the only one: new ground is looked over for another.)
+    const goTo = (kind: string) => (name === "go_to" ? null : untried(((there) => (skills.find((s) => s.name === there.skill)?.canRun(ctx, there.target) ? there : null))({ skill: "go_to", target: `nearest:${kind}` })));
+    return aimed ? (goTo(aimed) ?? lookFor(aimed) ?? lookFor(undefined)) : target === undefined && skill.seeks ? lookFor(undefined) : null;
+  };
+  const NO_WAY = "you know of no way to get it: it is in no chest you remember, you have no recipe for it, and nothing you have done has given it";
+  const lackWords = (lacks: ReturnType<typeof lacksOf>) =>
+    `needs ${lacks.map(({ lack, way }) => `${lack.count} ${lack.item} (have ${lack.have}; ${way ? `get it with ${way.skill} ${way.target}` : NO_WAY})`).join(", ")}${lacks.some((l) => !l.way) ? " — look around or tinker to come to know more, or plan something else" : ""}`;
+
+  /**
+   * Immediate, stateless precondition diagnosis shared by Prefrontal's prospective `check` (on Step 1)
+   * and Motor's `blockedWhy` (before waiting for the 4s universal grace fallback).
+   */
+  const immediateBlockedWhy = (name: string, target: string | undefined, ws: Workspace): string | null => {
+    const skillObj = skills.find((s) => s.name === name);
+    if (!skillObj) {
+      return `unknown ability "${name}" — use only abilities listed in Abilities`;
+    }
+    if (name === "sleep") {
+      const why = parts.whyNoSleep?.() ?? null;
+      if (why && why !== "already asleep") return why;
+    }
+    const self = (
+      ws.state.data as
+        | {
+            self?: {
+              food?: number;
+              foodItems?: number;
+              badFoodItems?: number;
+              distanceToBase?: number;
+              position?: { x: number; y: number; z: number };
+              inventory?: Record<string, number>;
+            };
+          }
+        | undefined
+    )?.self;
+    // A campmate is never something to attack, whatever the plan took them for.
+    if (name === "attack" && target) {
+      const people = (ws.state.data as { nearby?: { players?: { id: string; name?: string; type: string }[] } } | undefined)?.nearby?.players ?? [];
+      const mate = people.find((p) => p.type === "campmate" && (p.id === target || target === `player:${p.name}`));
+      if (mate) return `${target} is your campmate ${mate.name ?? ""}, not something to attack`;
+    }
+    if (name === "eat" && self) {
+      if ((self.food ?? 0) >= 20) return "already full (food 20/20)";
+      if ((self.foodItems ?? 0) === 0) {
+        return (self.badFoodItems ?? 0) > 0
+          ? "carrying 0 safe edible food (carried rotten_flesh/bad food is toxic and refused by the body — forage or hunt real food instead)"
+          : "carrying 0 edible food — forage, hunt, or take real food first";
+      }
+    }
+    if (name === "return_to_base" && self && typeof self.distanceToBase === "number" && self.distanceToBase <= 6) {
+      return "already at base (within 6 blocks)";
+    }
+    if (name === "go_to") {
+      const arrivedViaCtx =
+        typeof ctx === "object" &&
+        ctx !== null &&
+        "bot" in ctx &&
+        isAlreadyAtGoToTarget(ctx as unknown as MinecraftCtx, target);
+      const posMatch = target ? /^pos:(-?\d+),(-?\d+),(-?\d+)$/.exec(target) : null;
+      const arrivedViaState =
+        Boolean(
+          posMatch &&
+            self?.position &&
+            (Number(posMatch[1]) - Math.floor(self.position.x)) ** 2 +
+              (Number(posMatch[2]) - Math.floor(self.position.y)) ** 2 +
+              (Number(posMatch[3]) - Math.floor(self.position.z)) ** 2 <=
+              4,
+        );
+      if (arrivedViaCtx || arrivedViaState) {
+        return `already within 2 blocks of ${target ?? "destination"}`;
+      }
+    }
+    if (name === "craft_item" && target?.startsWith("item:")) {
+      const wanted = target.slice("item:".length).trim();
+      if (wanted && storage?.recipes && !storage.recipes.has(wanted)) {
+        return `recipe for ${wanted} is not discovered yet — run tinker with materials first`;
+      }
+      if (wanted && storage?.chests) {
+        const chestEntries = Object.entries(storage.chests.entries());
+        const isSingletonTool =
+          wanted.endsWith("_pickaxe") ||
+          wanted.endsWith("_axe") ||
+          wanted.endsWith("_sword") ||
+          wanted.endsWith("_shovel") ||
+          wanted.endsWith("_hoe");
+        if (isSingletonTool && (self?.inventory?.[wanted] ?? 0) === 0) {
+          const holder = chestEntries.find(([, rec]) => (rec.contents[wanted] ?? 0) > 0);
+          if (holder) {
+            const label = holder[0] === storage.baseChest ? "base chest" : `chest ${holder[0]}`;
+            return `a ${wanted} is already stored in ${label} — use take_items(item:${wanted}) instead of crafting a duplicate`;
+          }
+        }
+        // (What a craft lacks, and where each lack can be had, is said below from the skill's own lacks.)
+      }
+    }
+    const skillBlocked = skillObj.whyBlocked?.(ctx, target) ?? null;
+    if (skillBlocked !== null) return skillBlocked;
+    // What it lacks, said as what to get and how (the same lacks a plan's first step is mended by).
+    const lacks = lacksOf(name, target);
+    if (lacks.length) return lackWords(lacks);
+    if (name === "take_items" && storage?.chests) {
+      const remembered = Object.values(storage.chests.entries());
+      if (remembered.length > 0) {
+        const wantedItem = target?.startsWith("item:") ? target.slice("item:".length).trim() : null;
+        const totalStored = remembered.reduce(
+          (sum, rec) => sum + Object.values(rec.contents).reduce((s, c) => s + c, 0),
+          0,
+        );
+        if (totalStored === 0) {
+          return "remembered base chest is empty — harvest or craft materials instead";
+        }
+        if (wantedItem && !remembered.some((rec) => (rec.contents[wantedItem] ?? 0) > 0)) {
+          return `remembered chest(s) hold 0 ${wantedItem} — harvest or craft it instead`;
+        }
+      }
+    }
+    return null;
+  };
+
+  // The prefrontal cortex is two regions: the planning (event-driven + slow 5.5m heartbeat in background) and what it holds (every tick).
   const [prefrontalHold, prefrontal] = areaRegions(
     createPrefrontalArea({
       planner,
-      describe: (ws) =>
-        describeSituation(
+      everyMs: USUAL_MS.plannerHeartbeat,
+      // A plan is given time to act before the planner is asked again, longer the less asking has got done.
+      commitment: cortex.commit,
+      describe: (ws) => {
+        lastPlannerAt = ws.state.timestamp;
+        if (frontopolarWorthWaking(ws)) lastFrontopolarNote = { note: ws.frontopolar!.note!, at: ws.state.timestamp };
+        if (languageWorthWaking(ws)) lastLanguageNote = { note: ws.language!.note!, at: ws.state.timestamp };
+        if (isVacuousFinishedGoal(ws) && ws.goal) lastVacuousWakeSig = vacuousSigOf(ws.goal);
+        const sleepIssue = parts.whyNoSleep?.() ?? null;
+        const sleepBlocked = sleepIssue !== null && sleepIssue !== "it is day" && sleepIssue !== "already asleep";
+        const rawSelf = (ws.state.data as { self?: { health?: number; food?: number; healing?: boolean } } | undefined)?.self;
+        const blockedHealing =
+          rawSelf !== undefined &&
+          typeof rawSelf.health === "number" &&
+          typeof rawSelf.food === "number" &&
+          rawSelf.health < 20 &&
+          rawSelf.healing === false &&
+          rawSelf.food < 18;
+        const said = describeSituation(
           ws,
+          // Keep `menu()` 100% static so `Abilities:` in `ClaudePlanner`'s cached `system` prompt never invalidates across day/night!
           menu(),
           storage,
           [
             ...memoryNotes(memory, placeOf(ws.state), ws.state.timestamp, (parts.attentionBudget?.() ?? NEUTRAL_BUDGET).remembered, parts.wayTo),
+            ...(sleepBlocked
+              ? [
+                  `Bed/sleep status: unavailable (${sleepIssue}). Do NOT include the "sleep" skill in this plan — do productive nighttime work instead (e.g. gather wood/wool to craft another bed, check storage, tend camp, or watch for threats).`,
+                ]
+              : []),
+            ...(blockedHealing
+              ? [
+                  `Metabolism: wounded and NOT regenerating health right now (natural healing requires eating food until food >= 18/20; standing still or idling will NOT heal wounds).`,
+                ]
+              : []),
+            // What cannot start from here, and why: the same reasons a plan's first step is checked by, said before the plan is made instead of after.
+            ...((blocked) => (blocked.length ? [`Cannot start right now (do not make one of these the first step; do what its reason says first): ${blocked.join("; ")}.`] : []))(
+              menu().flatMap((s) => (s.name === "sleep" || isDoing(ws.current, { skill: s.name }) ? [] : ((why) => (why ? [`${s.name} — ${why}`] : []))(immediateBlockedWhy(s.name, undefined, ws)))),
+            ),
             ...(hasBrainstem && brainstem.holdBack > 0 ? [REFLEX_NOTE] : []),
             // (Told the feeling line alone, the planner is not also given the needs as numbers.)
-            ...(drives.tellPlanner > 0 && tell.numbers ? [describeDrives(ws.needs)].filter((line) => line !== null) : []),
+            ...(drives.tellPlanner > 0 && tell.numbers ? [describeDrives(ws.needs, needWordsFor(ws.state))].filter((line) => line !== null) : []),
+            ...(parts.extraNotes ? parts.extraNotes(ws) : []),
             // The words a step's "done when" and an expectation can be written in.
             ...(vocabulary.forms.length ? [conditionsNote(vocabulary, [...new Set(needs(ws).flatMap((n) => [n.name, n.kind]))])] : []),
           ],
           PLANNER,
           cortex.situation,
-        ),
+        );
+        // The planner is told of nothing the bot has not met: every thing it does not know of is taken out of what is said.
+        return parts.knowledge ? withoutUnknown(said, parts.knowledge.isGameName, parts.knowledge.knows) : said;
+      },
       guidance: (ws) => {
         const horizon = planningHorizon(patienceOf(ws, patience), patience.horizon);
         const notes = [...(up(ws, RETHINK_SIGNAL) ? [RETHINK_INSTRUCTION] : []), ...(up(ws, FRAZZLED_SIGNAL) ? [FRAZZLED_NOTE] : []), ...(horizon.instruction ? [horizon.instruction] : [])];
         return notes.length ? { ...horizon, instruction: notes.join(" ") } : horizon;
       },
-      paused: (ws) => up(ws, PLANNER_OFFLINE_SIGNAL) || up(ws, UPPER_PAUSED_SIGNAL) || held("planner", ws, (reads("planner") > 0 ? worthWaking(ws) : up(ws, REPLAN_SIGNAL) || up(ws, BURST_SIGNAL) || freshStuck(stuckStep(ws), ws) || strongSurprise(ws) !== null) || frontopolarWorthWaking(ws) || languageWorthWaking(ws)),
-      wake: (ws) => up(ws, REPLAN_SIGNAL),
+      paused: (ws) =>
+        up(ws, PLANNER_OFFLINE_SIGNAL) ||
+        up(ws, UPPER_PAUSED_SIGNAL) ||
+        held("planner", ws, eventWakeNow(ws) || urgentWakeNow(ws)),
+      wake: (ws) => eventWakeNow(ws),
       // A stuck step (the motor area's report upward) wakes the planner at once, and it is told why.
       // So does a strong surprise (the sensory area's report upward): the place is not as it usually is, or an expectation broke.
       urgent: (ws) => {
@@ -519,23 +879,81 @@ export function createBrain<Ctx>(parts: BrainParts<Ctx>, only?: string[]): Regio
           // Trouble not worth waking it for is still told, with the next plan in its turn. (A stuck step reported again is a new thing to tell.)
           // A new plan being wanted is the planner's own business (`wake` below brings it): by itself it is nothing to tell.
           const worthTelling = first !== undefined && (wake || (ws.trouble!.level >= LEAVE_IT.trouble && first.kinds.some((kind) => kind !== "replan")));
-          // Trouble that has passed before the planner's turn came is still told, for a while.
-          if (!worthTelling) return frontopolarUrgent(ws) ?? languageUrgent(ws) ?? (unsaid && ws.state.timestamp - unsaid.at <= TOLD_WITHIN_MS ? { key: unsaid.key, note: unsaid.note, wait: true } : null);
-          const stuck = first.kinds.includes("stuck step") ? stuckNow(ws) : null;
-          // One telling for each event: the key moves on only when an event worth telling has begun since the last one told
-          // (the strongest event changing, or one passing, is nothing new).
-          for (const e of ws.trouble!.events) if (e.kinds.some((kind) => kind !== "replan")) newestTold = Math.max(newestTold, ws.state.timestamp - e.age);
-          unsaid = { key: `trouble ${newestTold}${stuck ? ` ${stuck.at}` : ""}`, note: troubleNote(ws, { stuckStep: stuckNow, surprises }), at: ws.state.timestamp };
-          return { key: unsaid.key, note: unsaid.note, ...(wake ? {} : { wait: true }) };
+          if (worthTelling) {
+            const stuck = first.kinds.includes("stuck step") ? stuckNow(ws) : null;
+            // One telling for each event: the key moves on only when an event worth telling has begun since the last one told
+            // (the strongest event changing, or one passing, is nothing new).
+            for (const e of ws.trouble!.events) if (e.kinds.some((kind) => kind !== "replan")) newestTold = Math.max(newestTold, ws.state.timestamp - e.age);
+            unsaid = { key: `trouble ${newestTold}${stuck ? ` ${stuck.at}` : ""}`, note: troubleNote(ws, { stuckStep: stuckNow, surprises }), at: ws.state.timestamp };
+            if (wake) return { key: unsaid.key, note: unsaid.note };
+          }
+          // When trouble alone does not demand an immediate wake, let Frontopolar or campmate Language wakes go straight through;
+          // otherwise keep any pending trouble note (`wait: true`) for the next scheduled plan.
+          return (
+            frontopolarUrgent(ws) ??
+            languageUrgent(ws) ??
+            vacuousGoalUrgent(ws) ??
+            (unsaid && (worthTelling || ws.state.timestamp - unsaid.at <= TOLD_WITHIN_MS) ? { key: unsaid.key, note: unsaid.note, wait: true } : null)
+          );
         }
         const stuck = stuckStep(ws);
         if (stuck && freshStuck(stuck, ws)) return { key: stuck.at, note: `Step ${stuck.step + 1} of the current goal ("${stuck.text}") is stuck: ${stuck.why}. Plan another way.` };
         const surprise = strongSurprise(ws);
         if (surprise) return { key: `surprise ${surprise.at} ${surprise.kind}`, note: `Something is not as expected: ${surprise.why}. Plan with that in mind.` };
-        return frontopolarUrgent(ws) ?? languageUrgent(ws);
+        return frontopolarUrgent(ws) ?? languageUrgent(ws) ?? vacuousGoalUrgent(ws);
       },
       checkable,
-      ...(parts.learned ? { learned: { worth: (ws) => parts.learned!.worth(ws, menu().map((s) => s.name)), check: parts.learned.check, show: cortex.worth, sendBack: cortex.check, exempt: (ws, woken) => woken !== null && level(ws, ALARM_SIGNAL) >= NEUTRAL_ALARM } } : {}),
+      ...(parts.learned
+        ? {
+            learned: {
+              worth: (ws) => parts.learned!.worth(ws, menu().map((s) => s.name)),
+              // The learned check, with what is wrong with a step whatever has been learned: every such fault is found, so the planner is told of them all in one go.
+              check: (ws, steps, limits) => {
+                const faults: StepFault[] = [];
+                // A step naming an ability that does not exist, or one whose skill cannot bring its own "done when" about (the skill's effect/step contract).
+                steps.forEach((st, step) => {
+                  if (!st.skill) return;
+                  const skillObj = skills.find((s) => s.name === st.skill);
+                  const why = !skillObj ? `unknown ability "${st.skill}" — use only abilities listed in Abilities` : checkSkillStepContract(skillObj, ctx, st.target, st.doneWhen);
+                  // (A fault that is only in the "done when" goes with it left off: the step then ends when its skill does.)
+                  const mend = why && skillObj && st.doneWhen?.trim() && endsItself(st.skill) && checkSkillStepContract(skillObj, ctx, st.target, undefined) === null;
+                  if (why) faults.push({ step, poor: why, impossible: "skill", ...(mend ? { mend: ["doneWhen"] } : {}) });
+                  // A step may name only what the bot knows of: what the planner knows of the game from elsewhere is not the bot's to use.
+                  const strange = parts.knowledge ? unknownIn(st, parts.knowledge.isGameName, parts.knowledge.knows) : [];
+                  if (!why && strange.length) faults.push({ step, poor: `it names ${strange.join(", ")}, which you do not know of: you have never seen, held or made ${strange.length > 1 ? "them" : "it"}. Plan only with things you know of; look around or tinker to come to know more` });
+                });
+                // The first step must be one the body can start from where things stand: a known reason, or failing that the skill's own word that it cannot run now.
+                // (A step whose "done when" holds already is passed over by the motor area at once: the first is the one after those.)
+                const holdsNow = (s: Step) => conditions.parse(s.doneWhen)?.holds(ws) === true;
+                const firstIdx = ((open) => (open >= 0 ? open : steps.findIndex((s) => Boolean(s.skill))))(steps.findIndex((s) => Boolean(s.skill) && !holdsNow(s)));
+                const first = firstIdx >= 0 ? steps[firstIdx]! : null;
+                if (first) {
+                  const action = { skill: first.skill!, ...(first.target === undefined ? {} : { target: first.target }) };
+                  const skillObj = skills.find((s) => s.name === first.skill);
+                  const blocked =
+                    immediateBlockedWhy(first.skill!, first.target, ws) ??
+                    (skillObj && !isDoing(ws.current, action) && !skillObj.canRun(ctx, first.target) ? `${first.skill} has nothing to work on from here${first.target ? ` (${first.target})` : ""}: what it needs is not in hand or in reach yet` : null);
+                  // (With it, what could start: the planner is shown its abilities, not which of them have something to work on from here.)
+                  const ready = blocked === null ? [] : menu().filter((s) => s.name !== first.skill && s.parts?.length !== 0 && s.canRun(ctx)).map((s) => s.name);
+                  // (What it lacks and the bot knows a way to get is got first, with nobody asked: `mendPlan`.)
+                  // (A step the motor area can work toward, by getting what it lacks or looking for it, is no fault: `towards`.)
+                  if (blocked !== null && !towards(first.skill!, first.target)) faults.push({ step: firstIdx, poor: `cannot start right now: ${blocked}${noLook ? `; looking for it will not help: ${noLook}` : ""}`, ...(ready.length ? { hint: `Abilities that can start right now, with no target given: ${ready.join(", ")}` } : {}) });
+                }
+                const sleepIssue = parts.whyNoSleep?.() ?? null;
+                const sleepIdx = steps.findIndex((s) => s.skill === "sleep");
+                // (Not when an earlier step of the same plan crafts or places a new bed.)
+                const placesBedFirst = steps.slice(0, Math.max(0, sleepIdx)).some((s) => (s.target ?? s.text).toLowerCase().includes("bed") && s.skill !== "go_to");
+                if ((sleepIssue === "all nearby beds are occupied" || sleepIssue === "the bed is occupied") && sleepIdx >= 0 && !placesBedFirst) {
+                  faults.push({ step: sleepIdx, poor: `${sleepIssue} — do not plan sleep unless you craft and place a free bed first` });
+                }
+                return withFaults(parts.learned!.check(ws, steps, limits), steps, faults);
+              },
+              show: cortex.worth,
+              sendBack: cortex.check,
+              exempt: (ws, woken) => woken !== null && level(ws, ALARM_SIGNAL) >= NEUTRAL_ALARM,
+            },
+          }
+        : {}),
       // A routine that has worked three times is named by the planner, once, and saved as a skill.
       ...(chunks
         ? {
@@ -550,7 +968,7 @@ export function createBrain<Ctx>(parts: BrainParts<Ctx>, only?: string[]): Regio
           }
         : {}),
       // Working memory: a few notes the planner keeps between plans.
-      ...(cortex.notes > 0 && parts.notes ? { notes: parts.notes } : {}),
+      ...(cortex.notes > 0 && parts.notes ? { notes: parts.notes, noteHolds: (condition: string, ws: Workspace) => vocabulary.parse(condition)?.holds(ws) ?? null } : {}),
       // Looking inward: once in each spell, in place of a plan, the planner looks back over the day and changes only its notes.
       // The drowsy gate does not hold it back (at rest plans are minutes apart); asleep, or with the planner offline, there is none.
       ...(looksInward ? { review: (ws: Workspace) => (ws.trouble?.inward === undefined || up(ws, UPPER_PAUSED_SIGNAL) || up(ws, PLANNER_OFFLINE_SIGNAL) ? null : { key: ws.trouble.inward, memories: notableMemories(memory, ws.state.timestamp - DAY_MS), feeling: ws.feeling?.line ?? null }) } : {}),
@@ -573,7 +991,12 @@ export function createBrain<Ctx>(parts: BrainParts<Ctx>, only?: string[]): Regio
     // The hypothalamus: reads every need once and shares the reading. Straight after the medulla, so everything
     // after it uses this tick's needs. Left out (--regions), each reader works the same reading out from the state.
     createHypothalamusRegion({
-      needs: [...playerNeeds, ...bodyNeeds(drives.body), ...(parts.bonds && tpj.enabled > 0 ? socialNeeds(1, parts.bonds) : [])],
+      needs: [
+        ...playerNeeds,
+        ...bodyNeeds(drives.body),
+        ...capabilityNeeds(drives.weights?.provision === 0 ? 0 : 1),
+        ...(parts.bonds && tpj.enabled > 0 ? socialNeeds(1, parts.bonds, parts.tpjExtras?.maturity, parts.selfName, parts.socialNeedsOptions) : []),
+      ],
       inner: [bored],
       settings: drives,
       // What wears the body down besides its needs. Alarm is last tick's (noradrenaline runs later).
@@ -733,7 +1156,7 @@ export function createBrain<Ctx>(parts: BrainParts<Ctx>, only?: string[]): Regio
     ...(hasLanguage
       ? [
           createLanguageRegion({
-            ...playerLanguage(parts.bonds),
+            ...playerLanguage(parts.bonds, parts.selfName, parts.languageExtras),
             ...(groundedLexicon ? { lexicon: groundedLexicon } : {}),
             settings: language,
             readBy: (ws) => {
@@ -761,7 +1184,7 @@ export function createBrain<Ctx>(parts: BrainParts<Ctx>, only?: string[]): Regio
     ...(hasTpj && parts.bonds
       ? [
           createTpjRegion({
-            ...playerTpj(parts.bonds),
+            ...playerTpj(parts.bonds, parts.tpjExtras),
             ...(parts.lexicon && !(languageActive && language.grounding > 0 && groundedLexicon) ? { lexicon: parts.lexicon } : {}),
             settings: tpj,
           }),
@@ -826,9 +1249,31 @@ export function createBrain<Ctx>(parts: BrainParts<Ctx>, only?: string[]): Regio
       createMotorArea({
         strength: cortex.motor,
         parse: conditions.parse,
+        endsItself,
         // A step's skill is one the planner was shown.
         skillProblem: (name) => (menu().some((s) => s.name === name) ? null : "not one of the listed abilities"),
         canStart: (name, target) => skills.find((s) => s.name === name)?.canRun(ctx, target) ?? false,
+        towards: (name, target, _ws, tried) => towards(name, target, 0, tried),
+        mend: () => ((m) => (m && skills.find((s) => s.name === m.skill)?.canRun(ctx, m.target) ? m : null))(parts.knowledge?.mend?.() ?? null),
+        blockedWhy: (() => {
+          const CANNOT_START_GRACE_MS = 4_000;
+          let blockedSince: { key: string; at: number } | null = null;
+          return (name, target, ws) => {
+            // (Asked after `towards` in the same tick: a look that could not be made is part of the reason.)
+            const immediate = ((own) => (noLook ? `${own ? `${own}; ` : ""}looking for it will not help: ${noLook}` : own))(immediateBlockedWhy(name, target, ws));
+            if (immediate !== null) return immediate;
+            const key = `${ws.goal?.setAt ?? 0}:${ws.goal?.stepsDone ?? 0}:${name}:${target ?? ""}`;
+            const now = ws.state.timestamp;
+            if (!blockedSince || blockedSince.key !== key) {
+              blockedSince = { key, at: now };
+              return null;
+            }
+            if (now - blockedSince.at >= CANNOT_START_GRACE_MS) {
+              return `preconditions not met to start ${name}${target ? ` (${target})` : ""}`;
+            }
+            return null;
+          };
+        })(),
         ...(parts.usualMs ? { usualMs: parts.usualMs } : {}),
         ...(parts.stepEnded ? { stepEnded: parts.stepEnded } : {}),
         // Idling uses no part of the body: a step that waits has no usual length.
@@ -925,6 +1370,8 @@ export function createBrain<Ctx>(parts: BrainParts<Ctx>, only?: string[]): Regio
         // Asleep: no engine calls. Drowsy: fewer. Anything urgent, or an alarm interrupt, goes straight through.
         // Acting on a habit: Jev is not asked (the striatum lets a call through every few seconds).
         paused: (ws) => up(ws, UPPER_PAUSED_SIGNAL) || up(ws, HABIT_SIGNAL) || held("instinct", ws, up(ws, INTERRUPT_SIGNAL) || up(ws, BURST_SIGNAL)),
+        // Short-circuit rest-only menus (`["idle"]`) so subcortical exploration drives act without burning an engine call.
+        rests: (skill) => skills.find((s) => s.name === skill)?.parts?.length === 0,
       }),
       LADDER,
     ), //                                                                                   layer 1, every tick
@@ -1072,11 +1519,36 @@ export function createArbiter<Ctx>(parts: SelectionParts<Ctx>): Arbiter {
   const read = selectionInputs(parts);
   const selection = parts.selection ?? DEFAULT_SELECTION;
   const uses = partsOf(parts.skills);
+  const hasCtx = "ctx" in parts && parts.ctx !== undefined;
   return createBasalGanglia({
     terms: [
+      ...(hasCtx
+        ? [
+            runnable({
+              canRun(name, target) {
+                const s = parts.skills.find((x) => x.name === name);
+                if (!s) return false;
+                try {
+                  return s.canRun(parts.ctx as Ctx, target);
+                } catch {
+                  return false;
+                }
+              },
+            }), //                                                                     gate: unrunnable proposals never win or hijack settledEarly
+          ]
+        : []),
+      ...(parts.refractory
+        ? [
+            refractory({
+              tracker: parts.refractory,
+              fingerprintOf: (ws) => stateFingerprintOf(ws.state),
+              ...(parts.now ? { now: parts.now } : {}),
+            }), //                                                                     gate: fast zero-progress failure refractory period
+          ]
+        : []),
       givenUp({ heldBack: read.heldBack }), //                                       gate: a skill just given up on waits (deciders only)
-      standingChoice(), //                                                           the running skill's choice stands while its layer is silent
-      learnedValue({ valueOf: read.valueOf }), //                                    go: what dopamine has learned the skill is worth here
+      standingChoice({ keep: (c, ws) => uses(c.action, ws)?.length !== 0 }), //       the running active skill's choice stands while its layer is silent (never locks in non-motor rest)
+      learnedValue({ valueOf: (skill, ws) => (uses({ skill }, ws)?.length === 0 ? 0 : read.valueOf(skill, ws)) }), // go: what dopamine has learned active skills are worth here (rest is null baseline)
       stay({ bonusOf: read.stayOf }), //                                             go: the running skill, while it is getting somewhere
       switching({ factorOf: read.switchingOf }), //                                    on stay: searching makes switching easier
       urgeLoosensStay({ urgeOf: read.urgeOf }), //                                     on stay: a bodily urge loosens it
@@ -1087,8 +1559,20 @@ export function createArbiter<Ctx>(parts: SelectionParts<Ctx>): Arbiter {
       heldBack({ strength: (parts.cortex ?? DEFAULT_CORTEX).veto, chosen: (c) => c.region === INSTINCT || c.region === STRIATUM || c.region === MOTOR, holdOf: read.vetoOf, pressing: read.desperateOf }),
       // no-go: a request of the body holds back the deciders' rivals for the same body parts
       bodyFirst({ strength: selection.bodyFirst, body: (c) => c.layer === 0 && c.region !== STRIATUM, clash: (asks, option, ws) => rivals(uses(asks.action, ws), uses(option.action, ws)) }),
-      // no-go: a decider's choice to do nothing yields to a step of the goal the motor area is carrying out
-      restYields({ strength: (parts.cortex ?? DEFAULT_CORTEX).motor, step: (c) => c.region === MOTOR, rests: (c, ws) => (c.layer >= 1 || c.region === STRIATUM) && uses(c.action, ws)?.length === 0 }),
+      // What the motor area has in hand for the goal holds back instinct's passing choices (the body's own requests are not held back).
+      inHand({ strength: selection.inHand ?? 1, above: (c) => c.region === "motor", below: (c) => c.region === "instinct", clash: (asks, option, ws) => rivals(uses(asks.action, ws), uses(option.action, ws)) }),
+      // no-go: non-motor rest (`parts: []` skill, never `{ keepGoing: true }`) is the null baseline — yields to motor steps, to subcortical exploration drives, and to any active motor skill while a survival/resource need presses
+      restYields({
+        strength: (parts.cortex ?? DEFAULT_CORTEX).motor,
+        step: (c) => c.region === MOTOR,
+        rests: (c, ws) => (c.layer >= 1 || c.region === STRIATUM) && "skill" in c.action && uses(c.action, ws)?.length === 0,
+        yieldTo: (other, ws) =>
+          "skill" in other.action &&
+          uses(other.action, ws)?.length !== 0 &&
+          (other.region === "dopamine" ||
+            other.region === "acetylcholine" ||
+            (ws.needs?.readings ?? []).some((n) => n.pressing >= 0.25 && n.name !== "affiliation" && n.name !== "novelty")),
+      }),
     ],
     body: bodyOf(parts.skills, { channels: selection.channels, ...(parts.sameTime === undefined ? {} : { sameTime: parts.sameTime }) }),
     wait: { strength: selection.wait, pressing: (ws) => (ws.signals[THREAT_SIGNAL]?.value ?? 0) >= ON_IT },

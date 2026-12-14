@@ -108,6 +108,13 @@ export interface Feedback {
   goal: Goal | null;
   /** The step to attend to now, when the area above leaves it to the one below. Left out: none in particular. */
   step?: { index: number; text: string } | null;
+  /**
+   * The action the area above has in hand for the goal right now (the step's own skill, or what
+   * it does toward a step that cannot start yet). Left out: it is doing nothing itself.
+   * The area below seconds it: when its own choice is the same skill, it proposes this action
+   * and not a version of its own, so the two do not cut each other short.
+   */
+  inHand?: { skill: string; target?: string };
 }
 
 /** A goal as a region offers it: the fields left out take their defaults. */
@@ -344,6 +351,19 @@ export interface PeerView {
   familiarity: number;
   /** Non-null when joint attention holds (both self and this peer attend/look at the same target). */
   sharedTarget: string | null;
+  /** Inferred observable distress of this peer (`0..1`, from visible trauma, nearby threats, spoken requests, or novice gap). */
+  distress?: number;
+  /** True when this peer visibly lacks equipment/gear while self is equipped/experienced. */
+  novice?: boolean;
+}
+
+/** One physical skill action observed by watching a nearby peer (`Mirror System` action inversion). */
+export interface ObservedAction {
+  actor: string;
+  skill: string;
+  targetKind?: string;
+  doneWhen?: string;
+  at: number;
 }
 
 /** One grounded root-word utterance heard from a nearby peer. */
@@ -379,14 +399,28 @@ export interface Social {
   heard: SocialUtterance[];
   /** Active dyadic "we-goal" commitment, or null. */
   jointGoal: JointGoal | null;
+  /** Bond-weighted vicarious care demand `max_j(trust_j * distress_j)` (`0..1`). */
+  careDemand?: number;
+  /** Recent physical actions observed from trusted nearby peers (`trust >= 0.3`). */
+  observedActions?: ObservedAction[];
   /** Compact plain-words summary for deciding layers and logs. */
   line: string;
 }
 
 /** Pragmatic communicative act of an utterance decoded by Wernicke's area or formulated by Broca's area. */
-export type SpeechAct = "warn" | "request" | "offer" | "direct" | "inform" | "greet" | "affirm" | "negate";
+export type SpeechAct =
+  | "warn"
+  | "request"
+  | "offer"
+  | "direct"
+  | "inform"
+  | "promise"
+  | "verdict"
+  | "greet"
+  | "affirm"
+  | "negate";
 
-/** Structured meaning decoded from a heard utterance (Wernicke's area + ventral semantic stream). */
+/** Structured meaning decoded from a heard or read symbolic proposition (Wernicke's area + ventral semantic stream). */
 export interface MeaningFrame {
   speaker: string;
   speechAct: SpeechAct;
@@ -396,6 +430,20 @@ export interface MeaningFrame {
   direction: "north" | "south" | "east" | "west" | "here" | "behind" | null;
   confidence: number;
   at: number;
+  /** Temporal/modal displacement (`"past"` = `before`, `"future"` = `later`, `"conditional"` = `if`/`when`). */
+  tense?: "past" | "now" | "future" | "conditional";
+  /** Relative vector in blocks east (`dx`) and south (`dz`) decoded from compass-distance phrases (`north sixty east twenty`). */
+  offset?: { dx: number; dz: number };
+  /** Absolute world coordinate `(x, z)` when `offset` is anchored to the speaker's or sign's origin position. */
+  worldPos?: { x: number; z: number };
+  /** Named third-party peer evaluated in a reputation utterance (`"<peer> kept word"` / `"<peer> broke word"`). */
+  subjectPeer?: string;
+  /** Reputation judgment about `subjectPeer`'s reliability on commitments or communal rules. */
+  reputationVerdict?: "kept_word" | "broke_word" | "broke_rule" | "restored_rule";
+  /** Shared astronomical rendezvous phase (`"fullmoon"` = `moonPhase 0`, `"newmoon"` = `moonPhase 4`). */
+  lunarCue?: "fullmoon" | "newmoon";
+  /** Physical transmission channel: ephemeral speech (`<= 24m` earshot) or persistent exogram (`sign`/`book`). */
+  medium?: "spoken" | "inscribed";
 }
 
 /** What Wernicke's and Broca's language areas read and formulate this tick (`ws.language`). */

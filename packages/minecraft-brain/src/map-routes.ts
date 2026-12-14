@@ -1,4 +1,4 @@
-import { nearestCell, previewRoute, routeThrough, FEARED_CELL, type MapStore, type Spot } from "@familiar/memory";
+import { bestPatchesForKinds, nearestCell, previewRoute, routeThrough, FEARED_CELL, type MapStore, type Spot } from "@familiar/memory";
 import { Vec3 } from "vec3";
 import type { RouteHint } from "@familiar/minecraft";
 import { CELL_BLOCKS, cellKey, dimensionOf } from "./place.js";
@@ -15,6 +15,9 @@ const FAR_CELLS = 3;
 const DETOUR = 1.5;
 /** Cells that led to harm are gone round out to this far from either end, at most this many. */
 const AVOID = { within: 64, most: 8, radius: CELL_BLOCKS * 0.75 };
+
+/** Looking over new ground: how far off the spots to pick from lie, in how many directions, and how near to somewhere it has stood ground counts as already looked over. */
+const LOOK = { walks: [24, 40], ways: 8, seenWithin: 20 };
 
 export interface MapRoutesOptions {
   map: MapStore;
@@ -34,6 +37,16 @@ export interface MapRoutes {
   hint(from: Spot, to: Spot): RouteHint | null;
   /** For the planner: one line on what lies on the known way from here to there, or null. */
   wayTo(from: Spot, to: Spot): string | null;
+  /** Hippocampal patch-foraging lookup: returns remembered hunting/foraging grounds ranked by payoff over distance. */
+  huntingGrounds(from: Spot, kinds: readonly string[], now?: number): { x: number; y: number; z: number; kinds: string[]; score: number }[];
+  /**
+   * Where to go and look from here: for a kind of thing, the best place it is remembered at;
+   * failing that (or with no kind), the spot a walk off that lies furthest from everywhere the
+   * bot has been, and not toward where harm came. Looking is kept on a leash: only spots within
+   * `reach` blocks of `home` count (no home: no leash). Null: there is nowhere new left within
+   * reach, which is an answer in itself (it is not here; think again).
+   */
+  whereToLook(from: Spot, kind?: string, leash?: { home: Spot; reach: number } | null, now?: number): { x: number; y: number; z: number; remembered: boolean } | null;
   /** How often the map was used, for the trace. */
   counts(): { journeys: number; bySpots: number; wentRound: number };
 }
@@ -80,6 +93,33 @@ export function createMapRoutes(options: MapRoutesOptions): MapRoutes {
       if (!worst) return null;
       const what = whatHappened?.(worst.spot);
       return `the way passes ${what ? `where this happened: ${what}` : "a place that led to harm"}`;
+    },
+    huntingGrounds(from, kinds, now = Date.now()) {
+      const startKey = cellKey(dimension(), from, size);
+      return bestPatchesForKinds(map, from, kinds, now, {
+        sameSpace: here,
+        fromCellKey: map.cell(startKey) ? startKey : nearestCell(map, from, END_WITHIN, here),
+      }).map((p) => ({
+        x: Math.round(p.spot.x),
+        y: Math.round(p.spot.y),
+        z: Math.round(p.spot.z),
+        kinds: Object.keys(p.kinds),
+        score: p.score,
+      }));
+    },
+    whereToLook(from, kind, leash = null, now = Date.now()) {
+      const flat = (a: Spot, b: Spot) => Math.hypot(a.x - b.x, a.z - b.z);
+      const inReach = (spot: Spot) => !leash || flat(spot, leash.home) <= leash.reach;
+      const startKey = cellKey(dimension(), from, size);
+      const patch = kind ? bestPatchesForKinds(map, from, [kind], now, { sameSpace: here, fromCellKey: map.cell(startKey) ? startKey : nearestCell(map, from, END_WITHIN, here) }).find((p) => inReach(p.spot)) : undefined;
+      if (patch) return { x: Math.round(patch.spot.x), y: Math.round(patch.spot.y), z: Math.round(patch.spot.z), remembered: true };
+      const been = map.cells().filter((c) => here(c.key));
+      // Each spot a walk off is worth how far it lies from the nearest place been (a feared place pushes away twice as hard).
+      const ends = LOOK.walks.flatMap((far) => Array.from({ length: LOOK.ways }, (_, i) => ((angle) => ({ x: from.x + Math.cos(angle) * far, y: from.y, z: from.z + Math.sin(angle) * far }))((i / LOOK.ways) * 2 * Math.PI)));
+      const newness = (end: Spot) => been.reduce((least, c) => Math.min(least, flat(c.spot, end) / ((c.led?.harm ?? 0) >= FEARED_CELL ? 2 : 1)), Infinity);
+      // (Ground within sight of somewhere it has stood is not new: it was looked over from there.)
+      const best = ends.filter(inReach).map((end) => ({ end, worth: newness(end) })).filter((e) => e.worth >= LOOK.seenWithin).sort((a, b) => b.worth - a.worth)[0]?.end;
+      return best ? { x: Math.round(best.x), y: Math.round(best.y), z: Math.round(best.z), remembered: false } : null;
     },
     counts: () => ({ ...counts }),
   };

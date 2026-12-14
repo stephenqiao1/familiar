@@ -8,6 +8,10 @@ export interface RawPeer {
   holding: string | null;
   trust: number;
   familiarity: number;
+  /** Observable physical/situational distress (`0..1`) before spoken boosts. */
+  distress?: number;
+  /** Visibly unequipped newcomer relative to an experienced observer. */
+  novice?: boolean;
 }
 
 const TRUSTED = 0.4;
@@ -23,6 +27,7 @@ export function evaluateJointAttention(
   rawPeers: readonly RawPeer[],
   heard: readonly SocialUtterance[],
   strength: number,
+  imitationGain = 1,
 ): { peers: PeerView[]; sharedTarget: string | null; gazeProposal: Proposal | null } {
   const sorted = [...rawPeers].sort((a, b) => a.dist - b.dist);
   let primaryShared: string | null = null;
@@ -44,7 +49,7 @@ export function evaluateJointAttention(
       p.dist <= FOLLOW_GAZE_MAX_DIST
     ) {
       const spoken = pointedBySpeech !== null;
-      const urgency = Math.min(0.85, FOLLOW_GAZE_URGENCY * strength * (0.5 + 0.5 * p.trust) * (spoken ? 1.35 : 1));
+      const urgency = Math.min(0.88, FOLLOW_GAZE_URGENCY * strength * imitationGain * (0.5 + 0.5 * p.trust) * (spoken ? 1.35 : 1));
       gazeProposal = {
         action: { skill: "look_at", target: peerTarget },
         urgency: Math.round(urgency * 1000) / 1000,
@@ -61,6 +66,8 @@ export function evaluateJointAttention(
       trust: p.trust,
       familiarity: p.familiarity,
       sharedTarget: shared,
+      ...(p.distress !== undefined && p.distress > 0 ? { distress: p.distress } : {}),
+      ...(p.novice ? { novice: true } : {}),
     };
   });
 

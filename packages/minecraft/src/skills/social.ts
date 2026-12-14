@@ -5,7 +5,9 @@ import { posId, scanBlocks } from "../encode/scan-blocks.js";
 import { isHearth } from "../encode/scan-useful-blocks.js";
 import { doDrop } from "../primitives/drop-item.js";
 import { doLookAt } from "../primitives/look-at.js";
-import { doSpeak } from "../primitives/speak.js";
+import { canBotSpeak, doSpeak } from "../primitives/speak.js";
+import { doStep } from "../primitives/step.js";
+import { watched } from "../primitives/watch.js";
 import { resolveTarget } from "../resolve-target.js";
 import type { MinecraftCtx } from "../skill-context.js";
 import { parseTarget } from "../target.js";
@@ -20,8 +22,8 @@ function compactRootWords(raw: string | undefined): string {
     .toLowerCase()
     .replace(/[^a-z\s]/g, " ")
     .split(/\s+/)
-    .filter((w) => w.length >= 2 && w.length <= 12)
-    .slice(0, 4)
+    .filter((w) => w.length >= 2 && w.length <= 14)
+    .slice(0, 6)
     .join(" ");
 }
 
@@ -31,14 +33,15 @@ export const speak: Skill<MinecraftCtx> = {
   description: "Utter 1 to 4 simple root words to nearby campmates (e.g. target 'fire wood', 'share food', 'danger zombie north').",
   parts: ["head"],
 
-  canRun(_ctx, target) {
-    return compactRootWords(target).length > 0;
+  canRun(ctx, target) {
+    const words = compactRootWords(target);
+    return words.length > 0 && canBotSpeak(ctx.bot, words);
   },
 
   async run(ctx, target) {
     const words = compactRootWords(target);
     if (!words) return { status: "failed", reason: "no root words given" };
-    doSpeak(ctx.bot, words);
+    if (!doSpeak(ctx.bot, words)) return { status: "done", changes: { throttled: true } };
     return { status: "done", changes: { spoke: words } };
   },
 };
@@ -58,10 +61,12 @@ function nearestLitHearth(ctx: MinecraftCtx) {
 
 function nearestPeer(ctx: MinecraftCtx, maxDist = 20) {
   const me = ctx.bot.entity.position;
+  const playerModes = (ctx.bot as unknown as { players?: Record<string, { gamemode?: number }> }).players;
   return (
     Object.values(ctx.bot.entities)
       .filter((e) => {
         if (e.id === ctx.bot.entity.id || e.type !== "player") return false;
+        if (e.username && playerModes?.[e.username]?.gamemode === 3) return false;
         const dist = e.position.distanceTo(me);
         return dist <= maxDist && (dist <= TOUCH_RANGE || clearLine(ctx.bot, e.position.offset(0, (e.height ?? 1.62) / 2, 0)));
       })
@@ -76,9 +81,16 @@ export const gatherAtHearth: Skill<MinecraftCtx> = {
   parts: ["legs", "hands"],
 
   canRun(ctx, target) {
-    if (nearestPeer(ctx) !== null) return true;
-    if (nearestLitHearth(ctx) === null) return false;
-    if (target !== undefined) return true;
+    const me = ctx.bot.entity.position;
+    const hearth = nearestLitHearth(ctx);
+    const peer = nearestPeer(ctx);
+    if (target !== undefined) return hearth !== null || peer !== null;
+    if (peer !== null) {
+      // Avoid 0-second spin loops when already standing right beside the campmate/hearth
+      if (hearth !== null) return me.distanceTo(hearth) > HEARTH_RANGE;
+      return peer.position.distanceTo(me) > HEARTH_RANGE;
+    }
+    if (hearth === null || me.distanceTo(hearth) <= HEARTH_RANGE) return false;
     const t = ctx.bot.time;
     return t ? !t.isDay || (typeof t.timeOfDay === "number" && t.timeOfDay >= 11_800 && t.timeOfDay <= 23_600) : false;
   },
@@ -100,32 +112,56 @@ export const gatherAtHearth: Skill<MinecraftCtx> = {
   },
 };
 
-/** Walks up to a nearby campmate, faces them, offers 1 safe food item, and utters "share food". */
+/**
+ * Walks up to a nearby campmate, faces them, and offers either 1 safe food item (`>= 2` carried)
+ * or 1 spare tool/weapon when the campmate is visibly bare-handed (`!peer.heldItem`) and we carry a duplicate.
+ */
+const TOOL_RANK = (name: string) =>
+  name.startsWith("netherite_") ? 5 : name.startsWith("diamond_") ? 4 : name.startsWith("iron_") ? 3 : name.startsWith("stone_") ? 2 : 1;
+
+function findSpareToolGift(ctx: MinecraftCtx) {
+  const items = ctx.bot.inventory.items();
+  for (const suffix of ["_pickaxe", "_sword", "_axe", "_shovel"] as const) {
+    const matching = items.filter((i) => i.name.endsWith(suffix)).sort((a, b) => TOOL_RANK(a.name) - TOOL_RANK(b.name));
+    const total = matching.reduce((s, i) => s + i.count, 0);
+    if (total >= 2) {
+      // Offer the lower-tier / spare tool while keeping our best primary!
+      return matching[0]!;
+    }
+  }
+  return null;
+}
+
+const isVisibleToolOrWeapon = (name: string | null | undefined) =>
+  Boolean(name && (/(_pickaxe|_sword|_axe|_shovel|_hoe)$/.test(name) || name === "bow" || name === "crossbow" || name === "trident"));
+
 export const shareFood: Skill<MinecraftCtx> = {
   name: "share_food",
-  description: "Offer one safe food item to a nearby campmate (player:<name>, entity:<id>, or nearest player) when carrying at least 2.",
+  description:
+    "Offer one safe food item (when carrying >= 2) or a spare tool/weapon (to an unequipped campmate) to a nearby peer.",
   parts: ["legs", "hands", "head"],
 
   canRun(ctx, target) {
     const foods = ctx.bot.inventory.items().filter((i) => foodValue(ctx.bot, i.name) !== null);
-    const total = foods.reduce((s, i) => s + i.count, 0);
-    if (total < 2) return false;
-    if (target) {
-      const parsed = parseTarget(target);
-      const resolved = parsed && resolveTarget(ctx.bot, parsed);
-      return resolved?.kind === "entity";
-    }
-    return nearestPeer(ctx, 16) !== null;
+    const totalFood = foods.reduce((s, i) => s + i.count, 0);
+    const resolved = target ? (() => { const p = parseTarget(target); return p && resolveTarget(ctx.bot, p); })() : null;
+    const peer = resolved?.kind === "entity" ? resolved.entity : nearestPeer(ctx, 16);
+    if (!peer) return false;
+    if (totalFood >= 2) return true;
+    return !isVisibleToolOrWeapon(peer.heldItem?.name) && findSpareToolGift(ctx) !== null;
   },
 
   async run(ctx, target, signal) {
-    const foods = ctx.bot.inventory.items().filter((i) => foodValue(ctx.bot, i.name) !== null);
-    const gift = foods[0];
-    if (!gift) return { status: "failed", reason: "no safe food to share" };
-
     const resolved = target ? (() => { const p = parseTarget(target); return p && resolveTarget(ctx.bot, p); })() : null;
     const peer = resolved?.kind === "entity" ? resolved.entity : nearestPeer(ctx, 16);
-    if (!peer) return { status: "failed", reason: "no campmate nearby to share food with" };
+    if (!peer) return { status: "failed", reason: "no campmate nearby to share with" };
+
+    const foods = ctx.bot.inventory.items().filter((i) => foodValue(ctx.bot, i.name) !== null);
+    const totalFood = foods.reduce((s, i) => s + i.count, 0);
+    const spareTool = !isVisibleToolOrWeapon(peer.heldItem?.name) ? findSpareToolGift(ctx) : null;
+    const peerHurt = (ctx.senses?.peerTrauma?.(peer.id, Date.now()) ?? 0) > 0.35;
+    const gift = peerHurt && totalFood >= 2 ? foods[0] : (spareTool ?? (totalFood >= 2 ? foods[0] : null));
+    if (!gift) return { status: "failed", reason: "no surplus food or spare tool to share" };
 
     if (ctx.bot.entity.position.distanceTo(peer.position) > SHARE_RANGE) {
       const moved = await ctx.locomotion.follow(peer, { range: SHARE_RANGE, once: true }, signal);
@@ -135,7 +171,10 @@ export const shareFood: Skill<MinecraftCtx> = {
 
     await doLookAt(ctx.bot, peer.position.offset(0, peer.height ?? 1.6, 0));
     await doDrop(ctx.bot, gift, 1);
-    doSpeak(ctx.bot, "share food");
+    const isFoodGift = foodValue(ctx.bot, gift.name) !== null;
+    doSpeak(ctx.bot, isFoodGift ? "share food" : `share ${gift.name}`);
+    // Step 1 block back so the donor's own pickup radius doesn't re-vacuum the gift after vanilla's 40-tick pickupDelay!
+    await watched(ctx.bot, "step", {}, () => doStep(ctx.bot, "back", signal), signal).catch(() => {});
     return { status: "done", aimedAt: `entity:${peer.id}`, changes: { shared: gift.name } };
   },
 };
