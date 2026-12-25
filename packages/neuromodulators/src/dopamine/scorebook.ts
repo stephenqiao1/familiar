@@ -111,6 +111,10 @@ export interface Scorebook {
   particular(skill: string, aim?: Aim): { expected: number; unfinished: number } | null;
   /** Every particular thing something has been learned about (each once): the bot's memory of places. */
   things(): Required<Aim>[];
+  /** Finished runs across all skills, including restored experience. */
+  totalRuns(): number;
+  /** Needs with at least one positive relief adjustment. */
+  relievedNeeds(): Set<string>;
   /** Every adjustment learned so far, for saving. */
   entries(): (SavedScore & ScoreEntry)[];
 }
@@ -133,13 +137,39 @@ export function createScorebook(saved: SavedScore[] = []): Scorebook {
     });
   }
 
-  /** The things learned about, read off the features; worked out again only when a feature is added. */
-  let things: { of: number; list: Required<Aim>[] } = { of: -1, list: [] };
+  // Index the final map so duplicate features in old saves count only once.
+  let runs = 0;
+  const reliefCounts = new Map<string, number>();
+  function changeRelief(feature: string, delta: number) {
+    const need = / ⇒ ([\w-]+)/.exec(feature)?.[1];
+    if (!need) return;
+    const count = (reliefCounts.get(need) ?? 0) + delta;
+    if (count > 0) reliefCounts.set(need, count);
+    else reliefCounts.delete(need);
+  }
+  const byId = new Map<string, Required<Aim>>();
+  let things: Required<Aim>[] | undefined;
+  function indexThing(feature: string) {
+    const [, kind, id] = / → (.+?) # (.+)$/.exec(feature) ?? [];
+    if (kind && id && byId.get(id)?.kind !== kind) {
+      byId.set(id, { kind, id });
+      things = undefined;
+    }
+  }
+  for (const entry of book.values()) {
+    runs += entry.runs;
+    indexThing(entry.feature);
+    if (entry.expected > 0) changeRelief(entry.feature, 1);
+  }
 
-  /** The adjustment to update, created fresh if there is none yet. */
   function entryFor(feature: string) {
-    if (!book.has(feature)) book.set(feature, { feature, ...FRESH });
-    return book.get(feature)!;
+    let entry = book.get(feature);
+    if (!entry) {
+      entry = { feature, ...FRESH };
+      book.set(feature, entry);
+      indexThing(feature);
+    }
+    return entry;
   }
 
   /** Adjustments put together: expectations add, benefits and costs multiply. */
@@ -171,7 +201,9 @@ export function createScorebook(saved: SavedScore[] = []): Scorebook {
         for (const feature of level) {
           const entry = entryFor(feature);
           const share = move / level.length;
+          const positive = entry.expected > 0;
           entry.expected += share;
+          if (positive !== (entry.expected > 0)) changeRelief(feature, positive ? -1 : 1);
           entry.benefit = Math.max(0, entry.benefit * (1 + share));
           entry.cost = Math.max(0, entry.cost * (1 - share));
         }
@@ -182,6 +214,7 @@ export function createScorebook(saved: SavedScore[] = []): Scorebook {
     record(_situation, skill, succeeded, aim) {
       const entry = entryFor(skillFeature(skill));
       entry.runs += 1;
+      runs++;
       if (succeeded) entry.successes += 1;
       // Only a run that did its job starts the count of unfinished runs again: a failed one did not finish either.
       const particular = succeeded ? book.get(mostParticular(skill, aim)) : undefined;
@@ -197,16 +230,9 @@ export function createScorebook(saved: SavedScore[] = []): Scorebook {
       const entry = book.get(mostParticular(skill, aim));
       return entry ? { expected: entry.expected, unfinished: entry.cutShort ?? 0 } : null;
     },
-    things() {
-      if (things.of !== book.size) {
-        const found = [...book.keys()].flatMap((feature) => {
-          const [, kind, id] = / → (.+?) # (.+)$/.exec(feature) ?? [];
-          return kind && id ? [[id, { kind, id }] as const] : [];
-        });
-        things = { of: book.size, list: [...new Map(found).values()] };
-      }
-      return things.list;
-    },
+    totalRuns: () => runs,
+    relievedNeeds: () => new Set(reliefCounts.keys()),
+    things: () => (things ??= [...byId.values()]),
     entries: () => [...book.values()].map((e) => ({ ...e })),
   };
 }

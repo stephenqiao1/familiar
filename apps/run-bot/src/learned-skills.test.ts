@@ -35,17 +35,20 @@ describe("the skills the bot saves for itself", () => {
     const retired: string[] = [];
     const s = store({ onRetire: (skill) => void retired.push(skill.name) });
     s.add(fetch, { name: "fetch", description: "d" });
+    expect(s.activeCount()).toBe(1);
     expect([s.ran("fetch", false), s.ran("fetch", false), s.ran("fetch", true)]).toEqual([false, false, false]);
     expect(s.skills()[0]!.fails).toBeUndefined();
     for (let i = 1; i < RETIRE_AFTER; i++) expect(s.ran("fetch", false)).toBe(false);
     expect(s.ran("fetch", false)).toBe(true);
     expect(retired).toEqual(["fetch"]);
+    expect(s.activeCount()).toBe(0);
     expect(s.skills()).toEqual([]);
     expect(s.entries()).toMatchObject([{ name: "fetch", retired: true, fails: 3 }]);
     expect(s.testOf("fetch")).toBeNull();
     // The loader keeps a retired skill apart, and its name stays taken.
     const read = parseLearnedSkills(JSON.parse(JSON.stringify(s.entries())), BUILT_IN);
     expect(read.skills).toEqual([]);
+    expect(store({ saved: read }).activeCount()).toBe(0);
     expect(read.retired).toMatchObject([{ name: "fetch", retired: true }]);
     expect(store({ saved: read }).add(fetch, { name: "fetch", description: "d" }).name).toBe("go_to_then_take_items");
     expect(s.ran("fetch", false)).toBe(false);

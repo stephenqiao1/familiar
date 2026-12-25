@@ -1,6 +1,6 @@
 import type { Answer, DecisionEngine, Feedback, Proposal, Question, Region, RegionOutput, Workspace } from "@familiar/contracts";
 import type { Area } from "@familiar/neocortex";
-import { actionFor } from "./answers-to-action.js";
+import { actionFor, type TargetCheck } from "./answers-to-action.js";
 import { ACTION_QUESTION_ID } from "./questions/build-action-question.js";
 
 export interface InstinctOptions {
@@ -55,6 +55,7 @@ export function createInstinctArea(options: InstinctOptions): Area {
 async function ask(options: InstinctOptions, ws: Workspace, feedback?: Feedback | null, signal?: AbortSignal): Promise<RegionOutput> {
   const { engine, questions, toProposals = (answers) => actionProposal(answers), name = "instinct" } = options;
   if (options.paused?.(ws)) return { proposals: [], trace: { paused: true } };
+  if (engine.coolingDown?.()) return { proposals: [], trace: { paused: true, skipped: "provider cooldown" } };
   const asked = questions(ws, feedback);
   const actionQ = asked.find((q) => q.kind === "choice" && q.id === ACTION_QUESTION_ID);
   if (options.rests && actionQ?.kind === "choice" && actionQ.options.length > 0 && actionQ.options.every((s) => options.rests!(s))) {
@@ -63,9 +64,10 @@ async function ask(options: InstinctOptions, ws: Workspace, feedback?: Feedback 
   const started = performance.now();
   // The engine is shown what this reader is told (the thalamus's view), not the full state.
   const answers = await engine.decide(ws.view(name), asked, signal);
-  const engineMs = engine.lastTiming?.()?.totalMs ?? performance.now() - started;
+  const timing = engine.lastTiming?.();
+  const engineMs = timing?.totalMs ?? performance.now() - started;
   shareSignals(ws, asked, answers);
-  return { proposals: seconding(toProposals(answers, ws), feedback?.inHand), trace: { engine: engine.name, engineMs, questions: asked, answers } };
+  return { proposals: seconding(toProposals(answers, ws), feedback?.inHand), trace: { engine: engine.name, engineMs, ...(timing?.usage && { engineUsage: timing.usage }), questions: asked, answers } };
 }
 
 /**
@@ -86,8 +88,8 @@ export function seconding(proposals: Proposal[], inHand: Feedback["inHand"]): Pr
 }
 
 export interface ActionProposalOptions {
-  /** Whether a skill can use a target; targets it can't use are dropped. */
-  acceptsTarget?: (skill: string, target: string) => boolean;
+  /** Check the shared target separately for each candidate skill. */
+  acceptsTarget?: TargetCheck;
   /** Urgency given at probability 1. Keeping it below 1 leaves room for reflexes. Default: 0.8. */
   maxUrgency?: number;
   /** Most options to propose. Default: 3. */
@@ -105,15 +107,21 @@ export function actionProposal(answers: Answer[], options: ActionProposalOptions
   const { acceptsTarget, maxUrgency = 0.8, maxOptions = 3, minProbability = 0.1 } = options;
   const choice = answers.find((a) => a.kind === "choice" && a.id === ACTION_QUESTION_ID);
   if (choice?.kind !== "choice") return [];
-  return Object.entries(choice.probabilities)
+  const ranked = Object.entries(choice.probabilities)
     .filter(([, p]) => p >= minProbability)
-    .sort(([, a], [, b]) => b - a)
-    .slice(0, maxOptions)
-    .map(([skill, p]) => ({
-      action: actionFor(skill, answers, acceptsTarget),
+    .sort(([, a], [, b]) => b - a);
+  const proposals: Proposal[] = [];
+  for (const [skill, p] of ranked) {
+    if (proposals.length >= maxOptions) break;
+    const action = actionFor(skill, answers, acceptsTarget);
+    if (!action) continue;
+    proposals.push({
+      action,
       urgency: p * maxUrgency,
       reason: `${skill === choice.choice ? "chose" : "option"} ${skill} (p=${p.toFixed(2)}, conf=${choice.confidence.toFixed(2)})`,
-    }));
+    });
+  }
+  return proposals;
 }
 
 function shareSignals(ws: Workspace, questions: Question[], answers: Answer[]): void {

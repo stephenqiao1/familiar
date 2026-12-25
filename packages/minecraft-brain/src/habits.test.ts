@@ -1,18 +1,20 @@
+import { fakeState } from "./state.test-helper.js";
 import { createHabits, DEFAULT_SELECTION } from "@familiar/basal-ganglia";
-import type { State } from "@familiar/contracts";
+import { decisionChecks, type Skill, type State } from "@familiar/contracts";
 import { createWorkspace } from "@familiar/core";
 import { situationOf } from "./situation-labels.js";
 import { MISMATCH_SIGNAL } from "@familiar/region-cerebellum";
 import { describe, expect, it } from "vitest";
 import { createPlayerStriatum } from "./habits.js";
 
+const eat: Skill<null> = { name: "eat", description: "eat", parts: ["hands"], canRun: () => true, run: async () => ({ status: "done" }) };
 const state = (timestamp: number): State => ({ schemaVersion: 0, tick: 0, timestamp, data: {} });
 
 /** A bot with a well-worn habit of eating here, asked what its striatum proposes while `mismatch` stands at this level. */
 function habitWith(level: number, strength: number) {
   const habits = createHabits();
   for (let i = 0; i < 14; i++) habits.won(situationOf(state(0)), "eat", { urgency: 0.7, drive: null }, 0);
-  const striatum = createPlayerStriatum({ habits, selection: DEFAULT_SELECTION, skills: [], mismatch: strength });
+  const striatum = createPlayerStriatum({ habits, selection: DEFAULT_SELECTION, skills: [eat], check: decisionChecks(null), mismatch: strength });
   const store = createWorkspace();
   store.update(state(1000), null);
   const view = store.viewFor("striatum");
@@ -41,7 +43,7 @@ describe("the striatum reads the cingulate's trouble", () => {
   function habitInTrouble(level: number, strength: number) {
     const habits = createHabits();
     for (let i = 0; i < 14; i++) habits.won(situationOf(state(0)), "eat", { urgency: 0.7, drive: null }, 0);
-    const striatum = createPlayerStriatum({ habits, selection: DEFAULT_SELECTION, skills: [], trouble: strength });
+    const striatum = createPlayerStriatum({ habits, selection: DEFAULT_SELECTION, skills: [eat], check: decisionChecks(null), trouble: strength });
     const store = createWorkspace();
     store.update(state(1000), null);
     store.viewFor("cingulate").setTrouble({ level, events: [], control: 0, verdict: "carry on", leave: 0, changeable: 0 });
@@ -63,7 +65,7 @@ describe("the striatum reads the frontopolar arbitrator's deliberate signal", ()
   function habitUnderArbitration(deliberateLevel: number, readerStrength: number) {
     const habits = createHabits();
     for (let i = 0; i < 14; i++) habits.won(situationOf(state(0)), "eat", { urgency: 0.7, drive: null }, 0);
-    const striatum = createPlayerStriatum({ habits, selection: DEFAULT_SELECTION, skills: [], deliberate: readerStrength });
+    const striatum = createPlayerStriatum({ habits, selection: DEFAULT_SELECTION, skills: [eat], check: decisionChecks(null), deliberate: readerStrength });
     const store = createWorkspace();
     store.update(state(1000), null);
     store.viewFor("frontopolar").setFrontopolar({
@@ -84,5 +86,63 @@ describe("the striatum reads the frontopolar arbitrator's deliberate signal", ()
     expect(habitUnderArbitration(0.3, 1).acted).toBe(true);
     expect(habitUnderArbitration(0.6, 1)).toEqual({ acted: false, why: "deliberation is more reliable" });
     expect(habitUnderArbitration(0.9, 0).acted).toBe(true);
+  });
+});
+
+describe("rechecking a familiar choice before pausing instinct", () => {
+  function setup() {
+    let ready = true, inhibited = false;
+    const store = createWorkspace(), habits = createHabits();
+    const view = store.viewFor("striatum");
+    const target = "nearest:spruce_log";
+    const skill = { ...eat, name: "harvest", canRun: (_: null, aim?: string) => ready && aim === target };
+    const skills = [skill];
+    const s = createPlayerStriatum({ habits, skills, check: decisionChecks(null), inhibited: () => inhibited,
+      selection: { ...DEFAULT_SELECTION, habit: { blind: 1 } } });
+    const sample = (time: number, count = 0) => fakeState({ self: { inventory: { spruce_log: count },
+      demand: [{ item: "spruce_log", count: 12 }] } }, time);
+    const key = situationOf(sample(0));
+    for (let i = 0; i < 12; i++) habits.won(key, skill.name, { drive: null, urgency: 0.7, aim: "=" + target }, i);
+    store.update(sample(100), null);
+    const answer = { region: "instinct", layer: 1, action: { skill: skill.name, target }, urgency: 0.7, reason: "practice" };
+    s.observe({ candidates: [answer], winner: answer, alongside: [], conflicts: [] }, view);
+    let now = 100;
+    async function tick(count = 0) {
+      store.update(sample(now += 200, count), null);
+      const result = await s.region.run(view, new AbortController().signal);
+      const paused = (store.signals().habit?.value ?? 0) > 0;
+      expect(paused).toBe(result.proposals.length > 0);
+      return paused;
+    }
+    return { tick, view, skills, allow: (value: boolean) => ready = value, inhibit: (value: boolean) => inhibited = value };
+  }
+
+  it("releases a vanished source, a cooldown and a satisfied order on the very next tick", async () => {
+    const f = setup();
+    expect(await f.tick()).toBe(true);
+    f.allow(false);
+    expect(await f.tick()).toBe(false);
+    f.allow(true);
+    f.inhibit(true);
+    expect(await f.tick()).toBe(false);
+    f.inhibit(false);
+    expect(await f.tick(12)).toBe(false);
+    expect(await f.tick(11)).toBe(true);
+    f.skills.pop();
+    expect(await f.tick()).toBe(false);
+  });
+
+  it("leaves a new objective, restraint or alert to fresh selection and resumes once clear", async () => {
+    const f = setup();
+    expect(await f.tick()).toBe(true);
+    f.view.setGoal({ text: "oak", reason: "", steps: [{ text: "oak", skill: "harvest", target: "nearest:oak_log" }] });
+    expect(await f.tick()).toBe(false);
+    f.view.setGoal({ text: "wait", reason: "", steps: [], holdBack: ["harvest"] });
+    expect(await f.tick()).toBe(false);
+    f.view.clearGoal();
+    f.view.setSignal("interrupt", 1);
+    expect(await f.tick()).toBe(false);
+    f.view.setSignal("interrupt", 0);
+    expect(await f.tick()).toBe(true);
   });
 });

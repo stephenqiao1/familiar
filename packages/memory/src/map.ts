@@ -20,6 +20,8 @@ export interface CellNow {
   setting: string;
   /** Kinds of things in view, and how many of each. */
   seen: Record<string, number>;
+  /** One observed position per stationary kind, distinct from the observer's position. */
+  locations?: Record<string, Spot>;
   /** The part of the day ("day", "night"): what is usual here is kept for each. Left out: no record of what is usual is kept. */
   band?: string;
   /** Changes just seen, each as "<kind>:<what changed>" ("door:changed"). Default: none. */
@@ -55,7 +57,7 @@ export interface MapCell {
   dwellMs: number;
   lastAt: number;
   /** What was seen here: kind → how many, as of `at` (it fades from there). */
-  seen: Record<string, { count: number; at: number }>;
+  seen: Record<string, { count: number; at: number; spot?: Spot }>;
   /** Left by replay: how strongly passing through here led to good, or to harm (each 0 to 1). */
   led?: { good: number; harm: number };
   /** Secondhand displaced spatial claims reported by peers or read from signs before firsthand inspection. */
@@ -190,7 +192,10 @@ export function createMap(options: MapOptions = {}): MapStore {
       }
       cell.spot = { ...now_.spot };
       cell.lastAt = now;
-      for (const [kind, count] of Object.entries(now_.seen)) cell.seen[kind] = { count: Math.max(count, cell.seen[kind] ? faded(cell.seen[kind], now) : 0), at: now };
+      for (const [kind, count] of Object.entries(now_.seen)) {
+        const spot = now_.locations?.[kind];
+        cell.seen[kind] = { count: Math.max(count, cell.seen[kind] ? faded(cell.seen[kind], now) : 0), at: now, ...(spot && { spot: { ...spot } }) };
+      }
       for (const [kind, s] of Object.entries(cell.seen)) if (faded(s, now) < SEEN_GONE) delete cell.seen[kind];
       // Verify any secondhand displaced reports once the bot physically inspects this cell!
       if (cell.reported?.length) {

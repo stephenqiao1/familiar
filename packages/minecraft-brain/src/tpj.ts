@@ -1,3 +1,5 @@
+import type { MemoryStore } from "@familiar/memory";
+import { rememberSocial } from "./memories.js";
 import type { ObservedAction, Social, SocialUtterance, State, Workspace } from "@familiar/contracts";
 import { isHearth, type MinecraftStateData, type Relation, type Senses } from "@familiar/minecraft";
 import { DISTRUST_THRESHOLD, TRUSTED_THRESHOLD, type BondStore, type OxytocinMoment, type SocialAct } from "@familiar/neuromodulators";
@@ -35,11 +37,18 @@ export function atHearthOf(d: MinecraftStateData): boolean {
   return d.time.isNight && (d.time.blockLight ?? 0) >= WARM_BLOCK_LIGHT && perceivedPlayersOf(d).some((p) => p.dist <= HEARTH_DIST);
 }
 
+/** An identified pickup can settle only one live promise and earn credit once. */
+export function confirmGift(bonds: BondStore, self: string, recipient: string, id: string, topic: string, now: number) {
+  const settled = bonds.fulfillRestitution(self, topic, now, recipient, id) ??
+    bonds.fulfillPromise(self, topic, now, recipient, id);
+  if (settled) bonds.recordAct(recipient, "shared", now);
+  return settled;
+}
+
 /** Translates a Minecraft workspace tick into `OxytocinMoment` (co-presence, hearth synchrony, and social acts). */
-export function playerOxytocinMoment(bonds: BondStore): (ws: Workspace) => OxytocinMoment {
+export function playerOxytocinMoment(bonds: BondStore, observer?: { memory: MemoryStore; self: string }): (ws: Workspace) => OxytocinMoment {
   let lastShareEventAt = 0;
   let lastBetrayalAt = 0;
-  let lastReceivedAt = 0;
 
   return (ws) => {
     const d = minecraftDataOf(ws.state);
@@ -62,8 +71,23 @@ export function playerOxytocinMoment(bonds: BondStore): (ws: Workspace) => Oxyto
     for (const ev of ws.recentEvents) {
       if (ev.skill === "share_food" && ev.type === "done" && ev.timestamp > lastShareEventAt) {
         lastShareEventAt = ev.timestamp;
-        const targetPeer = players.find((p) => p.id === ev.target || `player:${p.name}` === ev.target) ?? players[0];
-        if (targetPeer) acts.push({ peer: peerNameOf(targetPeer), act: "shared" });
+        const target = ev.aimedAt ?? ev.target;
+        const recipient = target ? players.find((p) => p.id === target || `player:${p.name}` === target) : players[0];
+        if (!recipient) continue;
+        const peer = peerNameOf(recipient);
+        const item = ev.changes?.shared;
+        if (observer && typeof item === "string") {
+          rememberSocial(observer.memory, ws.state, observer.self, `offered ${item} to`, peer, true, ev.timestamp);
+        }
+        // Retrying the same uncollected gift must not build trust. The
+        // collection callback credits the recipient once, even out of sight.
+        if (ev.changes?.awaitingReceipt === true) continue;
+        acts.push({ peer, act: "shared" });
+        if (observer && typeof item === "string") {
+          bonds.fulfillRestitution(observer.self, item, ev.timestamp, peer) ??
+            bonds.fulfillPromise(observer.self, item, ev.timestamp, peer) ??
+            (ev.changes?.foodGift === true && bonds.fulfillPromise(observer.self, "food", ev.timestamp, peer));
+        }
       } else if (ev.skill === "deposit_items" && ev.type === "done" && ev.timestamp > lastShareEventAt) {
         const campPeers = players.filter((p) => p.dist <= 16);
         if (campPeers.length > 0) {
@@ -73,18 +97,9 @@ export function playerOxytocinMoment(bonds: BondStore): (ws: Workspace) => Oxyto
       }
     }
 
-    // 2. Heard a nearby peer offer food ("share food") close by -> positive received/generosity bond.
-    for (const u of d.nearby.spoken ?? []) {
-      if (u.at > lastReceivedAt && /\bshare\b/i.test(u.text) && /\b(food|meat|bread)\b/i.test(u.text)) {
-        const giver = players.find((p) => p.name === u.speaker && p.dist <= 6);
-        if (giver) {
-          lastReceivedAt = u.at;
-          acts.push({ peer: peerNameOf(giver), act: "received" });
-        }
-      }
-    }
-
-    // 3. Attacked by a player -> sharp parochial trust drop ("betrayed").
+    // Offers remain available to language and joint attention. Only a
+    // witnessed exchange can credit a receipt to the speaker.
+    // 2. Attacked by a player -> sharp parochial trust drop ("betrayed").
     const hurt = d.self.lastHurt;
     if (hurt && hurt.msAgo <= 1500 && hurt.by) {
       const hurtAt = now - hurt.msAgo;
@@ -92,18 +107,19 @@ export function playerOxytocinMoment(bonds: BondStore): (ws: Workspace) => Oxyto
         const attacker = players.find((p) => p.id === hurt.by);
         if (attacker) {
           lastBetrayalAt = hurtAt;
-          acts.push({ peer: peerNameOf(attacker), act: "betrayed" });
+          const peer = peerNameOf(attacker);
+          acts.push({ peer, act: "betrayed" });
+          if (observer) rememberSocial(observer.memory, ws.state, peer, "hurt", observer.self, false, hurtAt);
         }
       }
     }
 
-    // Keep unused reference clean while allowing future reciprocity extensions.
-    void bonds;
     return { peers, atHearth, ...(acts.length ? { acts } : {}) };
   };
 }
 
 export interface PlayerTpjExtras {
+  lastSideLook?: TpjInput["lastSideLook"];
   /** Live perceptual event tracker for mirror-observed peer actions. */
   senses?: Pick<Senses, "peerActions">;
   /** Developmental maturity of `self` in `[0, 1]` (`0` = newborn juvenile, `1` = experienced elder). */
@@ -141,8 +157,13 @@ export function inferObservablePeerDistress(
 }
 
 /** Translates Minecraft state + `BondStore` into `@familiar/region-tpj` inputs each tick. */
-export function playerTpj(bonds: BondStore, extras: PlayerTpjExtras = {}): Pick<TpjRegionOptions, "read"> {
+export function playerTpj(bonds: BondStore, extras: PlayerTpjExtras = {}): Pick<TpjRegionOptions, "read" | "inputs"> {
   return {
+    inputs(ws) {
+      const d = minecraftDataOf(ws.state);
+      // Observed actions require a trusted actor in the current peer list.
+      return !d || d.nearby.players.length || d.nearby.spoken?.length ? null : [atHearthOf(d)];
+    },
     read(ws): TpjInput | null {
       const d = minecraftDataOf(ws.state);
       if (!d) return null;
@@ -175,6 +196,7 @@ export function playerTpj(bonds: BondStore, extras: PlayerTpjExtras = {}): Pick<
       const observedActions: ObservedAction[] = (extras.senses?.peerActions?.(now) ?? []).map((a) => ({ ...a }));
       return {
         myFocus: d.self.gaze.id ?? ws.attended?.id ?? null,
+        lastSideLook: extras.lastSideLook,
         peers,
         atHearth: atHearthOf(d),
         utterances,

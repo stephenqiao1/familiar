@@ -13,10 +13,10 @@ const LOW_AIR = 6;
  * running skill ended (finished, failed or was interrupted), the inventory just became full, or
  * the defence circuit now calls for a different defence (a threat noticed the bot, cornered it, reached it).
  */
-export function isSignificantChange(prev: State, next: State): boolean {
+export function isSignificantChange(prev: State, next: State, coalesceNoise = false): boolean {
   const a = prev.data as unknown as MinecraftStateData;
   const b = next.data as unknown as MinecraftStateData;
-  return newHostile(a, b) || b.self.health < a.self.health || bodyAlarm(a.self, b.self) || somethingNew(a, b) || skillEnded(a, b) || becameFull(a, b) || defenceChanged(a, b);
+  return newHostile(a, b) || b.self.health < a.self.health || bodyAlarm(a.self, b.self) || somethingNew(a, b, coalesceNoise) || skillEnded(a, b) || becameFull(a, b) || defenceChanged(a, b);
 }
 
 function bodyAlarm(a: MinecraftStateData["self"], b: MinecraftStateData["self"]): boolean {
@@ -25,8 +25,26 @@ function bodyAlarm(a: MinecraftStateData["self"], b: MinecraftStateData["self"])
 }
 
 /** A sound that was not there before, or a sudden thing in view that was not sudden before. */
-function somethingNew(a: MinecraftStateData, b: MinecraftStateData): boolean {
-  if (b.nearby.heard.filter((h) => h.type !== "presence").length > a.nearby.heard.filter((h) => h.type !== "presence").length) return true;
+function somethingNew(a: MinecraftStateData, b: MinecraftStateData, coalesceNoise: boolean): boolean {
+  if (coalesceNoise) {
+    // Use one onset for a continuous bed of ordinary distant noise, even
+    // when a visitor has restored normal timing. A new kind of sound
+    // must still wake the bot when an older sound expires in the same scan.
+    const counts = (data: MinecraftStateData) => {
+      const heard = new Map<string, number>();
+      for (const h of data.nearby.heard) {
+        if (h.type === "presence") continue;
+        if (h.type === "sound" && h.dist > 2 && h.loudness <= 0.4) heard.set("background", 1);
+        else heard.set(h.type, (heard.get(h.type) ?? 0) + 1);
+      }
+      return heard;
+    };
+    const prior = counts(a);
+    for (const [kind, n] of counts(b)) if (n > (prior.get(kind) ?? 0)) return true;
+  } else {
+    const audible = (h: MinecraftStateData["nearby"]["heard"][number]) => h.type !== "presence";
+    if (b.nearby.heard.filter(audible).length > a.nearby.heard.filter(audible).length) return true;
+  }
   const before = new Set(a.nearby.sudden.map((s) => `${s.id} ${s.what}`));
   return b.nearby.sudden.some((s) => !before.has(`${s.id} ${s.what}`));
 }

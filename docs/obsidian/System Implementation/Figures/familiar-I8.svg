@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="476" viewBox="0 0 800 476" font-family="Arial, Helvetica, sans-serif" role="img"><title>Local action continues while a plan is pending</title><desc>The default live path uses local actions and a paid background planner.</desc>
+<rect x="0" y="0" width="800" height="476" rx="18" fill="#fcfaf4" stroke="none" stroke-width="2"/>
+<rect x="28" y="24" width="14" height="14" rx="3" fill="#4647a4" stroke="none" stroke-width="2"/>
+<text x="54" y="37" text-anchor="start" fill="#4647a4" font-size="17" font-weight="700">SYSTEM IMPLEMENTATION   /   08</text>
+<text x="768" y="37" text-anchor="end" fill="#486170" font-size="16" font-weight="700">DEFAULT LIVE POLICY</text>
+<text x="30" y="84" text-anchor="start" fill="#173342" font-size="33" font-weight="700">Local action continues while a plan is pending</text>
+<path d="M30 106L770 106" fill="none" stroke="#ccd5ce" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<rect x="0" y="413" width="800" height="63" rx="14" fill="#173342" stroke="none" stroke-width="2"/>
+<rect x="0" y="413" width="800" height="18" rx="0" fill="#173342" stroke="none" stroke-width="2"/>
+<circle cx="33" cy="445" r="6" fill="#c5bfff" stroke="none" stroke-width="2"/>
+<text x="54" y="452" text-anchor="start" fill="#ffffff" font-size="21" font-weight="700">The default live path uses local actions and a paid background planner.</text>
+<text x="125" y="190" text-anchor="middle" fill="#08715f" font-size="17" font-weight="700">LOCAL</text>
+<text x="125" y="318" text-anchor="middle" fill="#4647a4" font-size="17" font-weight="700">PLANNER</text>
+<rect x="195.5" y="151.0" width="119" height="64" rx="12" fill="#d7efe5" stroke="none" stroke-width="2"/>
+<text x="255" y="191" text-anchor="middle" fill="#08715f" font-size="23" font-weight="700">Observe</text>
+<path d="M317 183L335 183" fill="none" stroke="#08715f" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M335 183L325.6 188.7" fill="none" stroke="#08715f" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M335 183L325.6 177.3" fill="none" stroke="#08715f" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<rect x="338.5" y="151.0" width="119" height="64" rx="12" fill="#d7efe5" stroke="none" stroke-width="2"/>
+<text x="398" y="191" text-anchor="middle" fill="#08715f" font-size="23" font-weight="700">Act</text>
+<path d="M460 183L478 183" fill="none" stroke="#08715f" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M478 183L468.6 188.7" fill="none" stroke="#08715f" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M478 183L468.6 177.3" fill="none" stroke="#08715f" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<rect x="481.5" y="151.0" width="119" height="64" rx="12" fill="#d7efe5" stroke="none" stroke-width="2"/>
+<text x="541" y="191" text-anchor="middle" fill="#08715f" font-size="23" font-weight="700">Observe</text>
+<path d="M603 183L621 183" fill="none" stroke="#08715f" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M621 183L611.6 188.7" fill="none" stroke="#08715f" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M621 183L611.6 177.3" fill="none" stroke="#08715f" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<rect x="624.5" y="151.0" width="119" height="64" rx="12" fill="#d7efe5" stroke="none" stroke-width="2"/>
+<text x="684" y="191" text-anchor="middle" fill="#08715f" font-size="23" font-weight="700">Act</text>
+<path d="M254 224L254 273" fill="none" stroke="#4647a4" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M254 273L248.3 263.6" fill="none" stroke="#4647a4" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M254 273L259.7 263.6" fill="none" stroke="#4647a4" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<rect x="199" y="282" width="400" height="61" rx="10" fill="#e8e7fa" stroke="none" stroke-width="2"/>
+<text x="399" y="320" text-anchor="middle" fill="#4647a4" font-size="21" font-weight="700">Luna considers a new plan</text>
+<path d="M606 313H685V246" fill="none" stroke="#4647a4" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M685 246L685 223" fill="none" stroke="#4647a4" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M685 223L690.7 232.4" fill="none" stroke="#4647a4" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M685 223L679.3 232.4" fill="none" stroke="#4647a4" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="683" y="375" text-anchor="middle" fill="#4647a4" font-size="17" font-weight="700">Check feasibility</text>
+<text x="258" y="375" text-anchor="middle" fill="#4647a4" font-size="17" font-weight="700">Wake event</text>
+</svg>

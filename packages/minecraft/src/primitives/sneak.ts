@@ -13,6 +13,7 @@ export function doSneak(bot: Bot, on: boolean): void {
  */
 export const sneak = primitive({
   name: "sneak",
+  effects: { inventory: "none" },
   description: "Start sneaking, or stop if already sneaking.",
   parts: ["legs"],
   expects: ["sneaking"],

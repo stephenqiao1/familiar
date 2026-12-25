@@ -1,0 +1,480 @@
+{
+  "nodes": [
+    {
+      "id": "0000000000000065",
+      "type": "text",
+      "text": "# Familiar\n\n## [[Start Here]]\n\nFollow a row from **idea** to **code** to **evidence**. Select a title to open its note.\n\nZoom into one picture and predict the outcome before opening the answer.",
+      "x": 0,
+      "y": -413,
+      "width": 532,
+      "height": 337,
+      "color": "#08715f"
+    },
+    {
+      "id": "0000000000000066",
+      "type": "text",
+      "text": "![[familiar-H.svg]]",
+      "x": 627,
+      "y": -413,
+      "width": 532,
+      "height": 337,
+      "color": "#4647a4"
+    },
+    {
+      "id": "0000000000000067",
+      "type": "text",
+      "text": "## Find a topic\n\n**01–03**  Decisions, attention and needs\n\n**04–06**  Recovery, memory and trust\n\n**07–09**  Culture, model cost and population\n\nThe orange column separates measured results from open questions.",
+      "x": 1254,
+      "y": -413,
+      "width": 532,
+      "height": 337,
+      "color": "#ac4123"
+    },
+    {
+      "id": "0000000000000068",
+      "type": "text",
+      "text": "## Theory\nWhy might a character do this?",
+      "x": 0,
+      "y": 0,
+      "width": 532,
+      "height": 108,
+      "color": "#08715f"
+    },
+    {
+      "id": "0000000000000069",
+      "type": "text",
+      "text": "## System Implementation\nHow does the controller do it?",
+      "x": 627,
+      "y": 0,
+      "width": 532,
+      "height": 108,
+      "color": "#4647a4"
+    },
+    {
+      "id": "000000000000006a",
+      "type": "text",
+      "text": "## Limitations\nWhat do the trials establish?",
+      "x": 1254,
+      "y": 0,
+      "width": 532,
+      "height": 108,
+      "color": "#ac4123"
+    },
+    {
+      "id": "000000000000006b",
+      "type": "text",
+      "text": "### [[01 One body and many motives]]\n\n![[familiar-T1.svg]]",
+      "x": 0,
+      "y": 165,
+      "width": 532,
+      "height": 410,
+      "color": "#08715f"
+    },
+    {
+      "id": "000000000000006c",
+      "type": "text",
+      "text": "### [[01 From observation to action]]\n\n![[familiar-I1.svg]]",
+      "x": 627,
+      "y": 165,
+      "width": 532,
+      "height": 410,
+      "color": "#4647a4"
+    },
+    {
+      "id": "000000000000006d",
+      "type": "text",
+      "text": "### [[01 What a faster harvest can hide]]\n\n![[familiar-L1.svg]]",
+      "x": 1254,
+      "y": 165,
+      "width": 532,
+      "height": 410,
+      "color": "#ac4123"
+    },
+    {
+      "id": "000000000000006e",
+      "type": "text",
+      "text": "### [[02 Attention and urgency]]\n\n![[familiar-T2.svg]]",
+      "x": 0,
+      "y": 635,
+      "width": 532,
+      "height": 410,
+      "color": "#08715f"
+    },
+    {
+      "id": "000000000000006f",
+      "type": "text",
+      "text": "### [[02 Signals and region scheduling]]\n\n![[familiar-I2.svg]]",
+      "x": 627,
+      "y": 635,
+      "width": 532,
+      "height": 410,
+      "color": "#4647a4"
+    },
+    {
+      "id": "0000000000000070",
+      "type": "text",
+      "text": "### [[02 When a signal can be removed]]\n\n![[familiar-L2.svg]]",
+      "x": 1254,
+      "y": 635,
+      "width": 532,
+      "height": 410,
+      "color": "#ac4123"
+    },
+    {
+      "id": "0000000000000071",
+      "type": "text",
+      "text": "### [[03 Knowing when enough is enough]]\n\n![[familiar-T3.svg]]",
+      "x": 0,
+      "y": 1105,
+      "width": 532,
+      "height": 410,
+      "color": "#08715f"
+    },
+    {
+      "id": "0000000000000072",
+      "type": "text",
+      "text": "### [[03 How demand becomes work]]\n\n![[familiar-I3.svg]]",
+      "x": 627,
+      "y": 1105,
+      "width": 532,
+      "height": 410,
+      "color": "#4647a4"
+    },
+    {
+      "id": "0000000000000073",
+      "type": "text",
+      "text": "### [[03 Why extra harvesting persists]]\n\n![[familiar-L3.svg]]",
+      "x": 1254,
+      "y": 1105,
+      "width": 532,
+      "height": 410,
+      "color": "#ac4123"
+    },
+    {
+      "id": "0000000000000074",
+      "type": "text",
+      "text": "### [[04 Persistence and opportunity cost]]\n\n![[familiar-T4.svg]]",
+      "x": 0,
+      "y": 1575,
+      "width": 532,
+      "height": 410,
+      "color": "#08715f"
+    },
+    {
+      "id": "0000000000000075",
+      "type": "text",
+      "text": "### [[04 Tracking a target through pickup]]\n\n![[familiar-I4.svg]]",
+      "x": 627,
+      "y": 1575,
+      "width": 532,
+      "height": 410,
+      "color": "#4647a4"
+    },
+    {
+      "id": "0000000000000076",
+      "type": "text",
+      "text": "### [[04 Where recovery breaks down]]\n\n![[familiar-L4.svg]]",
+      "x": 1254,
+      "y": 1575,
+      "width": 532,
+      "height": 410,
+      "color": "#ac4123"
+    },
+    {
+      "id": "0000000000000077",
+      "type": "text",
+      "text": "### [[05 Memory, habits and temperament]]\n\n![[familiar-T5.svg]]",
+      "x": 0,
+      "y": 2045,
+      "width": 532,
+      "height": 410,
+      "color": "#08715f"
+    },
+    {
+      "id": "0000000000000078",
+      "type": "text",
+      "text": "### [[05 Learning and character saves]]\n\n![[familiar-I5.svg]]",
+      "x": 627,
+      "y": 2045,
+      "width": 532,
+      "height": 410,
+      "color": "#4647a4"
+    },
+    {
+      "id": "0000000000000079",
+      "type": "text",
+      "text": "### [[05 What counts as learning]]\n\n![[familiar-L5.svg]]",
+      "x": 1254,
+      "y": 2045,
+      "width": 532,
+      "height": 410,
+      "color": "#ac4123"
+    },
+    {
+      "id": "000000000000007a",
+      "type": "text",
+      "text": "### [[06 Shared attention and trust]]\n\n![[familiar-T6.svg]]",
+      "x": 0,
+      "y": 2515,
+      "width": 532,
+      "height": 410,
+      "color": "#08715f"
+    },
+    {
+      "id": "000000000000007b",
+      "type": "text",
+      "text": "### [[06 From a gesture to a kept promise]]\n\n![[familiar-I6.svg]]",
+      "x": 627,
+      "y": 2515,
+      "width": 532,
+      "height": 410,
+      "color": "#4647a4"
+    },
+    {
+      "id": "000000000000007c",
+      "type": "text",
+      "text": "### [[06 When cooperation is only apparent]]\n\n![[familiar-L6.svg]]",
+      "x": 1254,
+      "y": 2515,
+      "width": 532,
+      "height": 410,
+      "color": "#ac4123"
+    },
+    {
+      "id": "000000000000007d",
+      "type": "text",
+      "text": "### [[07 From imitation to culture]]\n\n![[familiar-T7.svg]]",
+      "x": 0,
+      "y": 2985,
+      "width": 532,
+      "height": 410,
+      "color": "#08715f"
+    },
+    {
+      "id": "000000000000007e",
+      "type": "text",
+      "text": "### [[07 Staged and emergent communities]]\n\n![[familiar-I7.svg]]",
+      "x": 627,
+      "y": 2985,
+      "width": 532,
+      "height": 410,
+      "color": "#4647a4"
+    },
+    {
+      "id": "000000000000007f",
+      "type": "text",
+      "text": "### [[07 What three days can show]]\n\n![[familiar-L7.svg]]",
+      "x": 1254,
+      "y": 2985,
+      "width": 532,
+      "height": 410,
+      "color": "#ac4123"
+    },
+    {
+      "id": "0000000000000080",
+      "type": "text",
+      "text": "### [[08 When thinking is worth the cost]]\n\n![[familiar-T8.svg]]",
+      "x": 0,
+      "y": 3455,
+      "width": 532,
+      "height": 410,
+      "color": "#08715f"
+    },
+    {
+      "id": "0000000000000081",
+      "type": "text",
+      "text": "### [[08 Local control and background planning]]\n\n![[familiar-I8.svg]]",
+      "x": 627,
+      "y": 3455,
+      "width": 532,
+      "height": 410,
+      "color": "#4647a4"
+    },
+    {
+      "id": "0000000000000082",
+      "type": "text",
+      "text": "### [[08 What the model benchmarks prove]]\n\n![[familiar-L8.svg]]",
+      "x": 1254,
+      "y": 3455,
+      "width": 532,
+      "height": 410,
+      "color": "#ac4123"
+    },
+    {
+      "id": "0000000000000083",
+      "type": "text",
+      "text": "### [[09 Why crowds are expensive]]\n\n![[familiar-T9.svg]]",
+      "x": 0,
+      "y": 3925,
+      "width": 532,
+      "height": 410,
+      "color": "#08715f"
+    },
+    {
+      "id": "0000000000000084",
+      "type": "text",
+      "text": "### [[09 Workers, budgets and pacing]]\n\n![[familiar-I9.svg]]",
+      "x": 627,
+      "y": 3925,
+      "width": 532,
+      "height": 410,
+      "color": "#4647a4"
+    },
+    {
+      "id": "0000000000000085",
+      "type": "text",
+      "text": "### [[09 The 50-character limit]]\n\n![[familiar-L9.svg]]",
+      "x": 1254,
+      "y": 3925,
+      "width": 532,
+      "height": 410,
+      "color": "#ac4123"
+    }
+  ],
+  "edges": [
+    {
+      "id": "00000000000002bd",
+      "fromNode": "000000000000006b",
+      "fromSide": "right",
+      "toNode": "000000000000006c",
+      "toSide": "left",
+      "toEnd": "arrow"
+    },
+    {
+      "id": "00000000000002be",
+      "fromNode": "000000000000006c",
+      "fromSide": "right",
+      "toNode": "000000000000006d",
+      "toSide": "left",
+      "toEnd": "arrow"
+    },
+    {
+      "id": "00000000000002bf",
+      "fromNode": "000000000000006e",
+      "fromSide": "right",
+      "toNode": "000000000000006f",
+      "toSide": "left",
+      "toEnd": "arrow"
+    },
+    {
+      "id": "00000000000002c0",
+      "fromNode": "000000000000006f",
+      "fromSide": "right",
+      "toNode": "0000000000000070",
+      "toSide": "left",
+      "toEnd": "arrow"
+    },
+    {
+      "id": "00000000000002c1",
+      "fromNode": "0000000000000071",
+      "fromSide": "right",
+      "toNode": "0000000000000072",
+      "toSide": "left",
+      "toEnd": "arrow"
+    },
+    {
+      "id": "00000000000002c2",
+      "fromNode": "0000000000000072",
+      "fromSide": "right",
+      "toNode": "0000000000000073",
+      "toSide": "left",
+      "toEnd": "arrow"
+    },
+    {
+      "id": "00000000000002c3",
+      "fromNode": "0000000000000074",
+      "fromSide": "right",
+      "toNode": "0000000000000075",
+      "toSide": "left",
+      "toEnd": "arrow"
+    },
+    {
+      "id": "00000000000002c4",
+      "fromNode": "0000000000000075",
+      "fromSide": "right",
+      "toNode": "0000000000000076",
+      "toSide": "left",
+      "toEnd": "arrow"
+    },
+    {
+      "id": "00000000000002c5",
+      "fromNode": "0000000000000077",
+      "fromSide": "right",
+      "toNode": "0000000000000078",
+      "toSide": "left",
+      "toEnd": "arrow"
+    },
+    {
+      "id": "00000000000002c6",
+      "fromNode": "0000000000000078",
+      "fromSide": "right",
+      "toNode": "0000000000000079",
+      "toSide": "left",
+      "toEnd": "arrow"
+    },
+    {
+      "id": "00000000000002c7",
+      "fromNode": "000000000000007a",
+      "fromSide": "right",
+      "toNode": "000000000000007b",
+      "toSide": "left",
+      "toEnd": "arrow"
+    },
+    {
+      "id": "00000000000002c8",
+      "fromNode": "000000000000007b",
+      "fromSide": "right",
+      "toNode": "000000000000007c",
+      "toSide": "left",
+      "toEnd": "arrow"
+    },
+    {
+      "id": "00000000000002c9",
+      "fromNode": "000000000000007d",
+      "fromSide": "right",
+      "toNode": "000000000000007e",
+      "toSide": "left",
+      "toEnd": "arrow"
+    },
+    {
+      "id": "00000000000002ca",
+      "fromNode": "000000000000007e",
+      "fromSide": "right",
+      "toNode": "000000000000007f",
+      "toSide": "left",
+      "toEnd": "arrow"
+    },
+    {
+      "id": "00000000000002cb",
+      "fromNode": "0000000000000080",
+      "fromSide": "right",
+      "toNode": "0000000000000081",
+      "toSide": "left",
+      "toEnd": "arrow"
+    },
+    {
+      "id": "00000000000002cc",
+      "fromNode": "0000000000000081",
+      "fromSide": "right",
+      "toNode": "0000000000000082",
+      "toSide": "left",
+      "toEnd": "arrow"
+    },
+    {
+      "id": "00000000000002cd",
+      "fromNode": "0000000000000083",
+      "fromSide": "right",
+      "toNode": "0000000000000084",
+      "toSide": "left",
+      "toEnd": "arrow"
+    },
+    {
+      "id": "00000000000002ce",
+      "fromNode": "0000000000000084",
+      "fromSide": "right",
+      "toNode": "0000000000000085",
+      "toSide": "left",
+      "toEnd": "arrow"
+    }
+  ]
+}

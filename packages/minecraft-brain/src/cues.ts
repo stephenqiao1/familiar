@@ -1,5 +1,5 @@
-import type { Skill, State, Workspace } from "@familiar/contracts";
-import { UNFAMILIAR_SIGNAL } from "@familiar/memory";
+import type { Skill, SkillCheck, State, Workspace } from "@familiar/contracts";
+import { highestScoring, UNFAMILIAR_SIGNAL } from "@familiar/memory";
 import type { Aim, Thing } from "@familiar/neuromodulators";
 import { isUsefulBlock, USEFUL_BLOCK_RADIUS } from "@familiar/minecraft";
 import { WORK_PER_BLOCK } from "./effort-spent.js";
@@ -46,31 +46,43 @@ const MOST_REMEMBERED = 16;
 
 /**
  * Memory of places: the useful blocks the bot has learned something about and that are not in
- * the state now, nearest first. Nothing is stored for this: `known` is what the scorebook has
+ * the state now, nearest first. `known` is the snapshot of what the scorebook has
  * learned about (a block's id is where it stands), and how far off each is from here is worked
  * out when asked. A remembered thing costs the walk beyond sensing range on top of a usual
  * trip (in reward units, times `effortScale`: how much this bot minds effort), so a far one is wanted only when the need is strong.
  * One that has gone is not wanted for long: no skill can run on a chest that is not there.
  */
 export function rememberedThings(known: () => Required<Aim>[], effortScale = 1): (state: State) => Thing[] {
+  let snapshot: Required<Aim>[] | undefined;
+  let blocks: { id: string; kind: string; x: number; y: number; z: number }[] = [];
   return (state) => {
     const data = minecraftDataOf(state);
     if (!data) return [];
+    const things = known();
+    if (things !== snapshot) {
+      snapshot = things;
+      blocks = [];
+      for (const { kind, id } of things) {
+        const at = /^pos:(-?\d+),(-?\d+),(-?\d+)$/.exec(id);
+        if (at && isUsefulBlock(kind)) blocks.push({ kind, id, x: Number(at[1]), y: Number(at[2]), z: Number(at[3]) });
+      }
+    }
     const listed = new Set(data.nearby.blocks.map((b) => b.id));
     const { x, y, z } = data.self.position;
-    const away = known().flatMap(({ kind, id }) => {
-      const at = /^pos:(-?\d+),(-?\d+),(-?\d+)$/.exec(id)?.slice(1).map(Number);
-      return at && isUsefulBlock(kind) && !listed.has(id) ? [{ id, kind, dist: Math.hypot(at[0]! - x, at[1]! - y, at[2]! - z) }] : [];
-    });
-    return nearestFirst(away)
-      .slice(0, MOST_REMEMBERED)
-      .map(({ id, kind, dist }) => ({ id, kind, fixed: true, extraWork: Math.max(0, dist - USEFUL_BLOCK_RADIUS) * WORK_PER_BLOCK * effortScale }));
+    const distance = (b: typeof blocks[number]) => Math.hypot(b.x - x, b.y - y, b.z - z);
+    const away = blocks.filter((b) => !listed.has(b.id));
+    return highestScoring(away, MOST_REMEMBERED, (b) => -distance(b)).map((b) => ({
+      id: b.id, kind: b.kind, fixed: true, extraWork: Math.max(0, distance(b) - USEFUL_BLOCK_RADIUS) * WORK_PER_BLOCK * effortScale,
+    }));
   };
 }
 
 /** Which heading skills can go to a thing right now. */
-export function skillsToward<Ctx>(skills: Skill<Ctx>[], ctx: Ctx): (thing: Thing) => string[] {
-  return (thing) => HEADING_SKILLS.filter((name) => skills.find((s) => s.name === name)?.canRun(ctx, thing.id) ?? false);
+export function skillsToward<Ctx>(skills: Skill<Ctx>[], ctx: Ctx, check?: SkillCheck<Ctx>): (thing: Thing) => string[] {
+  return (thing) => HEADING_SKILLS.filter((name) => {
+    const skill = skills.find((s) => s.name === name);
+    return skill && (check ? check(skill, thing.id) : skill.canRun(ctx, thing.id));
+  });
 }
 
 /**

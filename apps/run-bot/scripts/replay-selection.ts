@@ -13,7 +13,7 @@ import { NO_SELECTION } from "@familiar/basal-ganglia";
 // Both arbiters are given exactly the same, so they must agree on every tick whatever the run.
 // Against the recording a few ticks can differ: the clock had moved on a few milliseconds by the time the
 // arbiter read it, and what was learned before the run is not in the log.
-import { readFileSync } from "node:fs";
+import { readReplay } from "./read-replay.ts";
 import type { Arbiter, Candidate, Region, RegionOutput, SkillEvent, State, Workspace } from "@familiar/contracts";
 import { createWorkspace } from "@familiar/core";
 import { minecraftSkills, SCHEMA_VERSION } from "@familiar/minecraft";
@@ -124,7 +124,7 @@ let failed = false;
 const took: number[] = [];
 console.log("run | ticks | old arbiter and basal ganglia agree | same winner as recorded | ticks a term decided");
 for (const file of files) {
-  const ticks = readFileSync(file, "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line) as Recorded).filter((t) => t.regions && t.state)
+  const ticks = readReplay<Recorded>(file).filter((t) => t.regions && t.state)
     // A run recorded under an older schema is read as today's: what was added since is optional.
     .map((t) => ({ ...t, state: { ...t.state, schemaVersion: SCHEMA_VERSION } }));
   const { counts, firstDisagree, firstMiss } = replay(ticks);

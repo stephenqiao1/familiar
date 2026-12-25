@@ -1,12 +1,11 @@
-import type { State } from "@familiar/contracts";
-import type { NeedReading } from "@familiar/contracts";
+import type { NeedReading, RunningSkill, State } from "@familiar/contracts";
+import { parseTarget } from "@familiar/minecraft";
 import { minecraftDataOf } from "./read-state.js";
 
 // Whether the bot got somewhere between two ticks, by what can be seen: a need eased, or ground
 // was covered. This is what keeps a running skill protected (see persistence): one that is
 // walking, eating or mending is; one standing still, or moving over the same few spots (running
-// on the spot, bobbing in water, hopping in a hole), is not. A skill
-// that works without either (digging, waiting on purpose) has to earn its reward in time.
+// on the spot, bobbing in water, hopping in a hole), is not. Harvest also reports completed digs.
 
 /** Ground covered in one tick counts from this much (standing and turning is not travel)... */
 const SOME_GROUND = 0.2;
@@ -14,6 +13,38 @@ const SOME_GROUND = 0.2;
 const TOO_FAR = 8;
 /** A need has eased if its level fell by at least this. */
 const EASED = 0.01;
+
+/** For a known block, walking in circles and easing unrelated needs don't extend the attempt. */
+export function createPositionProgress() {
+  let key = "";
+  let closest = Infinity;
+  let item: string | undefined;
+  let most = 0;
+  return (before: State, after: State, run: RunningSkill | null): boolean | null => {
+    if (!run?.target || (run.skill !== "harvest" && run.skill !== "go_to")) return null;
+    const target = parseTarget(run.target);
+    if (target?.kind !== "pos") return null;
+    const a = minecraftDataOf(before), b = minecraftDataOf(after);
+    if (!a || !b || b.self.displaced || b.self.deaths !== a.self.deaths || b.self.dimension !== a.self.dimension) return false;
+    const distance = ({ x, y, z }: typeof a.self.position) => Math.hypot(x - target.x, y - target.y, z - target.z);
+    const attempt = [run.startedAt, run.skill, run.target].join("/");
+    if (key !== attempt) {
+      key = attempt;
+      closest = distance(a.self.position);
+      item = run.skill === "harvest" ? a.nearby.blocks.find((block) => block.id === run.target)?.type : undefined;
+      most = item ? a.self.inventory[item] ?? 0 : 0;
+    }
+    const away = distance(b.self.position);
+    const p = a.self.position, q = b.self.position;
+    const moved = Math.hypot(q.x - p.x, q.y - p.y, q.z - p.z);
+    const nearer = !b.self.locomotion.stuck && closest - away >= SOME_GROUND && moved <= TOO_FAR;
+    const count = item ? b.self.inventory[item] ?? 0 : 0;
+    const gained = count > most;
+    if (nearer || moved > TOO_FAR || b.self.locomotion.stuck) closest = Math.min(closest, away);
+    most = Math.max(most, count);
+    return nearer || gained;
+  };
+}
 
 /** Where the body has lately been: ground is covered only by getting somewhere it has not just been. */
 export interface GroundTrail {

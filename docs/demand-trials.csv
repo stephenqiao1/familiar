@@ -1,0 +1,10 @@
+repeat,seed,wood,rejected,missing,target,cancelled,harvested,primitiveStarts,stored,chests,expired,restore,final,health
+1,31631,oak,True,1,carrying 10 log,True,1,1,8,1,True,1,8,20
+1,31632,spruce,True,1,carrying 10 log,True,1,1,8,1,True,1,8,20
+1,31633,birch,True,1,carrying 10 log,True,1,1,8,1,True,1,8,20
+2,31631,oak,True,1,carrying 10 log,True,1,1,8,1,True,1,8,20
+2,31632,spruce,True,1,carrying 10 log,True,1,1,8,1,True,1,8,20
+2,31633,birch,True,1,carrying 10 log,True,1,1,8,1,True,1,8,20
+3,31631,oak,True,1,carrying 10 log,True,1,1,8,1,True,1,8,20
+3,31632,spruce,True,1,carrying 10 log,True,1,1,8,1,True,1,8,20
+3,31633,birch,True,1,carrying 10 log,True,1,1,8,1,True,1,8,20

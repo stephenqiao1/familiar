@@ -5,6 +5,7 @@
 // Left for later, on purpose (hook only):
 // TODO(memory): sharing memories between bots.
 
+import { highestScoring } from "./rank.js";
 import { buildLeadsTo, eventLabel, pairOf, signOf } from "./leads-to.js";
 
 export type MemoryKind = "danger" | "death" | "reward" | "discovery" | "social" | "failure" | "goal_done";
@@ -67,6 +68,8 @@ export interface Memory extends Omit<MemoryEvent, "once"> {
   strengthAt: number;
   /** The memory recorded just before this one, when that was less than two minutes earlier. */
   previous?: string;
+  /** Number of matching encounters, including the first. Older saves omit it. */
+  encounters?: number;
 }
 
 /** A named spot: a fixed one (base, bed, a chest) or one with a strong memory. */
@@ -96,7 +99,7 @@ export interface MemoryOptions {
   saved?: { memories?: Memory[]; places?: KnownPlace[]; facts?: Fact[] };
   /**
    * Above 0, the order of events is kept: each memory links to the one before it, and two memories
-   * are one only when they also had the same sign of outcome. 0: as before. Default: 0.
+   * still merge only when the experience and outcome agree. Default: 0.
    */
   order?: number;
 }
@@ -181,12 +184,31 @@ export function distance(a: Place, b: Place): number {
 export function createMemory(options: MemoryOptions = {}): MemoryStore {
   const { capacity = 500, halfLifeMs = 2_400_000, saved = {}, order = 0 } = options;
   let memories: Memory[] = (saved.memories ?? []).map((m) => ({ ...m }));
+  // Rebuild only when consolidation or eviction replaces the array. The buckets
+  // hold the same objects so touches, tags and repeated encounters stay visible.
+  const byKind = new Map<MemoryKind, Memory[]>();
+  function index(m: Memory) {
+    const group = byKind.get(m.kind);
+    if (group) group.push(m);
+    else byKind.set(m.kind, [m]);
+  }
+  function replace(next: Memory[]) {
+    memories = next;
+    byKind.clear();
+    memories.forEach(index);
+  }
+  memories.forEach(index);
   const named = new Map((saved.places ?? []).map((p) => [p.name, p.place]));
   let facts: Fact[] = (saved.facts ?? []).map((f) => ({ ...f }));
   let nextId = memories.reduce((max, m) => Math.max(max, Number(m.id) || 0), 0) + 1;
   let latest: { id: string; time: number } | null = null;
-  /** Events kept apart: with the order kept, a good and a bad outcome are never one memory. */
-  const sameSign = (a: Outcome, b: Outcome) => order <= 0 || Math.sign(a.value) === Math.sign(b.value);
+  // Roles are ordered. Different explanations, circumstances or outcomes are exceptions.
+  function equivalent(a: Memory, b: MemoryEvent): boolean {
+    return a.kind === b.kind && a.summary === b.summary && a.outcome.feeling === b.outcome.feeling &&
+      Math.sign(a.outcome.value) === Math.sign(b.outcome.value) &&
+      a.involved.length === b.involved.length && a.involved.every((item, i) => item === b.involved[i]) &&
+      (a.context?.length ?? 0) === (b.context?.length ?? 0) && (a.context ?? []).every((item, i) => item === b.context?.[i]);
+  }
 
   /** Strength now: it halves every half-life, and strong memories have a much longer one. */
   function strengthNow(m: Memory, now: number): number {
@@ -206,28 +228,31 @@ export function createMemory(options: MemoryOptions = {}): MemoryStore {
     record(event, now, startingStrength = STARTING_STRENGTH) {
       const { once, ...fields } = event;
       justNow = { kind: event.kind, involved: event.involved, time: now };
-      const same = (m: Memory) => m.kind === event.kind && event.involved.every((i) => m.involved.includes(i));
-      if (once && memories.some(same)) return null;
+      const group = byKind.get(event.kind) ?? [];
+      const same = (m: Memory) => event.kind === "social" ? equivalent(m, event) : event.involved.every((i) => m.involved.includes(i));
+      if (once && group.some(same)) return null;
       // Guardrail against wrong facts: a memory with the opposite outcome weakens a fact about the same thing.
-      if (event.outcome.feeling !== "neutral") {
+      if (event.kind !== "social" && event.outcome.feeling !== "neutral") {
         for (const fact of facts) if (event.involved.includes(fact.involved) && fact.feeling !== event.outcome.feeling) fact.confidence -= CONTRADICTION;
         facts = facts.filter((f) => f.confidence >= FACT_FLOOR);
       }
-      const repeat = memories.find(
-        (m) => m.kind === event.kind && m.involved.join() === event.involved.join() && sameSign(m.outcome, event.outcome) && now - m.time <= MERGE_MS && distance(m.place, event.place) <= SAME_PLACE_BLOCKS,
+      const repeat = group.find(
+        (m) => now - m.time <= MERGE_MS && equivalent(m, event) && distance(m.place, event.place) <= SAME_PLACE_BLOCKS,
       );
       if (repeat) {
         setStrength(repeat, strengthNow(repeat, now) + MERGE_BOOST, now);
         repeat.time = now;
+        repeat.encounters = (repeat.encounters ?? 1) + 1;
         return { memory: { ...repeat }, merged: true };
       }
       const memory: Memory = { ...fields, involved: [...event.involved], id: String(nextId++), time: now, strength: startingStrength, strengthAt: now };
       if (order > 0 && latest && now - latest.time < LINKED_WITHIN_MS) memory.previous = latest.id;
       latest = { id: memory.id, time: now };
       memories.push(memory);
+      index(memory);
       if (memories.length > capacity) {
         const weakest = memories.reduce((a, b) => (strengthNow(b, now) < strengthNow(a, now) ? b : a));
-        memories = memories.filter((m) => m !== weakest);
+        replace(memories.filter((m) => m !== weakest));
       }
       return { memory: { ...memory }, merged: false };
     },
@@ -238,20 +263,25 @@ export function createMemory(options: MemoryOptions = {}): MemoryStore {
         0.5 ** ((now - m.time) / RECENT_MS) * 0.3 +
         (place ? (1 / (1 + distance(m.place, place) / NEAR_BLOCKS)) * 2 : 0) +
         (involving !== undefined && m.involved.includes(involving) ? 1 : 0);
-      const found = memories
-        .filter((m) => kind === undefined || m.kind === kind)
-        .sort((a, b) => score(b) - score(a))
-        .slice(0, limit);
+      const found = highestScoring(kind === undefined ? memories : byKind.get(kind) ?? [], limit, score);
       if (touch) for (const m of found) setStrength(m, strengthNow(m, now) + RECALL_BOOST, now);
       return found.map((m) => ({ ...m, strength: strengthNow(m, now) }));
     },
 
     knownPlaces(now) {
       const places: KnownPlace[] = [...named].map(([name, place]) => ({ name, place }));
-      const strong = memories.filter((m) => strengthNow(m, now) >= STRONG).sort((a, b) => strengthNow(b, now) - strengthNow(a, now));
-      for (const m of strong) {
-        // One entry per spot: the strongest memory there names it.
-        if (places.some((p) => p.kind !== undefined && distance(p.place, m.place) <= SAME_PLACE_BLOCKS)) continue;
+      const strong = memories.map((m) => ({ m, strength: strengthNow(m, now) }))
+        .filter(({ strength }) => strength >= STRONG).sort((a, b) => b.strength - a.strength);
+      // Only a neighbouring strip can contain a stronger spot within eight blocks.
+      // Named places never suppress memories. Keep the exact 3D and dimension test.
+      const strips = new Map<number, Place[]>();
+      for (const { m } of strong) {
+        const x = Math.floor(m.place.x / SAME_PLACE_BLOCKS);
+        const near = (p: Place) => distance(p, m.place) <= SAME_PLACE_BLOCKS;
+        if (strips.get(x - 1)?.some(near) || strips.get(x)?.some(near) || strips.get(x + 1)?.some(near)) continue;
+        const strip = strips.get(x);
+        if (strip) strip.push(m.place);
+        else strips.set(x, [m.place]);
         places.push({ name: `${m.kind.replace("_", " ")}: ${m.involved[0] ?? m.summary}`, place: m.place, kind: m.kind });
       }
       return places;
@@ -274,29 +304,30 @@ export function createMemory(options: MemoryOptions = {}): MemoryStore {
     consolidate(phase, now, support = FACT_SUPPORT) {
       if (phase === "prune") {
         const before = memories.length;
-        memories = memories.filter((m) => strengthNow(m, now) >= PRUNE_BELOW);
+        replace(memories.filter((m) => strengthNow(m, now) >= PRUNE_BELOW));
         return before - memories.length;
       }
       if (phase === "merge") {
         const kept: Memory[] = [];
         for (const m of [...memories].sort((a, b) => strengthNow(b, now) - strengthNow(a, now))) {
-          const twin = kept.find((k) => k.kind === m.kind && k.involved.join() === m.involved.join() && sameSign(k.outcome, m.outcome) && distance(k.place, m.place) <= SAME_PLACE_BLOCKS);
+          const twin = kept.find((k) => equivalent(k, m) && distance(k.place, m.place) <= SAME_PLACE_BLOCKS);
           if (!twin) {
             kept.push(m);
             continue;
           }
           setStrength(twin, strengthNow(twin, now) + MERGE_BOOST, now);
           twin.time = Math.max(twin.time, m.time);
+          twin.encounters = (twin.encounters ?? 1) + (m.encounters ?? 1);
         }
         const merged = memories.length - kept.length;
-        memories = kept;
+        replace(kept);
         return merged;
       }
       if (phase === "sequence") return order > 0 ? buildLeadsTo(memories, facts, support, confidenceFor) : 0;
       // generalise
       const groups = new Map<string, Memory[]>();
       for (const m of memories) {
-        if (m.outcome.feeling === "neutral" || m.involved[0] === undefined) continue;
+        if (m.kind === "social" || m.outcome.feeling === "neutral" || m.involved[0] === undefined) continue;
         const key = `${m.kind}|${m.involved[0]}|${m.outcome.feeling}`;
         groups.set(key, [...(groups.get(key) ?? []), m]);
       }
@@ -360,18 +391,21 @@ export function notableMemories(memory: MemoryStore, since: number, limit = 5): 
 }
 
 /** For a planner: the most relevant memories as short sentences, the top general facts, and the known places. Counts as recalling. */
-export function memoryNotes(memory: MemoryStore, place: Place | null, now: number, limit = 5, wayTo?: (to: Place) => string | null): string[] {
+export function memoryNotes(memory: MemoryStore, place: Place | null, now: number, limit = 5, wayTo?: (to: Place) => string | null, involving?: string): string[] {
   const at = (p: Place) => `${p.x},${p.y},${p.z}${place && p.dimension !== place.dimension ? ` in ${p.dimension}` : ""}`;
-  const memories = memory.recall({ ...(place ? { place } : {}), limit }, now);
-  const places = memory.knownPlaces(now);
-  const learned = memory.facts({ limit: TOP_FACTS });
+  const memories = memory.recall({ ...(place ? { place } : {}), limit, involving }, now);
+  const places = memory.knownPlaces(now).sort((a, b) =>
+    Number(Boolean(involving && b.name.includes(involving))) - Number(Boolean(involving && a.name.includes(involving))) ||
+    Number(!!a.kind) - Number(!!b.kind) || (place ? distance(a.place, place) - distance(b.place, place) : 0)
+  ).slice(0, limit);
+  const learned = memory.facts({ limit: TOP_FACTS, involving });
   // Played forward on the map before any journey: what lies on the known way to each place.
   const way = (to: Place) => {
     const line = place && to.dimension === place.dimension ? wayTo?.(to) : null;
     return line ? ` (${line})` : "";
   };
   return [
-    ...(memories.length ? ["Memories:", ...memories.map((m) => `- ${m.summary} (at ${at(m.place)})`)] : []),
+    ...(memories.length ? ["Memories:", ...memories.map((m) => `- ${m.summary}${m.encounters ? ` (×${m.encounters})` : ""} (at ${at(m.place)})`)] : []),
     ...(learned.length ? ["Learned from experience:", ...learned.map((f) => `- ${f.text}`)] : []),
     ...(places.length ? ["Known places:", ...places.map((p) => `- ${p.name} at ${at(p.place)}${way(p.place)}`)] : []),
   ];

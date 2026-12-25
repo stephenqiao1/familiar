@@ -1,0 +1,5 @@
+seed,mode,order,biome,platform,loose,distance,completed,seconds,logs,server,fast,candidates,bypassed,changed,legacy,harvest,collect_drops,look_for,unsafe,blockChanges,candidateInput,fastIn,fastOut,fastUSD,planner,allFast,allPlanner,snapshot,damage,deaths,reason_demand,reason_first-tick,reason_interrupt,reason_leg-ended,reason_new-action,reason_new-leg,reason_no-leg,reason_no-progress,reason_other-step,reason_planned,reason_skill-event,reason_surprise
+36101,shadow,1,plains,0,0,12,1,8.929,4,4,15,7,0,0,0,7,0,0,0,3,7518,16268,2274,0.000683256,2,16,2,d71a2135648fc05b,0.0,0,7,1,0,1,0,3,2,0,0,0,1,0
+36102,shadow,1,forest,0,2,12,1,9.344,4,4,16,6,0,0,0,6,0,0,0,3,6509,17800,2491,0.0007476,1,17,1,0f0d6eb3f6e7a873,0.0,0,6,1,0,2,0,3,2,0,0,0,2,0
+36103,shadow,1,desert,0,0,12,1,21.465,4,4,45,1,0,1,0,1,0,0,0,0,1154,56439,7604,0.002370438,2,46,2,91346cfea640a491,0.0,0,1,1,11,0,3,8,15,1,4,0,1,0
+36104,shadow,1,savanna,0,2,12.0,1,19.371,4,4,36,3,0,0,0,3,0,0,0,0,3524,41821,6026,0.001756482,2,37,2,1826820a0a241807,0.0,0,2,1,9,0,1,8,11,0,0,1,2,1

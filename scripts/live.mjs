@@ -13,12 +13,22 @@ import { promisify } from "node:util";
 
 const execFileAsync = promisify(execFile);
 
+function parseBudget(flag, value) {
+  if (!/^\d+(?::\d+){0,2}$/.test(value ?? "")) throw Error(`Expected ${flag} TOTAL[:PER_BOT[:PARALLEL]]`);
+  const [total, perBot = total, parallel = 1] = value.split(":").map(Number);
+  if (![total, perBot, parallel].every(Number.isSafeInteger) || parallel < 1) throw Error(`Invalid ${flag} limits`);
+  return { total, perBot, parallel };
+}
+
 function parseArgs(argv) {
   const opts = {
     bots: ["Alpha", "Beta"],
+    budgets: {},
+    shared: false,
+    groupPacing: false,
     track: process.env.FAMILIAR_TRACK || "staged",
     stage: Number(process.env.FAMILIAR_STAGE) || 3,
-    engine: process.env.FAMILIAR_ENGINE || "jev",
+    engine: process.env.FAMILIAR_ENGINE || "local",
     planner: process.env.FAMILIAR_PLANNER || "openai",
     mcHost: process.env.MC_HOST || "localhost",
     mcPort: Number(process.env.MC_PORT) || 25565,
@@ -35,7 +45,13 @@ function parseArgs(argv) {
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === "--help" || a === "-h") opts.help = true;
-    else if (a === "--bots" && argv[i + 1]) {
+    else if (a === "--group-pacing") opts.groupPacing = true;
+    else if (a === "--shared-inference") opts.shared = true;
+    else if (a === "--fast-budget" || a === "--planner-budget") {
+      const lane = a === "--fast-budget" ? "fast" : "planner";
+      if (opts.budgets[lane]) throw Error(`Duplicate ${a}`);
+      opts.budgets[lane] = parseBudget(a, argv[++i]);
+    } else if (a === "--bots" && argv[i + 1]) {
       opts.bots = argv[++i]
         .split(",")
         .map((s) => s.trim())
@@ -52,6 +68,7 @@ function parseArgs(argv) {
     else if (a === "--wipe-brains") opts.wipeBrains = true;
     else if (a === "--skip-docker") opts.skipDocker = true;
     else if (a === "--open") opts.openBrowser = true;
+    else if (a !== "--") throw Error(`Unknown or incomplete live option: ${a}`);
   }
   return opts;
 }
@@ -60,10 +77,15 @@ function printHelp() {
   console.log(`Usage: pnpm live [options]
 
 Options:
+  --group-pacing          Slow decisions for quiet or distant bot groups
+  --shared-inference      Share Jev and OpenAI workers across bots (8 parallel by default)
+  --fast-budget TOTAL[:PER_BOT[:PARALLEL]]     Jev requests per launch
+  --planner-budget TOTAL[:PER_BOT[:PARALLEL]]  OpenAI or Claude requests per launch
+                          Limits are optional. PER_BOT defaults to TOTAL, PARALLEL to 1.
   --bots Alpha,Beta       Comma-separated bot names to spawn (default: Alpha,Beta)
   --track staged|emergent|base  Agent capability track (default: staged)
   --stage 1|2|3|4|5       Civilization stage when --track staged (default: 3)
-  --engine jev|echo       Instinct engine (default: jev)
+  --engine local|jev|echo  Fast decisions (default: local reflexes and motor control)
   --planner openai|claude|echo  Prefrontal planner (default: openai)
   --port 4321             Broadcast UI HTTP port (default: 4321)
   --mc-host localhost     Minecraft server host (default: localhost)
@@ -145,6 +167,25 @@ async function main() {
     return;
   }
 
+  const providers = {};
+  if (opts.shared) {
+    try { process.loadEnvFile(); } catch (err) { if (err.code !== "ENOENT") throw err; }
+    if (opts.engine === "jev") providers.fast = {
+      url: (process.env.TYPESAFE_BASE_URL || "https://api.typesafe.ai").replace(/\/+$/, "") + "/v1/systemone",
+      key: process.env.TYPESAFE_API_KEY,
+    };
+    if (opts.planner === "openai") providers.planner = {
+      url: (process.env.OPENAI_BASE_URL || "https://api.openai.com/v1").replace(/\/+$/, "") + "/chat/completions",
+      key: process.env.OPENAI_API_KEY,
+    };
+    for (const [lane, provider] of Object.entries(providers)) {
+      if (!provider.key) throw Error("Missing API key for " + lane);
+      opts.budgets[lane] ??= { total: Number.MAX_SAFE_INTEGER, perBot: Number.MAX_SAFE_INTEGER, parallel: 8 };
+    }
+  }
+  if ((opts.groupPacing || Object.keys(opts.budgets).length) && new Set(opts.bots.map(b => b.toLowerCase())).size !== opts.bots.length)
+    throw Error("Coordinated bots need distinct names");
+
   // 1. Setup Docker stack (Minecraft 1.21.11 server + headless camera)
   if (!opts.skipDocker) {
     const stackAction = opts.reset ? "reset" : "up";
@@ -173,13 +214,40 @@ async function main() {
     `==> [4/4] Starting Broadcast (http://localhost:${opts.broadcastPort}) + ${opts.bots.length} AI agent(s): ${opts.bots.join(", ")} (${trackLabel}, ${opts.engine}/${opts.planner})`,
   );
 
+  // Record only launch settings we know. A reused world can have an unknown seed.
+  const revision = await execFileAsync("git", ["rev-parse", "HEAD"]).then(({ stdout }) => stdout.trim(), () => "");
+  const dirty = await execFileAsync("git", ["status", "--porcelain"]).then(({ stdout }) => String(Boolean(stdout)), () => "");
+  const { RequestPool } = await import("../apps/run-bot/dist/request-budget.js");
+  const { InferencePool } = await import("../apps/run-bot/dist/inference-pool.js");
+  const pools = Object.entries(opts.budgets).map(([lane, limits]) => {
+    const pool = new RequestPool(lane, limits);
+    return providers[lane] ? new InferencePool(pool, providers[lane]) : pool;
+  });
+  const { GroupClock } = await import("../apps/run-bot/dist/group-clock.js");
+  const groups = opts.groupPacing ? new GroupClock() : null;
   const children = [];
   let shuttingDown = false;
 
-  function spawnManaged(tag, color, args) {
-    const proc = spawn(process.execPath, ["--env-file-if-exists=.env", ...args], {
-      stdio: ["ignore", "pipe", "pipe"],
+  function spawnManaged(tag, color, args, budgeted = false) {
+    const env = { ...process.env };
+    if (opts.shared) {
+      delete env.TYPESAFE_API_KEY;
+      delete env.OPENAI_API_KEY;
+    }
+    const proc = spawn(process.execPath, opts.shared ? args : ["--env-file-if-exists=.env", ...args], {
+      env: {
+        ...env,
+        FAMILIAR_GROUP_MEMBERS: groups && budgeted ? JSON.stringify(opts.bots) : "",
+        FAMILIAR_SHARED_INFERENCE: opts.shared && budgeted ? "1" : "0",
+        FAMILIAR_BUDGET_LANES: budgeted ? Object.keys(opts.budgets).join(",") : "",
+        FAMILIAR_RUN_REVISION: revision, FAMILIAR_RUN_DIRTY: dirty,
+        FAMILIAR_RUN_TRACK: trackLabel, FAMILIAR_RUN_POPULATION: String(opts.bots.length),
+        FAMILIAR_RUN_SEED: !opts.skipDocker && opts.reset ? opts.seed : "",
+      },
+      stdio: budgeted ? ["ignore", "pipe", "pipe", "ipc"] : ["ignore", "pipe", "pipe"],
     });
+    if (budgeted) groups?.attach(proc, tag);
+    if (budgeted) for (const pool of pools) pool.attach(proc, tag);
     pipePrefixed(proc.stdout, tag, color);
     pipePrefixed(proc.stderr, tag, color);
     proc.on("exit", (code, sig) => {
@@ -194,6 +262,7 @@ async function main() {
   async function shutdown(reason) {
     if (shuttingDown) return;
     shuttingDown = true;
+    for (const pool of pools) pool.close();
     console.log(`\nStopping broadcast and AI agents (${reason})...`);
     for (const { proc } of children) {
       if (proc.exitCode === null && !proc.killed) {
@@ -215,6 +284,7 @@ async function main() {
     for (const { proc } of children) {
       if (proc.exitCode === null) proc.kill("SIGKILL");
     }
+    for (const pool of pools) console.log("[budget]", JSON.stringify(pool.report()));
     console.log("All agents and broadcast stopped cleanly ($0 active LLM spend).");
     process.exit(0);
   }
@@ -263,7 +333,7 @@ async function main() {
       opts.engine,
       "--planner",
       opts.planner,
-    ]);
+    ], pools.length > 0 || !!groups);
   }
 
   console.log(`\nLive at http://localhost:${opts.broadcastPort} — press Ctrl+C to stop broadcast & all agents.\n`);

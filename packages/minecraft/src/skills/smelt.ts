@@ -1,3 +1,4 @@
+import { checkSpend, spendableStacks } from "../reserve.js";
 import type { Skill } from "@familiar/contracts";
 import type { Bot } from "mineflayer";
 import { Vec3 } from "vec3";
@@ -61,7 +62,7 @@ function legacyAcceptsInput(stationName: string, itemName: string): boolean {
 }
 
 function legacyBestFuel(bot: Bot): { item: InventoryItem; itemsPerUnit: number } | null {
-  const items = bot.inventory.items();
+  const items = spendableStacks(bot);
   const coal = items.find((i) => i.name === "coal" && i.count >= 1);
   if (coal) return { item: coal, itemsPerUnit: 8 };
   const charcoal = items.find((i) => i.name === "charcoal" && i.count >= 1);
@@ -76,7 +77,7 @@ function legacyBestFuel(bot: Bot): { item: InventoryItem; itemsPerUnit: number }
 }
 
 function knownFuelItem(bot: Bot, book: ThermalBook, reserveInputName?: string): { item: InventoryItem; itemsPerUnit: number } | null {
-  const items = bot.inventory.items();
+  const items = spendableStacks(bot);
   const knownFuels = book.fuels();
   const ranked = [...knownFuels].sort((a, b) => {
     const rank = (n: string) => (n === "coal" || n === "charcoal" ? 0 : n.endsWith("_planks") ? 1 : n === "stick" ? 2 : 3);
@@ -98,7 +99,7 @@ function untriedFuelCandidates(bot: Bot, book: ThermalBook, reserveInputName?: s
   const seen = new Set<string>();
   const out: InventoryItem[] = [];
   // Try wood/stick/coal-like items naturally carried without hardcoding what succeeds: non-fuels get rejected by slot 1!
-  for (const item of bot.inventory.items()) {
+  for (const item of spendableStacks(bot)) {
     if (seen.has(item.name)) continue;
     const needed = item.name === reserveInputName ? 2 : 1;
     if (item.count < needed) continue;
@@ -113,7 +114,7 @@ function untriedFuelCandidates(bot: Bot, book: ThermalBook, reserveInputName?: s
 function untriedInputCandidates(bot: Bot, book: ThermalBook, station: ThermalStation): InventoryItem[] {
   const seen = new Set<string>();
   const out: InventoryItem[] = [];
-  for (const item of bot.inventory.items()) {
+  for (const item of spendableStacks(bot)) {
     if (item.count <= 0 || seen.has(item.name)) continue;
     if (book.hasTriedInput(station, item.name)) continue;
     if (!isCandidateThermalInput(item.name)) continue;
@@ -153,7 +154,7 @@ function choiceForBlockWithBook(
       : null;
   if (!station) return null;
 
-  const items = bot.inventory.items();
+  const items = spendableStacks(bot);
   const matchesFilter = (inp: string, out?: string) => !filterItem || inp === filterItem || out === filterItem;
 
   // 2. Known transforms in `ThermalBook` (wants first, then edible outputs, then material transforms).
@@ -216,7 +217,7 @@ function legacyChoiceForBlock(bot: Bot, block: Block | null, filterItem?: string
     return null;
   }
   if (FURNACE_KINDS.has(block.name)) {
-    const items = bot.inventory.items();
+    const items = spendableStacks(bot);
     let input: InventoryItem | null = null;
     for (const name of LEGACY_ALL_INPUTS) {
       if (filterItem && name !== filterItem) continue;
@@ -232,7 +233,7 @@ function legacyChoiceForBlock(bot: Bot, block: Block | null, filterItem?: string
     return { mode: "known", kind: "furnace", block, input, fuel: fuel.item };
   }
   if (isHearth(block.name) && block.getProperties?.()?.lit !== false) {
-    const items = bot.inventory.items();
+    const items = spendableStacks(bot);
     for (const name of LEGACY_ALL_INPUTS) {
       if (filterItem && name !== filterItem) continue;
       if (!legacyAcceptsInput(block.name, name)) continue;
@@ -550,6 +551,7 @@ export const smelt: Skill<MinecraftCtx> = {
               const fStack = bot.inventory.items().find((i) => i.name === fCand.name && i.count >= minRequired);
               if (!fStack) continue;
               try {
+                checkSpend(bot, { [fStack.name]: fuelDose });
                 await doPutFurnaceFuel(furnace, fStack.type, fuelDose);
               } catch {
                 // Server rejected non-fuel in slot 1!
@@ -576,6 +578,7 @@ export const smelt: Skill<MinecraftCtx> = {
 
           probes++;
           try {
+            checkSpend(bot, { [inpAfterFuel.name]: 1 });
             await doPutFurnaceInput(furnace, inpAfterFuel.type, 1);
           } catch {
             transforms.markTriedInput("furnace", inpNow.name);
@@ -652,11 +655,15 @@ export const smelt: Skill<MinecraftCtx> = {
 
         if (!furnace.fuelItem() && !alreadyBurning && fuelInfo) {
           const fuelCount = fuelNeededFor(fuelInfo.item.name, batchCount, fuelInfo.item.count);
-          if (fuelCount > 0) await doPutFurnaceFuel(furnace, fuelInfo.item.type, fuelCount);
+          if (fuelCount > 0) {
+            checkSpend(bot, { [fuelInfo.item.name]: fuelCount });
+            await doPutFurnaceFuel(furnace, fuelInfo.item.type, fuelCount);
+          }
         }
 
         const existingIn = furnace.inputItem();
         if (!existingIn || existingIn.type === inputStack.type) {
+          checkSpend(bot, { [inputStack.name]: batchCount });
           await doPutFurnaceInput(furnace, inputStack.type, batchCount);
         }
 

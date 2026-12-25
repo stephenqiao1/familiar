@@ -29,6 +29,8 @@ export interface StriatumOptions {
   progressing?(ws: Workspace): boolean;
   /** Why this is no moment to act without asking (a threat, something striking, a safety need, predictions failing), or null. Asked every tick. Default: never. */
   notable?(ws: Workspace): string | null;
+  /** Revalidate the resolved action before it can pause the decider. */
+  blocked?(skill: string, target: string | undefined, ws: Workspace): string | null;
   /** The need the body wants most, or null. Default: never any. */
   topDrive?(ws: Workspace): string | null;
   /** Something just went worse than expected. Default: never. */
@@ -83,11 +85,12 @@ export function createStriatum(options: StriatumOptions): Striatum {
       const drive = topDrive(ws);
       const target = strong && best.habit.aim !== undefined ? targetFor(best.habit.aim, ws) : undefined;
       // Nothing notable: no near tie, nothing the bot's own senses and needs flag, the same drive as when the habit was last used.
-      const why = !strong
+      let why = !strong
         ? null
         : (ws.signals[CONFLICT_SIGNAL]?.value ?? 0) > 0
           ? "a near tie"
           : (notable ?? (drive !== best.habit.drive && best.habit.strength * blind < HABIT.strong ? `the body wants ${drive ?? "nothing"} now, not ${best.habit.drive ?? "nothing"}` : target === null ? "nothing to aim it at" : null));
+      if (strong && !why) why = options.blocked?.(best.skill, target ?? undefined, ws) ?? null;
       const use = strong && why === null;
       if (inUse && (!use || inUse !== best.skill)) {
         counts.broken++;
@@ -105,9 +108,9 @@ export function createStriatum(options: StriatumOptions): Striatum {
       counts.used++;
       if (!asking) counts.saved++;
       ws.setSignal(HABIT_SIGNAL, asking ? 0 : best.habit.strength);
-      habits.used(situation, best.skill, drive, now);
+
       proposed = { situation, skill: best.skill, aim: best.habit.aim };
-      const proposal: Proposal = { action: { skill: best.skill, ...(target == null ? {} : { target }) }, urgency: best.habit.urgency, reason: `habit (strength ${best.habit.strength.toFixed(2)}, ${best.habit.wins} wins here)` };
+      const proposal: Proposal = { action: { skill: best.skill, ...(target == null ? {} : { target }) }, urgency: Math.min(0.99, best.habit.urgency), reason: `habit (strength ${best.habit.strength.toFixed(2)}, ${best.habit.wins} wins here)` };
       return { proposals: [proposal], trace: { ...trace, asking, ...counts } };
     },
   };
@@ -117,6 +120,7 @@ export function createStriatum(options: StriatumOptions): Striatum {
     observe(choice, ws) {
       if (strength <= 0) return;
       const now = ws.state.timestamp;
+      if (proposed && choice.winner?.region === name) habits.used(proposed.situation, proposed.skill, topDrive(ws), now);
       const answer = mostUrgent(choice.candidates.filter((c) => asked(c) && skillOf(c) !== null));
       if (answer) {
         askedAt = now;

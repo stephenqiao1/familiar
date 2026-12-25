@@ -264,9 +264,9 @@ export function createColliculusRegion(options: ColliculusOptions): Region {
       // e) Turn to it.
       const alongside = options.looksAlongside?.(ws) ?? false;
       const takeOver = !alongside && options.idle(ws) && !(options.spoken?.(ws) ?? false);
-      const propose = (target: string, graded: number, reason: string) => {
+      const propose = (target: string, graded: number, reason: string, incidental = false) => {
         const urgency = takeOver ? (options.idleLookUrgency ?? graded) : graded;
-        proposals.push({ action: { skill: options.lookSkill, target }, urgency, reason });
+        proposals.push({ action: { skill: options.lookSkill, target }, urgency, reason, ...(incidental && { incidental: true as const }) });
         return { target, urgency: round(urgency), how: alongside ? "alongside" : takeOver ? "takes over" : "competes" };
       };
       if (fresh) {
@@ -282,7 +282,7 @@ export function createColliculusRegion(options: ColliculusOptions): Region {
         const target = options.scan(ws);
         if (target) {
           lastScanAt = now;
-          trace.scan = propose(target, URGENCY.from, "glancing around");
+          trace.scan = propose(target, URGENCY.from, "glancing around", true);
         }
       }
 

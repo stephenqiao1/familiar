@@ -1,7 +1,7 @@
 import { EventEmitter } from "node:events";
 import type { Bot } from "mineflayer";
 import { Vec3 } from "vec3";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { EncodableBot } from "../encode/encodable-bot.js";
 import { createChestMemory } from "../chest-memory.js";
 import {
@@ -24,7 +24,9 @@ import { placeFixture } from "./camp.js";
 import { collectDrops } from "./collect-drops.js";
 import { craftItem } from "./craft-item.js";
 import { equipGear } from "./equip-gear.js";
-import { harvest } from "./harvest.js";
+import { createRecipeBook } from "../recipe-book.js";
+import { setReserve } from "../reserve.js";
+import { acquisition, harvest } from "./harvest.js";
 import { smelt } from "./smelt.js";
 
 const ALL_ITEMS = [
@@ -386,6 +388,7 @@ function createSurvivalEnv(opts: SurvivalFakeOpts = {}) {
 
   return {
     bot,
+    events,
     ctx,
     state,
     visited,
@@ -529,6 +532,29 @@ describe("tools: canHarvestBlock, bestToolForBlock & bestCarriedToolTier", () =>
 });
 
 describe("craft_item", () => {
+  it("identifies a named batch while the ingredients are in use, and releases it on receipt", () => {
+    const { ctx } = createSurvivalEnv({ items: [] });
+    let left = 1;
+    ctx.shortage = (item, live) => item === "chest" && live ? left : undefined;
+    const work = craftItem.work!(ctx, "item:chest")!;
+    expect(work).toMatchObject({ effect: "produce", item: "chest" });
+    expect(work.valid()).toBe(true);
+    left = 0;
+    expect(work.valid()).toBe(false);
+    expect(craftItem.work!(ctx, undefined)).toBeNull();
+    expect(craftItem.work!(ctx, "pos:0,63,2")).toBeNull();
+  });
+
+  it("counts both plank batches for a chest while protecting the standing reserve", () => {
+    const { ctx } = createSurvivalEnv({ blocks: { "1,63,0": "crafting_table" }, items: [mkItem("oak_log", 9)] });
+    setReserve(ctx.bot, { item: "log", count: 8 });
+    const book = createRecipeBook();
+    ctx.recipes = book;
+    book.record({ output: "oak_planks", size: 2, makes: 4, grid: ["oak_log", null, null, null], template: "single", learnedBy: "tinker", discoveredAt: 1 });
+    book.record({ output: "chest", size: 3, makes: 1, grid: Array.from({ length: 9 }, (_, i) => i === 4 ? null : "oak_planks"), template: "ring", learnedBy: "tinker", discoveredAt: 2 });
+    expect(craftItem.lacks?.(ctx, "item:chest")).toEqual([{ item: "oak_log", count: 2, have: 1 }]);
+  });
+
   it("refuses wooden_pickaxe when carrying only 2 oak_log and no table nearby, then crafts log -> planks -> stick -> table -> wooden_pickaxe from 3 oak_log", async () => {
     const shortEnv = createSurvivalEnv({ items: [mkItem("oak_log", 2)] });
     expect(craftItem.canRun(shortEnv.ctx, undefined)).toBe(false);
@@ -637,7 +663,218 @@ describe("equip_gear", () => {
   });
 });
 
+describe("recovering or replacing missing materials", () => {
+  const stack = (x: number, name: string, count = 1) => ({
+    id: 5, name: "item", type: "other", position: new Vec3(x + 0.5, 63, 0.5), height: 0.25, isValid: true,
+    getDroppedItem: () => ({ name, count }),
+  });
+  const cut = { skill: "harvest", target: "nearest:oak_log" };
+  const pick = { skill: "collect_drops", target: "item:oak_log" };
+
+  it("only searches for a missing direct source the bot can actually harvest", () => {
+    const { ctx, setItems } = createSurvivalEnv({});
+    ctx.whereToLook = () => ({ x: 24, y: 63, z: 0, remembered: false });
+    expect(acquisition(ctx, "spruce_log", 1)).toEqual({ skill: "look_for", target: "nearest:spruce_log" });
+    expect(acquisition(ctx, "spruce_log", 0)).toBeNull();
+    expect(acquisition(ctx, "furnace", 1)).toBeNull();
+    expect(acquisition(ctx, "cobblestone", 1)).toBeNull();
+    setItems([mkItem("wooden_pickaxe")]);
+    expect(acquisition(ctx, "cobblestone", 1)).toEqual({ skill: "look_for", target: "nearest:stone" });
+  });
+
+  it("backs off repeated misses on one landing and leaves gifts to their recipients", async () => {
+    const drop = stack(2, "oak_log");
+    const { ctx } = createSurvivalEnv({ entities: { 5: drop } });
+    ctx.locomotion.goTo = async () => ({ status: "failed" });
+    ctx.giftsInTransit = new Map([["gift", { peer: ctx.bot.entity, drop: ctx.bot.entities[5]! }]]);
+    expect(collectDrops.canRun(ctx, pick.target)).toBe(false);
+    ctx.giftsInTransit.clear();
+    vi.useFakeTimers();
+    try {
+      for (let i = 0; i < 2; i++) {
+        expect(collectDrops.canRun(ctx, pick.target)).toBe(true);
+        const trial = collectDrops.run(ctx, pick.target, new AbortController().signal);
+        await vi.advanceTimersByTimeAsync(600);
+        expect(await trial).toMatchObject({ status: "failed", aimedAt: "entity:5" });
+        vi.advanceTimersByTime(5_000);
+      }
+      expect(collectDrops.canRun(ctx, pick.target)).toBe(false);
+      drop.position.x++;
+      expect(collectDrops.canRun(ctx, pick.target)).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("compares travel per useful unit and preserves a close tie", () => {
+    const drop = stack(9, "oak_log", 4);
+    const { ctx } = createSurvivalEnv({ blocks: { "0,63,-3": "oak_log" }, items: [mkItem("stone_axe")], entities: { 5: drop } });
+    expect(acquisition(ctx, "oak_log", 4)).toEqual(pick);
+    expect(acquisition(ctx, "oak_log", 1)).toEqual(cut);
+    drop.position.x = 4.5;
+    expect(acquisition(ctx, "oak_log", 1)).toEqual(pick);
+    ctx.shortage = () => 0;
+    expect(acquisition(ctx, "oak_log", 1)).toBeNull();
+  });
+
+  it("accounts for the carried tool, species and effort of crossing water", () => {
+    const drop = stack(9, "oak_log");
+    const { ctx } = createSurvivalEnv({ blocks: { "0,63,-3": "oak_log" }, entities: { 5: drop } });
+    expect(acquisition(ctx, "oak_log", 1)).toEqual(pick);
+    expect(acquisition(ctx, "spruce_log", 1)).toBeNull();
+    const wet = createSurvivalEnv({ blocks: { "0,63,-3": "oak_log", "3,62,0": "water", "4,62,0": "water" },
+      entities: { 5: drop } });
+    expect(acquisition(wet.ctx, "oak_log", 1)).toEqual(cut);
+  });
+
+  it("only replaces a mineral when a usable source and the required tool are present", () => {
+    const drop = stack(10, "cobblestone");
+    const { ctx, setItems } = createSurvivalEnv({ blocks: { "0,63,-2": "stone" }, entities: { 5: drop } });
+    expect(acquisition(ctx, "cobblestone", 1)?.skill).toBe("collect_drops");
+    setItems([mkItem("wooden_pickaxe")]);
+    expect(acquisition(ctx, "cobblestone", 1)).toEqual({ skill: "harvest", target: "nearest:stone" });
+    expect(acquisition(ctx, "furnace", 1)).toBeNull();
+  });
+
+  it("moves on from an unsafe or failed approach without suppressing the material", async () => {
+    const drop = stack(2, "oak_log");
+    const { ctx } = createSurvivalEnv({ blocks: { "0,63,-3": "oak_log" }, entities: { 5: drop } });
+    ctx.locomotion.goTo = async () => ({ status: "failed" });
+    expect(acquisition(ctx, "oak_log", 1)).toEqual(pick);
+    await collectDrops.run(ctx, pick.target, new AbortController().signal);
+    expect(acquisition(ctx, "oak_log", 1)).toEqual(cut);
+    drop.position.x -= 1;
+    expect(acquisition(ctx, "oak_log", 1)).toEqual(pick);
+  });
+});
+
 describe("harvest, smelt, collect_drops & attack loot pickup", () => {
+  it("agrees on the remaining overhead block and checks actual reach before selecting it", () => {
+    const { ctx } = createSurvivalEnv({ blocks: { "0,66,0": "oak_log" }, items: [mkItem("stone_axe")] });
+    ctx.wants = () => [{ item: "oak_log", count: 4 }];
+    const pos = "pos:0,66,0";
+    const aims = [undefined, "nearest:log", "oak_log", pos];
+    for (const target of aims) expect(harvest.work!(ctx, target)?.subject).toBe(pos);
+    expect(acquisition(ctx, "oak_log", 1)?.skill).toBe("harvest");
+    ctx.bot.canDigBlock = () => false;
+    for (const target of aims) expect(harvest.canRun(ctx, target)).toBe(false);
+    ctx.bot.canDigBlock = () => true;
+    ctx.bot.entity.position.x += 7;
+    for (const target of aims) expect(harvest.canRun(ctx, target)).toBe(false);
+  });
+
+  it("replenishes a log reserve after the plan changes even when there are plenty of planks", () => {
+    const { ctx } = createSurvivalEnv({ blocks: { "0,63,-2": "oak_log" },
+      items: [mkItem("stone_axe"), mkItem("oak_log", 7), mkItem("oak_planks", 8)] });
+    expect(harvest.canRun(ctx)).toBe(false);
+    setReserve(ctx.bot, { item: "log", count: 8 });
+    expect(harvest.canRun(ctx)).toBe(true);
+    setReserve(ctx.bot, null);
+    ctx.wants = () => [{ item: "birch_log", count: 8 }];
+    expect(harvest.canRun(ctx)).toBe(false);
+    ctx.wants = () => [{ item: "tree_log", count: 8 }];
+    expect(harvest.canRun(ctx)).toBe(true);
+  });
+
+  it("checks reach after the walker reports arrival and remembers a failed approach", async () => {
+    const { ctx } = createSurvivalEnv({ blocks: { "0,63,-7": "oak_log" } });
+    ctx.locomotion.goTo = async () => ({ status: "done" });
+    expect(await harvest.run(ctx, "nearest:oak_log", new AbortController().signal)).toMatchObject({
+      status: "failed", reason: "no safe reach from this approach",
+    });
+    expect(harvest.canRun(ctx, "pos:0,63,-7")).toBe(false);
+    ctx.bot.entity.position.z -= 5;
+    expect(harvest.canRun(ctx, "nearest:oak_log")).toBe(true);
+  });
+
+  it("stops the approach when a peer replaces the target and releases its listener", async () => {
+    const env = createSurvivalEnv({ blocks: { "0,63,-6": "oak_log" } });
+    const before = env.events.listenerCount("blockUpdate");
+    env.ctx.locomotion.goTo = async (_at, _options, signal) => {
+      env.events.emit("blockUpdate", null, { position: new Vec3(0, 63, -5), name: "air" });
+      expect(signal.aborted).toBe(false);
+      env.events.emit("blockUpdate", null, { position: new Vec3(0, 63, -6), name: "birch_log" });
+      expect(signal.aborted).toBe(true);
+      return { status: "interrupted" };
+    };
+    const result = await harvest.run(env.ctx, "pos:0,63,-6", new AbortController().signal);
+    expect(result).toMatchObject({ status: "failed", reason: "target changed at pos:0,63,-6" });
+    expect(env.events.listenerCount("blockUpdate")).toBe(before);
+  });
+
+  it("limits a harvest to the shortfall and picks up from beside a surviving trunk", async () => {
+    const drop = { id: 51, name: "item", type: "other", droppedItem: "oak_log", position: new Vec3(0.5, 63, -1.5), height: 0.25, isValid: true };
+    const { ctx, setItems } = createSurvivalEnv({ blocks: { "0,63,-2": "oak_log", "0,64,-2": "oak_log" },
+      items: [mkItem("stone_axe")], entities: { 51: drop } });
+    const walks: unknown[] = [];
+    ctx.locomotion.goTo = async (to, options) => {
+      walks.push([to, options.walkOnly]);
+      setTimeout(() => setItems([mkItem("oak_log")]), 80);
+      return { status: "done" };
+    };
+    const retired: string[] = [];
+    ctx.depleted = (name, at) => retired.push(name + "@" + at.y);
+    ctx.shortage = () => 1;
+    const result = await harvest.run(ctx, "nearest:log", new AbortController().signal);
+    expect(result).toMatchObject({ status: "done", changes: { count: 1 } });
+    expect(walks).toEqual([[new Vec3(0.5, 63, -0.5), true]]);
+    expect(retired).toEqual(["oak_log@63"]);
+    expect(ctx.bot.inventory.items().some(i => i.name === "oak_log")).toBe(true);
+    ctx.shortage = () => 0;
+    expect(harvest.canRun(ctx, "nearest:oak_log")).toBe(false);
+  });
+
+  it.each([0, 1, 2])("checks actual receipt of %i logs when pickup is cancelled", async received => {
+    const drop = { id: 51, name: "item", type: "other", droppedItem: "oak_log", position: new Vec3(0.5, 63, -1.5), height: 0.25, isValid: true };
+    const { ctx, setItems } = createSurvivalEnv({ blocks: { "0,63,-2": "oak_log", "0,64,-2": "oak_log" },
+      items: [mkItem("stone_axe"), mkItem("oak_log", 6)], entities: { 51: drop } });
+    const controller = new AbortController();
+    ctx.shortage = () => 2;
+    ctx.locomotion.goTo = async () => {
+      setItems([mkItem("oak_log", 6 + received)]);
+      controller.abort();
+      return { status: "interrupted" };
+    };
+    const result = await harvest.run(ctx, "nearest:log", controller.signal);
+    expect(controller.signal.aborted).toBe(true);
+    if (received === 2) expect(result).toMatchObject({ status: "done", changes: { count: 2, collected: 2 } });
+    else expect(result.status).toBe("interrupted");
+  });
+
+  it("gets beside a cliffside trunk before breaking it and stops when the logs arrive", async () => {
+    const { ctx, bot, setItems, blockAtName } = createSurvivalEnv({ blocks: {
+      "0,63,-3": "oak_log", "1,62,-3": "air", "1,61,-3": "air", "1,60,-3": "air",
+    } });
+    const walks: unknown[] = [];
+    ctx.shortage = () => 1;
+    ctx.locomotion.goTo = async (to, options) => {
+      if (typeof to === "function") throw new Error("expected a fixed destination");
+      walks.push([to, options.walkOnly, blockAtName(0, 63, -3)]);
+      bot.entity.position = to;
+      return { status: "done" };
+    };
+    ctx.depleted = () => setItems([mkItem("oak_log")]);
+    const result = await harvest.run(ctx, "nearest:log", new AbortController().signal);
+    expect(walks).toEqual([[new Vec3(0.5, 63, -1.5), true, "oak_log"]]);
+    expect(result).toMatchObject({ status: "done", changes: { count: 1, collected: 1 } });
+  });
+
+  it("distinguishes blocks broken from the logs actually received", async () => {
+    const { ctx, visited } = createSurvivalEnv({ blocks: { "0,63,-2": "oak_log", "0,64,-2": "oak_log" } });
+    ctx.shortage = () => 2;
+    const result = await harvest.run(ctx, "nearest:log", new AbortController().signal);
+    expect(result).toMatchObject({ status: "interrupted", changes: { count: 2, collected: 0 } });
+    expect(visited).toEqual([]);
+  });
+
+  it("rechecks a cancelled request after approaching a block", async () => {
+    const { ctx } = createSurvivalEnv({ blocks: { "0,63,-6": "oak_log" }, items: [mkItem("stone_axe")] });
+    ctx.shortage = (_, live) => live ? 0 : 1;
+    const result = await harvest.run(ctx, "pos:0,63,-6", new AbortController().signal);
+    expect(result.status).toBe("interrupted");
+    expect(ctx.bot.blockAt(new Vec3(0,63,-6))?.name).toBe("oak_log");
+  });
+
   it("harvest breaks stacked tree logs within reach, replants crops on farmland, and refuses X-ray targets behind stone walls", async () => {
     const env = createSurvivalEnv({
       blocks: {
@@ -661,7 +898,10 @@ describe("harvest, smelt, collect_drops & attack loot pickup", () => {
 
     // Accessible tree trunk at pos:0,63,-2 breaks all 3 stacked logs with stone_axe equipped
     expect(harvest.canRun(env.ctx, "oak_log")).toBe(true);
+    let digs = 0;
+    env.ctx.progress = () => { digs++; };
     const res = await harvest.run(env.ctx, "oak_log", new AbortController().signal);
+    expect(digs).toBe(3);
     expect(res).toMatchObject({ status: "done", aimedAt: "pos:0,63,-2", changes: { harvested: "oak_log", count: 3 } });
     expect(env.blockAtName(0, 63, -2)).toBe("air");
     expect(env.blockAtName(0, 64, -2)).toBe("air");

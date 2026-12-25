@@ -1,3 +1,4 @@
+import { spendableStacks } from "@familiar/minecraft";
 import type { Skill } from "@familiar/contracts";
 import {
   doBreak,
@@ -82,8 +83,7 @@ function structuralMaterialRank(name: string): number {
 }
 
 function carriedStructuralItems(bot: Bot): InventoryItem[] {
-  return bot.inventory
-    .items()
+  return spendableStacks(bot)
     .filter((i) => i.count > 0 && isStructuralBuildingBlock(bot, i.name))
     .sort((a, b) => structuralMaterialRank(a.name) - structuralMaterialRank(b.name) || b.count - a.count);
 }
@@ -314,6 +314,15 @@ export const buildShelter: Skill<MinecraftCtx> = {
   parts: ["legs", "hands", "head"],
   demanding: true,
 
+  work(ctx, target) {
+    const plan = chooseShelterPlan(ctx, target);
+    if (!plan) return null;
+    const { anchor, standPos } = plan;
+    return { subject: posId(anchor), effect: "shelter",
+      distance: () => ctx.bot.entity.position.distanceTo(standPos),
+      valid: () => totalStructuralCount(ctx.bot) > 0 && shelterCoverAt(ctx.bot as unknown as EncodableBot, anchor) < 1 };
+  },
+
   canRun(ctx, target) {
     return chooseShelterPlan(ctx, target) !== null;
   },
@@ -343,6 +352,12 @@ export const buildShelter: Skill<MinecraftCtx> = {
     );
 
     let placedCount = 0;
+    const place = async (pos: Vec3) => {
+      if (!await placeOneAt(bot, pos, signal)) return false;
+      placedCount++;
+      ctx.progress?.(posId(pos));
+      return true;
+    };
 
     // 1. Close missing cardinal windbreak rays (`y` base + `y+1` head-height wall) on up to 3 non-doorway sides!
     for (const dir of wallDirs) {
@@ -354,13 +369,13 @@ export const buildShelter: Skill<MinecraftCtx> = {
       const baseWall = anchor.plus(dir);
       const headWall = anchor.plus(dir).offset(0, 1, 0);
       if (!isSolidBlock(bot, foundation) && isEmptyAir(bot, foundation)) {
-        if (await placeOneAt(bot, foundation, signal)) placedCount++;
+        await place(foundation);
       }
       if (!isSolidBlock(bot, baseWall)) {
-        if (await placeOneAt(bot, baseWall, signal)) placedCount++;
+        await place(baseWall);
       }
       if (!isSolidBlock(bot, headWall) && totalStructuralCount(bot) >= 1) {
-        if (await placeOneAt(bot, headWall, signal)) placedCount++;
+        await place(headWall);
       }
     }
 
@@ -371,15 +386,10 @@ export const buildShelter: Skill<MinecraftCtx> = {
       if (findAttachFace(bot, roofPos) === null && totalStructuralCount(bot) >= 2) {
         for (const dir of wallDirs) {
           const riserPos = anchor.plus(dir).offset(0, 2, 0);
-          if (await placeOneAt(bot, riserPos, signal)) {
-            placedCount++;
-            break;
-          }
+          if (await place(riserPos)) break;
         }
       }
-      if (totalStructuralCount(bot) >= 1 && (await placeOneAt(bot, roofPos, signal))) {
-        placedCount++;
-      }
+      if (totalStructuralCount(bot) >= 1) await place(roofPos);
     }
 
     // 3. Step through the open doorway into the sheltered anchor!

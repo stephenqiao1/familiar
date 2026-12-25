@@ -1,6 +1,5 @@
-import type { Skill, Workspace } from "@familiar/contracts";
+import type { Skill } from "@familiar/contracts";
 import type { BrainstemOptions, Leaning } from "@familiar/region-brainstem";
-import type { MinecraftStateData } from "@familiar/minecraft";
 import { thingsInView } from "./cues.js";
 import { DEFENCE_SKILL, playerDefence } from "./defence.js";
 import type { PostureNotes } from "@familiar/minecraft";
@@ -26,9 +25,12 @@ export function leaningOf(skill: string): Leaning {
 export const HOLDABLE = [...playerReflexes.filter((r) => r.kind === "soft").map((r) => r.name), ...MEDULLA_URGES, ...Object.keys(LEANINGS)];
 
 /** One line for the planner: which reflexes it may hold back, and that some cannot be. */
-export const REFLEX_NOTE =
-  `Reflexes you may hold back (holdBack): ${HOLDABLE.join(", ")}. ` +
+export function reflexNote(available: ReadonlySet<string>): string {
+  const allowed = HOLDABLE.filter((name) => !(name in LEANINGS) || available.has(name));
+  return `Reflexes you may hold back (holdBack): ${allowed.join(", ")}. ` +
   `Life-saving reflexes (${playerReflexes.filter((r) => r.kind === "hard").map((r) => r.name).join(", ")}) cannot be held back.`;
+}
+export const REFLEX_NOTE = reflexNote(new Set(HOLDABLE));
 
 /** What the brainstem region needs from the player (everything but the bot's own settings and alarm). */
 export function playerBrainstem<Ctx>(

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createMemory, feelingNear, memoryNotes, STARTING_STRENGTH, type MemoryEvent, type Place } from "./memory.js";
+import { createMemory, distance, feelingNear, memoryNotes, STARTING_STRENGTH, type MemoryEvent, type Place } from "./memory.js";
 
 const at = (x: number, z = 0): Place => ({ x, y: 64, z, dimension: "overworld" });
 const MIN = 60_000;
@@ -200,4 +200,39 @@ describe("consolidation", () => {
     expect(memoryNotes(memory, at(0), 0, 1)).toEqual(expect.arrayContaining(["Learned from experience:", "- zombie is dangerous at night"]));
     expect(createMemory({ saved: memory.entries() }).facts({ limit: 5 })).toEqual(memory.facts({ limit: 5 }));
   });
+});
+
+it("matches exhaustive recall and spot selection across ties, dimensions, eviction, rest and reload", () => {
+  let store = createMemory({ capacity: 75 });
+  store.namePlace("home", at(0));
+  const verify = (now: number) => {
+    const all = store.entries().memories;
+    const strength = (m: typeof all[number]) => m.strength * 0.5 ** (Math.max(0, now - m.strengthAt) / (2_400_000 * Math.max(1, m.strength / STARTING_STRENGTH) ** 3));
+    for (const kind of [undefined, "danger", "reward"] as const) {
+      for (const limit of [0, 1, 10, 100]) {
+        const place = at(-7);
+        const score = (m: typeof all[number]) => strength(m) + 0.5 ** ((now - m.time) / 1_200_000) * 0.3 +
+          2 / (1 + distance(m.place, place) / 16) + (m.involved.includes("zombie") ? 1 : 0);
+        const expected = all.filter((m) => !kind || m.kind === kind).sort((a, b) => score(b) - score(a)).slice(0, limit);
+        expect(store.recall({ place, kind, limit, involving: "zombie", touch: false }, now).map((m) => m.id)).toEqual(expected.map((m) => m.id));
+      }
+    }
+    const spots: Place[] = [];
+    for (const m of all.filter((m) => strength(m) >= 0.6).sort((a, b) => strength(b) - strength(a))) {
+      if (!spots.some((p) => distance(p, m.place) <= 8)) spots.push(m.place);
+    }
+    expect(store.knownPlaces(now).map((p) => p.place)).toEqual([at(0), ...spots]);
+  };
+  for (let i = 0; i < 100; i++) {
+    const place = { ...at(i % 25 - 12, i % 11 * 5), dimension: i % 3 ? "overworld" : "nether" };
+    store.record(event({ kind: i % 2 ? "danger" : "reward", place, involved: [i % 4 ? "zombie" : "food"] }), Math.floor(i / 5) * 70_000, 0.3 + i % 6 / 8);
+  }
+  verify(1_400_000);
+  store.recall({ kind: "reward", limit: 7 }, 1_400_000);
+  store.consolidate("merge", 1_400_000);
+  verify(1_400_001);
+  store = createMemory({ saved: store.entries() });
+  verify(1_400_001);
+  store.consolidate("prune", 80_000_000);
+  verify(80_000_000);
 });

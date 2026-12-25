@@ -47,7 +47,7 @@ export interface Walk {
   plain(): boolean;
 }
 
-export function createWalk(bot: Bot, log: (msg: string) => void, now: () => number): Walk {
+export function createWalk(bot: Bot, log: (msg: string) => void, now: () => number, onReached?: () => void): Walk {
   let reached = false;
   let failed: string | null = null;
   let length: number | null = null;
@@ -89,6 +89,7 @@ export function createWalk(bot: Bot, log: (msg: string) => void, now: () => numb
   });
   bot.on("goal_reached", () => {
     reached = true;
+    onReached?.();
   });
 
   return {

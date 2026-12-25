@@ -21,6 +21,7 @@ export async function doTurn(bot: Bot, dir: Direction, degrees = TURN_DEGREES): 
 /** Looks left, right, up or down by a fixed angle. Needs no target to look at. */
 export const turn = primitive({
   name: "turn",
+  effects: { inventory: "none" },
   description: "Turn the head 45 degrees: dir:left, dir:right, dir:up or dir:down (default: right).",
   parts: ["head"],
   expects: ["turned"],

@@ -18,14 +18,18 @@ import {
   stillWanted,
 } from "./storage.js";
 
+import { carriedFamilyCount, compatibleItem, matchesItemFamily } from "../resources.js";
+
 const ANY_SAFE_FOOD = "__any_safe_food__";
 
 function resolveMissingForChest(ctx: MinecraftCtx, target: string | undefined, chest: Block | null): ItemWant[] {
   const carried = countByName(ctx.bot.inventory.items());
   const specificItem = itemTargetOf(target);
   if (specificItem) {
+    const shortage = ctx.shortage?.(specificItem);
+    if (shortage !== undefined) return shortage ? [{ item: specificItem, count: shortage }] : [];
     const explicit = ctx.wants().find((w) => w.item === specificItem);
-    const desired = explicit ? explicit.count : (carried[specificItem] ?? 0) + 8;
+    const desired = explicit ? explicit.count : carriedFamilyCount(carried, specificItem) + 8;
     return stillWanted([{ item: specificItem, count: desired }], carried);
   }
   if (ctx.wants().length > 0) {
@@ -42,6 +46,13 @@ function resolveMissingForChest(ctx: MinecraftCtx, target: string | undefined, c
  */
 export const takeItems: Skill<MinecraftCtx> = {
   name: "take_items",
+  effects: {
+    inventory: "add",
+    canSupply(item, target) {
+      const requested = itemTargetOf(target);
+      return requested ? compatibleItem(requested, item) : undefined;
+    },
+  },
   description:
     "Draw needed travel rations, tools, or goal-wanted items from a chest (pos:x,y,z, base chest, item:<name>, or omit for auto-pick).",
   demanding: true,
@@ -118,12 +129,18 @@ export const takeItems: Skill<MinecraftCtx> = {
             }
             continue;
           }
-          const stacks = window.containerItems().filter((i) => i.name === want.item);
-          const count = Math.min(want.count, stacks.reduce((sum, i) => sum + i.count, 0));
-          if (count === 0) continue;
           try {
-            await watched(bot, "move_item", {}, () => doMoveItem(window, stacks[0]!.type, count, "out"), signal);
-            taken.push({ item: want.item, count });
+            let left = want.count;
+            for (const stack of window.containerItems()) {
+              if (left <= 0 || signal.aborted) break;
+              if (!matchesItemFamily(stack.name, want.item)) continue;
+              // Earlier withdrawals may already have filled an overlapping family target.
+              const count = Math.min(left, stack.count, ctx.shortage?.(stack.name, true) ?? left);
+              if (count === 0) continue;
+              await watched(bot, "move_item", {}, () => doMoveItem(window, stack.type, count, "out"), signal);
+              taken.push({ item: stack.name, count });
+              left -= count;
+            }
           } catch (error) {
             // Withdraw throws when the inventory is full: keep what was taken.
             ctx.log(`take_items: stopped at ${want.item}: ${error instanceof Error ? error.message : error}`);
@@ -156,7 +173,7 @@ function holdsAny(ctx: MinecraftCtx, contents: Record<string, number>, wants: It
     if (w.item === ANY_SAFE_FOOD) {
       return Object.entries(contents).some(([name, c]) => c > 0 && foodValue(ctx.bot, name) !== null);
     }
-    return (contents[w.item] ?? 0) > 0;
+    return carriedFamilyCount(contents, w.item) > 0;
   });
 }
 

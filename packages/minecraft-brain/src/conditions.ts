@@ -1,6 +1,6 @@
-import type { State, Workspace } from "@familiar/contracts";
+import type { ItemWant, Skill, State, Workspace } from "@familiar/contracts";
 import { createConditions, type ConditionKind, type Conditions } from "@familiar/neocortex";
-import { isBedBlock, isContainer, isHearth, isOre, isTreeLog, parseTarget, RELATIONS, type MinecraftStateData } from "@familiar/minecraft";
+import { carriedFamilyCount, minecraftSkills, resourceName, matchesBlockFamily, parseTarget, RELATIONS, type MinecraftStateData } from "@familiar/minecraft";
 import { needsNow } from "./needs.js";
 import { isPerceived, minecraftDataOf } from "./read-state.js";
 
@@ -39,57 +39,67 @@ const NUMBER = "(\\d+(?:\\.\\d+)?)";
 /** A kind of thing or an item, by its game name (spaces read as underscores). */
 const named = (words: string) => words.trim().replace(/ /g, "_");
 
-const COOKED_FOOD_ITEMS = new Set([
-  "cooked_beef",
-  "cooked_porkchop",
-  "cooked_mutton",
-  "cooked_chicken",
-  "cooked_cod",
-  "cooked_salmon",
-  "baked_potato",
-  "bread",
-]);
-const RAW_FOOD_ITEMS = new Set(["beef", "porkchop", "mutton", "chicken", "cod", "salmon", "potato"]);
-const TOOL_FAMILIES = new Set(["pickaxe", "axe", "sword", "shovel", "hoe"]);
-
-function matchesItemFamily(itemName: string, wanted: string): boolean {
-  if (itemName === wanted) return true;
-  if (wanted === "log" || wanted === "logs" || wanted === "wood") return isTreeLog(itemName);
-  if (wanted === "planks" || wanted === "plank") return itemName.endsWith("_planks");
-  if (TOOL_FAMILIES.has(wanted)) return itemName.endsWith(`_${wanted}`);
-  if (wanted === "bed") return isBedBlock(itemName);
-  if (wanted === "coal") return itemName === "coal" || itemName === "charcoal";
-  if (wanted === "cooked_food" || wanted === "cooked_meat") return COOKED_FOOD_ITEMS.has(itemName);
-  if (wanted === "raw_food" || wanted === "raw_meat") return RAW_FOOD_ITEMS.has(itemName);
-  if (wanted === "armor") {
-    return (
-      itemName === "shield" ||
-      itemName.endsWith("_helmet") ||
-      itemName.endsWith("_chestplate") ||
-      itemName.endsWith("_leggings") ||
-      itemName.endsWith("_boots")
-    );
-  }
-  return false;
+const carryingPattern = /^carrying (?:at least )?(?:(\d+) (?:of )?(.+)|([a-z0-9_]+))$/;
+/** Use the same shorthand and quantities for planning, execution and completion. */
+function expandList(text: string) {
+  return /^\s*carrying\s+(?:at least\s+)?\d+\s/i.test(text)
+    ? text.replace(/\b(and|or)\s+(?=\d+\s)/gi, "$1 carrying ")
+        // Keep trailing modifiers out of item names and alternatives.
+        .replace(/(\bcarrying\s+(?:at least\s+)?\d+\s+(?:of\s+)?[a-z0-9_]+)\s+(?:already|or more)(?=\s+(?:and|or)\s+|\s*$)/gi, "$1")
+    : text;
 }
 
-function carriedFamilyCount(inv: Record<string, number>, wanted: string): number {
-  let total = 0;
-  for (const [name, count] of Object.entries(inv)) {
-    if (matchesItemFamily(name, wanted)) total += count;
+function quantity(match: RegExpExecArray): ItemWant {
+  return { item: resourceName(named((match[2] ?? match[3])!)), count: Number(match[1] ?? 1) };
+}
+
+/** Alternatives of required quantities. Leave mixed or negative predicates to the general evaluator. */
+export function inventoryTargets(text?: string | null): ItemWant[][] | null {
+  if (!text || !/^ *carrying /i.test(text)) return null;
+  const groups: ItemWant[][] = [];
+  for (const alternative of expandList(text.toLowerCase().trim().replace(/\s+/g, " ")).split(" or ")) {
+    const group: ItemWant[] = [];
+    for (const atom of alternative.split(" and ")) {
+      const match = carryingPattern.exec(atom);
+      if (!match || /\bnot\b/.test(atom)) return null;
+      group.push(quantity(match));
+    }
+    groups.push(group);
   }
-  return total;
+  return groups;
+}
+
+export { compatibleItem } from "@familiar/minecraft";
+
+// Detached step lists (e.g. replay) have no runtime bindings.
+const builtinEffects = new Map(minecraftSkills.map(skill => [skill.name, skill.effects]));
+
+/** Only rule out known mismatches. A harvest of stone, ore or a crop can drop a different item. */
+export function routineProblem(routine: Skill<unknown>["routine"], doneWhen?: string, inventory?: Record<string, number>): string | null {
+  if (!routine?.steps?.length) return null;
+  const { steps } = routine;
+  const alternatives = inventoryTargets(doneWhen);
+  if (!alternatives) return null;
+  const canSupply = (want: ItemWant) => {
+    if (inventory && carriedFamilyCount(inventory, want.item) >= want.count) return true;
+    return steps.some(({ primitive, target }, index) => {
+      const effects = routine.effectsAt?.(index) ?? builtinEffects.get(primitive);
+      if (effects?.inventory === "none" || effects?.inventory === "remove") return false;
+      return effects?.canSupply?.(want.item, target) !== false;
+    });
+  };
+  const missing = alternatives.map(group => group.find(w => !canSupply(w)));
+  if (missing.some(w => !w)) return null;
+  return "routine mismatch, no step supplies " + missing.map(w => w!.item).join(" or ");
 }
 
 /** Carrying at least so many of an item (or item family like "log", "planks", "pickaxe", "bed"; bare item id like "carrying birch_log" defaults to 1). */
 const carrying = self(kind(
   "carrying <count> <item>",
-  new RegExp(`^carrying (?:at least )?(?:(\\d+) (?:of )?(.+)|([a-z0-9_]+))$`),
-  ([, count, item, bareItem]) => {
-    const clean = named((item ?? bareItem)!);
-    if (!clean) return null;
-    const needed = count ? Number(count) : 1;
-    return (data) => carriedFamilyCount(data.self.inventory, clean) >= needed;
+  carryingPattern,
+  (match) => {
+    const { item, count } = quantity(match);
+    return (data) => carriedFamilyCount(data.self.inventory, item) >= count;
   },
 ));
 
@@ -130,13 +140,7 @@ function thingsOfKind(ws: Workspace, wanted: string): { dist: number }[] {
   // Anyone at all; one sort of person ("campmate", "stranger", "rival") is matched by its kind, like any other thing.
   if (wanted === "player" || wanted === "person") return players;
   const all = [...hazards, ...mobs, ...blocks, ...players];
-  if (wanted === "log" || wanted === "tree") return all.filter((t) => isTreeLog(t.type));
-  if (wanted === "ore") return all.filter((t) => isOre(t.type));
-  if (wanted === "bed") return all.filter((t) => isBedBlock(t.type));
-  if (wanted === "furnace") return all.filter((t) => t.type === "furnace" || t.type === "smoker" || t.type === "blast_furnace");
-  if (wanted === "hearth" || wanted === "fire") return all.filter((t) => isHearth(t.type));
-  if (wanted === "container" || wanted === "chest") return all.filter((t) => isContainer(t.type));
-  return all.filter((t) => t.type === wanted);
+  return all.filter((t) => matchesBlockFamily(t.type, wanted));
 }
 
 /** A need (by its name, or by what it is about: every need of that sort) below a level from 0 to 1. */
@@ -198,18 +202,22 @@ function sees(places: () => NamedPlace[]): ConditionKind {
 
 /** The player's vocabulary of conditions. `places`: the places the bot knows by name right now. */
 export function playerConditions(places: () => NamedPlace[] = () => []): Conditions {
-  return createConditions([carrying, within(places), needBelow, needAbove, timeIs, sees(places)]);
+  const conditions = createConditions([carrying, within(places), needBelow, needAbove, timeIs, sees(places)]);
+  return {
+    ...conditions,
+    parse(text) {
+      return conditions.parse(text ? expandList(text) : text);
+    },
+  };
 }
 
 /** For the planner: how a condition is written, with one example of each kind. */
 export function conditionsNote(conditions: Conditions, needs: readonly string[]): string {
   return (
     `Conditions (for a step's doneWhen and giveUpWhen, and for what you expect), each written exactly in one of these forms: ${conditions.forms.join("; ")}. ` +
-    `For example: "carrying 3 bread", "carrying 4 log", "carrying 1 pickaxe", "within 3 of chest", "within 2 of base chest", "need hunger below 0.3", "time is night", "sees tree", "sees zombie", "not sees zombie", "sees stranger". ` +
-    `People are named by who they are to you: ${RELATIONS.join(", ")} (or "person" for anyone). ` +
-    `Needs: ${needs.join(", ")}. ` +
-    // Planners wrote these backwards ("give up when: need health below 0.3" to mean badly hurt, or "doneWhen: not need health below 0.5" to mean healed).
-    `A need measures deficit from 0 (met/healthy/fed) to 1 (desperate/critical), so it is LOW when satisfied: for doneWhen use "need hunger below 0.2" (fed) or "need health below 0.2" (healed); for giveUpWhen on threats use "not need danger below 0.4" or "sees hostile" (do NOT use "not need safety below 0.5" in giveUpWhen because "safety" also stays high while wounded or in the dark with no monsters); never use "not need ... below ..." in doneWhen.`
+    `People: ${RELATIONS.join(", ")} or person. ` +
+    (needs.length ? `Needs: ${needs.join(", ")}. ` : "") +
+    'Needs measure deficit (0 met, 1 critical). Use "need hunger below 0.2" when fed. For immediate threats use "sees hostile" or "need danger above 0.4". Safety also includes wounds and darkness.'
   );
 }
 

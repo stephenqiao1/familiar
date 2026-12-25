@@ -39,6 +39,9 @@ export interface MinecraftStateData {
     healing: boolean;
     /** Item name → total count carried. */
     inventory: Record<string, number>;
+    reserve?: Readonly<import("@familiar/contracts").ItemWant>;
+    /** Validated stock targets for this observation, including orders and material commitments. */
+    demand?: readonly import("@familiar/contracts").ItemWant[];
     /**
      * Universal accessible wealth (`Pocket(X) + Σ Trust(C) * Reach(C) * Chest_C(X)` across remembered containers),
      * present whenever at least one trusted container holds items.

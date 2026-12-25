@@ -14,7 +14,7 @@ function bot(options: Partial<StriatumOptions> = {}) {
   const striatum = createStriatum({ habits, strength: 1, situationOf: () => situation, topDrive: () => drive, notable: () => notable, badSurprise: () => bad, risky: (s) => s === "attack", onNote: (line) => notes.push(line), ...options });
   let ms = 0;
   let running: string | null = null;
-  const event = (skill: string, type: SkillEvent["type"]) => store.addEvent({ skill, type, timestamp: ms + 1 });
+  const event = (skill: string, type: SkillEvent["type"], target?: string) => store.addEvent({ skill, type, ...(target && { target }), timestamp: ms + 1 });
   /** One tick: Jev (when asked) answers `jev`; whoever is most urgent wins. */
   function turn(jev: string | null, afterMs = 500) {
     ms += afterMs;
@@ -171,7 +171,7 @@ describe("the striatum", () => {
     const store = createWorkspace();
     for (let i = 0; i < 12; i++) {
       b.striatum.observe({ candidates: [], winner: cand("go_to", 0.7, "instinct", 1, "cow:1"), alongside: [], conflicts: [] }, store.viewFor("arbiter"));
-      b.event("go_to", "done");
+      b.event("go_to", "done", "cow:1");
       b.turn(null);
     }
     cow = "cow:9";
@@ -209,5 +209,44 @@ describe("the striatum", () => {
     rewardNow = true;
     for (let i = 0; i < 20; i++) b.turn("forage");
     expect(b.strength("forage")).toBeGreaterThan(0);
+  });
+});
+
+describe("habit evidence", () => {
+  it("a new resolved aim cannot borrow another target's wins, even across reload", () => {
+    const h = createHabits();
+    for (let i = 0; i < 12; i++) h.won("home", "craft", { aim: "=stick", urgency: 0.7, drive: null }, i);
+    const saved = createHabits(parseHabits(JSON.parse(JSON.stringify(h.entries()))));
+    expect(saved.get("home", "craft", 15)!.strength).toBeGreaterThan(HABIT.strong);
+    expect(saved.won("home", "craft", { aim: "=torch", urgency: 0.4, drive: null }, 16))
+      .toMatchObject({ aim: "=torch", strength: HABIT.grow, wins: 1, urgency: 0.4 });
+  });
+
+  it("does not reinforce a mismatched finish or progress on a different target", () => {
+    const store = createWorkspace(), habits = createHabits();
+    const s = createStriatum({ habits, strength: 1, situationOf: () => "home", progressing: () => true });
+    const win = cand("craft", 0.6, "instinct", 1, "stick");
+    s.observe({ winner: win, candidates: [win], alongside: [], conflicts: [] }, store.viewFor("arbiter"));
+    store.addEvent({ skill: "craft", target: "torch", type: "done", timestamp: 1 });
+    store.update({ schemaVersion: 0, tick: 1, timestamp: STILL_GOING_MS + 1, data: {} },
+      { skill: "craft", target: "torch", startedAt: 0 });
+    s.region.run(store.viewFor("striatum"), new AbortController().signal);
+    expect(habits.entries()).toEqual({});
+  });
+
+  it("learns once when separate event batches share a timestamp", () => {
+    const store = createWorkspace(), habits = createHabits();
+    const s = createStriatum({ habits, strength: 1, situationOf: () => "home" });
+    const win = cand("craft", 0.6);
+    const run = () => s.region.run(store.viewFor("striatum"), new AbortController().signal);
+    store.update({ schemaVersion: 0, tick: 1, timestamp: 100, data: {} }, null);
+    store.addEvent({ skill: "walk", type: "done", timestamp: 100 });
+    run();
+    s.observe({ winner: win, candidates: [win], alongside: [], conflicts: [] }, store.viewFor("arbiter"));
+    store.addEvent({ skill: "craft", type: "done", timestamp: 100 });
+    run();
+    s.observe({ winner: win, candidates: [win], alongside: [], conflicts: [] }, store.viewFor("arbiter"));
+    run();
+    expect(habits.get("home", "craft", 100)?.wins).toBe(1);
   });
 });

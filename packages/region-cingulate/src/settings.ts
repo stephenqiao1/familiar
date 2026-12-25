@@ -16,7 +16,7 @@ export interface CingulateSettings {
   inward: number;
   /** How far each reader goes by the cingulate, 0 to 1. At 0 a reader keeps the rule it had before. */
   readers: CingulateReaders;
-  /** Thinking the bot may spend in a minute before more is not worth it: one for each call of the instinct engine, fifteen for each plan. */
+  /** Planner budget per minute, charged PLAN_COSTS for each plan or review. */
   callBudget: number;
 }
 

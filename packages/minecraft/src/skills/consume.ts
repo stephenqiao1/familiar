@@ -11,7 +11,7 @@ import type { MinecraftCtx } from "../skill-context.js";
  */
 export const consume: Skill<MinecraftCtx> = {
   name: "consume",
-  description: "Eat or drink one carried item: item:<name> (e.g. item:milk_bucket).",
+  description: "Eat or drink one carried item: item:<name>.",
   parts: ["hands"],
 
   canRun(ctx, target) {

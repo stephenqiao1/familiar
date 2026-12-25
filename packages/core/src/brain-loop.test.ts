@@ -44,6 +44,36 @@ describe("createBrainLoop", () => {
   });
   afterEach(() => vi.useRealTimers());
 
+  it.each([true, false])("checks commitment after local votes and before inference (shadow %s)", async shadow => {
+    let live = true;
+    const read = vi.fn(async () => {
+      await wait(100);
+      live = false;
+      return { proposals: [{ action: { skill: "eat" }, urgency: 0.8, reason: "hungry" }], trace: { engine: "test" } };
+    });
+    const votes: string[][] = [];
+    const { loop, logs } = setup([
+      { name: "instinct", layer: 1, everyMs: 0, run: read },
+      proposer("motor", 1, "harvest", 0.4, 20),
+    ], {
+      deferDecision: () => ({
+        region: "instinct", shadow: shadow ? "candidate" : undefined,
+        skip(local) {
+          votes.push(local.map(r => r.region));
+          return live;
+        },
+      }),
+    });
+    loop.start();
+    await vi.advanceTimersByTimeAsync(650);
+    await loop.stop();
+    expect(votes).toEqual([["motor"]]);
+    expect(read).toHaveBeenCalledTimes(shadow ? 1 : 0);
+    expect(logs[0]?.regions.find(r => r.region === "instinct")?.trace).toEqual(shadow
+      ? { engine: "test", candidate: true } : { skipped: "committed action" });
+    expect(logs[0]?.action).toEqual({ skill: shadow ? "eat" : "harvest" });
+  });
+
   it("acts on the most urgent proposal and logs every region", async () => {
     const { loop, logs, actions } = setup([proposer("reflex", 0, "flee", 0.2), proposer("instinct", 1, "mine", 0.6)]);
     loop.start();
@@ -63,6 +93,106 @@ describe("createBrainLoop", () => {
     await vi.advanceTimersByTimeAsync(500);
     await loop.stop();
     expect(logs[0]).toMatchObject({ winner: null, action: { keepGoing: true } });
+  });
+
+  describe("foreground inputs", () => {
+    it("starts a newly urgent reflex at the first eligible poll while a slow decision is outstanding", async () => {
+      let danger = false;
+      const reflex: Region = {
+        name: "reflex", layer: 0, everyMs: 0,
+        run(ws) {
+          return { proposals: ws.state.data.danger ? [{ action: { skill: "surface" }, urgency: 1, reason: "air" }] : [] };
+        },
+      };
+      const idle: Region = { name: "social", layer: 0, everyMs: 0, inputs: () => [], run: () => ({ proposals: [] }) };
+      const { loop, actions, logs } = setup([idle, reflex, proposer("reader", 1, "wait", 0.1, 100)], {
+        getState: () => ({ schemaVersion: 1, timestamp: Date.now(), tick: 0, data: { danger } }),
+        isSignificantChange: (a, b) => a.data.danger !== b.data.danger,
+      });
+      loop.start();
+      await vi.advanceTimersByTimeAsync(650);
+      danger = true;
+      await vi.advanceTimersByTimeAsync(50);
+      expect(actions.at(-1)).toEqual({ action: { skill: "surface" }, at: 700 });
+      expect(logs).toHaveLength(1);
+      await vi.advanceTimersByTimeAsync(100);
+      await loop.stop();
+      expect(logs[1]!.regions.find(r => r.region === "social")?.trace?.skipped).toBe("unchanged inputs");
+    });
+
+    it("samples after synchronous writers, including a one-tick pulse, and clears on restart", async () => {
+      const visits: number[] = [];
+      const writer: Region = {
+        name: "writer", layer: 0, everyMs: 0,
+        run(ws) {
+          ws.setSignal("pulse", Number(ws.state.tick === 2));
+          return { proposals: [] };
+        },
+      };
+      const reader: Region = {
+        name: "reader", layer: 1, everyMs: 0,
+        inputs: ws => [ws.signals.pulse?.value],
+        run(ws) {
+          visits.push(ws.state.tick);
+          ws.setSignal("received", ws.signals.pulse!.value);
+          return { proposals: [] };
+        },
+      };
+      const { loop, logs } = setup([writer, reader]);
+      loop.start();
+      await vi.advanceTimersByTimeAsync(2500);
+      await loop.stop();
+      loop.start();
+      await vi.advanceTimersByTimeAsync(500);
+      await loop.stop();
+      expect(visits).toEqual([0, 2, 3, 5]);
+      expect(logs.map(t => t.signals.received!.value)).toEqual([0, 0, 1, 0, 0, 0]);
+      expect(logs[1]!.regions[1]).toMatchObject({ proposals: [], trace: { skipped: "unchanged inputs" } });
+    });
+
+    it("never caches votes, errors, timeouts or a continuously active interval", async () => {
+      const visits: number[] = [];
+      const r: Region = {
+        name: "reader", layer: 0, everyMs: 0, timeoutMs: 20,
+        inputs(ws) {
+          if (ws.state.tick === 2) throw new Error("bad input");
+          return ws.state.tick === 6 ? null : [];
+        },
+        async run(ws) {
+          const { tick } = ws.state;
+          visits.push(tick);
+          if (!tick) return { proposals: [{ action: { skill: "jump" }, urgency: 1, reason: "once" }] };
+          if (tick === 1) throw new Error("bad run");
+          if (tick === 3) await wait(40);
+          return { proposals: [] };
+        },
+      };
+      const { loop, logs } = setup([r]);
+      loop.start();
+      await vi.advanceTimersByTimeAsync(4500);
+      await loop.stop();
+      expect(visits).toEqual([0, 1, 2, 3, 4, 6, 7]);
+      expect(logs.filter(t => t.winner)).toHaveLength(1);
+      expect(logs.flatMap(t => t.regions[0]!.error ?? [])).toEqual(["bad run", "inputs: bad input", "timed out after 20 ms"]);
+    });
+
+    it("wakes by event identity even when timestamps tie and isolates loops sharing a region", async () => {
+      const r: Region = {
+        name: "events", layer: 0, everyMs: 0, inputs: ws => [ws.recentEvents.at(-1)],
+        run: () => ({ proposals: [] }),
+      };
+      const a = setup([r]), b = setup([r]);
+      const end = { skill: "dig", type: "done", timestamp: 10 } as const;
+      a.loop.start();
+      b.loop.start();
+      for (let i = 0; i < 3; i++) {
+        await vi.advanceTimersByTimeAsync(500);
+        a.loop.workspace.addEvent({ ...end });
+      }
+      await Promise.all([a.loop.stop(), b.loop.stop()]);
+      expect(a.logs.filter(t => t.regions[0]!.trace?.skipped)).toHaveLength(0);
+      expect(b.logs.filter(t => t.regions[0]!.trace?.skipped)).toHaveLength(2);
+    });
   });
 
   it("acts on a full-urgency reflex without waiting for slower regions", async () => {

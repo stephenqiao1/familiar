@@ -27,6 +27,7 @@ export function nextItem(bot: Bot): InventoryItem | null {
 /** Puts a carried item in the hand: a named one, or the next one along. */
 export const equip = primitive({
   name: "equip",
+  effects: { inventory: "none" },
   description: "Hold a carried item: item:<name>, or with no target the next item along.",
   parts: ["hands"],
   expects: ["held"],

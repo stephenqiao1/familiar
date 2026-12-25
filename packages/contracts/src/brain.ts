@@ -11,6 +11,8 @@ export interface Proposal {
   action: Action;
   /** From 0 (whenever) to 1 (right now). The Arbiter picks the highest. */
   urgency: number;
+  /** Can use spare capacity, but does not represent a competing need. */
+  incidental?: true;
   /** Plain words, for logs and research. */
   reason: string;
 }
@@ -579,11 +581,19 @@ export interface Region {
   /** Speed rank: lower is faster and wins urgency ties. Reflex 0, instinct 1, prefrontal 2. */
   layer: number;
   /**
-   * 0: runs inside every tick, and the tick waits for it.
+   * 0: checked inside every tick, and the tick waits for it.
    * Above 0: runs in the background at most this often; the tick never waits for it, and its
    * latest proposals stay in play until it runs again.
    */
   everyMs: number;
+  /**
+   * Foreground only. Read at the region's normal slot, after earlier synchronous writers.
+   * Missing or null means every observation (safety, live sensors, active work, decay).
+   * Otherwise list ALL changing inputs as scalars or immutable identities. After a
+   * successful, proposal-free run, unchanged inputs leave standing outputs in place.
+   * Include event identity for edges and keep returning null while a clock is active.
+   */
+  inputs?(ws: Workspace): readonly unknown[] | null;
   /** Give up after this long (the run counts as failed). Default: no limit. */
   timeoutMs?: number;
   /** For a background region: true to run at the next tick without waiting for `everyMs`. */

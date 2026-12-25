@@ -9,7 +9,7 @@
 // only), and the planner's situation text (the recorded one is played back).
 // Against the recording a few ticks can differ for a reason that is not the areas': the log has
 // each tick's signals and goal as they stood at its end, and a plan is logged when it comes back.
-import { readFileSync } from "node:fs";
+import { readReplay } from "./read-replay.ts";
 import type { Answer, Feedback, Goal, Plan, Proposal, Question, Region, Skill, State, Workspace } from "@familiar/contracts";
 import { createWorkspace, type WorkspaceStore } from "@familiar/core";
 import { playerInstinct } from "@familiar/minecraft-brain";
@@ -125,7 +125,7 @@ if (!files.length) {
 }
 let failed = false;
 for (const file of files) {
-  const ticks = readFileSync(file, "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line) as Recorded).filter((t) => t.regions);
+  const ticks = readReplay<Recorded>(file).filter((t) => t.regions);
   const { counts: c, firstMiss } = await replay(ticks);
   const ok = c.goalsSame === c.plans && c.questionsSame === c.asked && c.proposalsSame === c.asked;
   failed ||= !ok;

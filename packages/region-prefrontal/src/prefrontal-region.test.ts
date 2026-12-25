@@ -320,7 +320,7 @@ describe("a plan the check thinks poor is sent back once", () => {
     expect(words.requests).toHaveLength(1);
   });
 
-  it("a second try that fails, or has no time left, costs nothing: the first plan is set", async () => {
+  it("keeps the first plan when the second try fails or there is no time left", async () => {
     const requests: PlanRequest[] = [];
     const planner: Planner = { name: "fixed", plan: async (request) => (requests.push(request), request.sentBack ? Promise.reject(new Error("timed out")) : poorPlan) };
     const store = createWorkspace();

@@ -26,6 +26,31 @@ describe("the locomotion controller: commands", () => {
     expect(t.locomotion.status()).toMatchObject({ moving: false, pattern: null, progress: 0 });
   });
 
+  it("finishes at the pathfinder arrival event before the next decision can interrupt it", async () => {
+    const t = fakeTraveller();
+    const stop = new AbortController();
+    const goal = t.at(2, 5);
+    const trip = t.locomotion.goTo(goal, { range: 3 }, stop.signal);
+    await t.run(50);
+    t.state.entity.position = t.at(2, 2);
+    await t.run(50);
+    stop.abort();
+    expect(await trip).toMatchObject({ status: "done" });
+    expect(t.keysDown()).toEqual([]);
+  });
+
+  it("rechecks the journey condition on a goal event and still accepts a real interrupt", async () => {
+    const t = fakeTraveller();
+    const stop = new AbortController();
+    const trip = t.locomotion.goTo(t.at(2, 5), { range: 3, until: () => false }, stop.signal);
+    await t.run(50);
+    t.emit("goal_reached");
+    await t.run(50);
+    expect(t.locomotion.status().moving).toBe(true);
+    stop.abort();
+    expect(await trip).toMatchObject({ status: "interrupted" });
+  });
+
   it("goTo fails with the reason when there is no route, with no keys held", async () => {
     const t = fakeTraveller();
     t.world.noPath = true;
@@ -217,6 +242,19 @@ describe("the locomotion controller: speed and caution", () => {
     t.locomotion.setDrive({ caution: 0.5 });
     await t.run(500);
     expect(t.calls.filter((c) => c.startsWith("rules")).at(-1)).toBe("rules normal");
+  });
+
+  it("does not escalate a walk-only pickup into digging or building", async () => {
+    const t = fakeTraveller();
+    t.world.noPathInCareful = true;
+    const journey = t.locomotion.goTo(t.at(0, -10), { walkOnly: true }, never);
+    await t.run(4000);
+    expect(await journey).toMatchObject({ status: "failed" });
+    expect(t.calls.filter(c => c.startsWith("rules"))).toEqual(["rules normal", "rules careful"]);
+    const ordinary = t.locomotion.goTo(t.at(0, -5), {}, never);
+    await t.run(3000);
+    expect((await ordinary).status).toBe("done");
+    expect(t.calls.filter(c => c.startsWith("rules")).at(-1)).toBe("rules normal");
   });
 
   it("escalates from careful to structure-safe escape rules on noPath so a trapped bot can climb out", async () => {

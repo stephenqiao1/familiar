@@ -1,7 +1,7 @@
 import type { Skill } from "@familiar/contracts";
 import type { Bot } from "mineflayer";
 import { bedHeadOf } from "../bed-utils.js";
-import { blockLightAt, lightAt } from "../encode/bearing.js";
+import { lightingAt } from "../encode/bearing.js";
 import { posId } from "../encode/scan-blocks.js";
 import { isBedBlock, isContainer, isHearth } from "../encode/scan-useful-blocks.js";
 import { findPlacementSpot } from "../placement.js";
@@ -40,12 +40,10 @@ function needsLightHere(bot: Bot): boolean {
   const feet = bot.entity.position.floored();
   const feetBlock = bot.blockAt(feet);
   const skyLight = feetBlock?.skyLight ?? 15;
-  const blockLight = blockLightAt(bot, feet);
-  const effective = bot.time ? lightAt(bot, bot.entity.position) : Math.max(blockLight, skyLight);
+  const { lightLevel: effective } = lightingAt(bot, feet);
   const isDuskOrNight = bot.time
     ? !bot.time.isDay || (typeof bot.time.timeOfDay === "number" && bot.time.timeOfDay >= 11_800 && bot.time.timeOfDay <= 23_600)
     : false;
-  if (effective >= 9 && blockLight >= 9) return false;
   if (!isDuskOrNight && skyLight >= 6) return false;
   if (effective >= 9) return false;
   return !hasPerceivedBlockNear(bot, (n) => LIGHT_BLOCKS.has(n), 5);

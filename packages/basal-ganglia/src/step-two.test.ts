@@ -65,6 +65,15 @@ describe("body first: the body's requests hold back the deciders' rivals", () =>
 });
 
 describe("waiting on a near tie", () => {
+  it("preserves the scored winner on a verified match, then waits again when the subjects diverge", () => {
+    let match = true;
+    const b = brain({ wait: { strength: 1, equivalent: () => match } });
+    const vote = [cand("mine", 0.75, 0, "striatum"), { ...cand("mine", 0.76), action: { skill: "mine", target: "ore" } }];
+    expect(b.choose(vote)).toMatchObject({ conflict: 0, winner: { region: "instinct" } });
+    match = false;
+    expect(b.choose(vote).conflict).toBeGreaterThan(0);
+  });
+
   const wait = { strength: 1 };
 
   it("keeps whatever is running, shares how close it is, and settles after 300 ms: the faster layer wins", () => {

@@ -1,3 +1,4 @@
+import { z } from "zod";
 import type {
   Explained,
   ExplainRequest,
@@ -11,6 +12,7 @@ import type {
   ReviewRequest,
 } from "@familiar/contracts";
 import {
+  addPlannerUsage,
   asHoldBack,
   cleanWants,
   CORTEX_ROLE,
@@ -19,7 +21,7 @@ import {
   namePrompt,
   planPrompt,
   reviewPrompt,
-  splitStaticPlannerPrompt,
+  plannerContext,
   type PlannerExtras,
 } from "@familiar/engine-claude";
 
@@ -28,10 +30,10 @@ export interface OpenAIPlannerOptions {
   apiKey?: string;
   /** Default: OPENAI_BASE_URL env var, or "https://api.openai.com/v1". */
   baseUrl?: string;
-  /** Default: FAMILIAR_OPENAI_MODEL env var, non-Claude FAMILIAR_PLANNER_MODEL, or "gpt-4.1-mini". */
+  /** Default: FAMILIAR_OPENAI_MODEL env var, non-Claude FAMILIAR_PLANNER_MODEL, or "gpt-6-luna". */
   model?: string;
-  /** Optional reasoning effort for o-series / GPT-5 reasoning models. Omit for non-reasoning models like gpt-4.1-mini. */
-  reasoningEffort?: "low" | "medium" | "high";
+  /** Luna defaults to none. Omit unsupported settings on other models. */
+  reasoningEffort?: "none" | "low" | "medium" | "high" | "xhigh" | "max";
   /** Who the agent is and how it should plan; put before every situation. */
   role?: string;
   /** What more a plan may say: steps in full, graded hold-backs, a priority, notes, etc. */
@@ -47,7 +49,7 @@ export interface JsonSchemaObject {
   properties: Record<string, unknown>;
 }
 
-const DEFAULT_OPENAI_MODEL = "gpt-4.1-mini";
+const DEFAULT_OPENAI_MODEL = "gpt-6-luna";
 const DEFAULT_BASE_URL = "https://api.openai.com/v1";
 
 function resolveDefaultOpenAIModel(): string {
@@ -61,18 +63,31 @@ function resolveDefaultOpenAIModel(): string {
   return DEFAULT_OPENAI_MODEL;
 }
 
-function isReasoningModel(model: string): boolean {
-  const m = model.toLowerCase();
-  return /^o[134](-|$)/.test(m) || m.startsWith("gpt-5");
+const luna = /^gpt-6-luna(?:-|$)/i;
+
+function effortFor(model: string, effort?: string): OpenAIPlannerOptions["reasoningEffort"] {
+  if (luna.test(model)) {
+    switch (effort) {
+      // Chat Completions rejects max on Luna. Use the highest supported setting directly.
+      case "max": return "xhigh";
+      case "low": case "medium": case "high": case "xhigh": return effort;
+      default: return "none";
+    }
+  }
+  if (/^(o[134](-|$)|gpt-5)/i.test(model) && (effort === "low" || effort === "medium" || effort === "high")) {
+    return effort;
+  }
+  return undefined;
 }
 
 /**
  * Pricing per 1M tokens (`inputPerMTok`, `cachedInputPerMTok`, `outputPerMTok`) for OpenAI models.
  * Supports overriding via `FAMILIAR_LLM_INPUT_PER_MTOK` and `FAMILIAR_LLM_OUTPUT_PER_MTOK`.
  */
-export function openaiRatesPerMTok(model: string): {
+export function openaiRatesPerMTok(model: string, promptTokens = 0): {
   inputPerMTok: number;
   cachedInputPerMTok: number;
+  cacheWritePerMTok?: number;
   outputPerMTok: number;
 } {
   const envIn = Number(process.env.FAMILIAR_LLM_INPUT_PER_MTOK);
@@ -84,7 +99,13 @@ export function openaiRatesPerMTok(model: string): {
     envOut >= 0 &&
     process.env.FAMILIAR_LLM_INPUT_PER_MTOK
   ) {
+    if (luna.test(model)) return { inputPerMTok: envIn, cachedInputPerMTok: envIn * 0.1, cacheWritePerMTok: envIn * 1.25, outputPerMTok: envOut };
     return { inputPerMTok: envIn, cachedInputPerMTok: envIn * 0.25, outputPerMTok: envOut };
+  }
+  if (luna.test(model)) {
+    return promptTokens > 272_000
+      ? { inputPerMTok: 0.2, cachedInputPerMTok: 0.02, cacheWritePerMTok: 0.25, outputPerMTok: 0.75 }
+      : { inputPerMTok: 0.1, cachedInputPerMTok: 0.01, cacheWritePerMTok: 0.125, outputPerMTok: 0.5 };
   }
   const m = model.toLowerCase();
   if (m.includes("nano")) {
@@ -106,15 +127,18 @@ export function openaiRatesPerMTok(model: string): {
 
 export function estimateOpenAICostUsd(
   model: string,
-  tokens: { inputTokens: number; cacheReadTokens: number; outputTokens: number },
+  tokens: { inputTokens: number; cacheWriteTokens?: number; cacheReadTokens: number; outputTokens: number },
 ): number {
-  const { inputPerMTok, cachedInputPerMTok, outputPerMTok } = openaiRatesPerMTok(model);
+  const writes = tokens.cacheWriteTokens ?? 0;
+  const { inputPerMTok, cachedInputPerMTok, cacheWritePerMTok, outputPerMTok } =
+    openaiRatesPerMTok(model, tokens.inputTokens + writes + tokens.cacheReadTokens);
   const cost =
     (tokens.inputTokens * inputPerMTok +
+      writes * (cacheWritePerMTok ?? inputPerMTok) +
       tokens.cacheReadTokens * cachedInputPerMTok +
       tokens.outputTokens * outputPerMTok) /
     1_000_000;
-  return Math.round(cost * 1_000_000) / 1_000_000;
+  return Math.round(cost * 1e9) / 1e9;
 }
 
 /**
@@ -453,10 +477,12 @@ interface OpenAIChatCompletionResponse {
     completion_tokens?: number | null;
     prompt_tokens_details?: {
       cached_tokens?: number | null;
+      cache_write_tokens?: number | null;
     } | null;
   } | null;
   error?: {
     message?: string;
+    code?: string;
   };
 }
 
@@ -513,11 +539,12 @@ export class OpenAIPlanner implements Planner {
   readonly name = "openai";
   private readonly apiKey: string | undefined;
   private readonly baseUrl: string;
-  private readonly model: string;
+  readonly model: string;
   private readonly reasoningEffort: OpenAIPlannerOptions["reasoningEffort"];
   private readonly role: string;
   private readonly extras: PlannerExtras;
   private readonly planSchema: JsonSchemaObject;
+  private readonly validators = new WeakMap<JsonSchemaObject, z.ZodType>();
   private readonly schemaCache = new Map<string, JsonSchemaObject>();
   private readonly fetchImpl: typeof globalThis.fetch;
   private pendingUsage: PlannerUsage | null = null;
@@ -526,9 +553,7 @@ export class OpenAIPlanner implements Planner {
     this.apiKey = options.apiKey ?? process.env.OPENAI_API_KEY;
     this.baseUrl = (options.baseUrl ?? (process.env.OPENAI_BASE_URL || DEFAULT_BASE_URL)).replace(/\/+$/, "");
     this.model = options.model ?? resolveDefaultOpenAIModel();
-    this.reasoningEffort =
-      options.reasoningEffort ??
-      (process.env.FAMILIAR_OPENAI_EFFORT as OpenAIPlannerOptions["reasoningEffort"] | undefined);
+    this.reasoningEffort = effortFor(this.model, options.reasoningEffort ?? process.env.FAMILIAR_OPENAI_EFFORT);
     this.fetchImpl = options.fetch ?? globalThis.fetch;
     const extras = options.extras ?? {};
     this.extras = extras;
@@ -554,6 +579,7 @@ export class OpenAIPlanner implements Planner {
     let cached = this.schemaCache.get(key);
     if (!cached) {
       cached = buildOpenAIPlanSchema(this.extras, abilityNames);
+      if (this.schemaCache.size >= 8) this.schemaCache.delete(this.schemaCache.keys().next().value!);
       this.schemaCache.set(key, cached);
     }
     return cached;
@@ -561,34 +587,21 @@ export class OpenAIPlanner implements Planner {
 
   private recordResponseUsage(response: OpenAIChatCompletionResponse): void {
     const u = response.usage;
-    const usedModel = response.model || this.model;
-    const totalPrompt = Math.max(0, Number(u?.prompt_tokens ?? 0));
-    const cacheReadTokens = Math.min(totalPrompt, Math.max(0, Number(u?.prompt_tokens_details?.cached_tokens ?? 0)));
-    const inputTokens = Math.max(0, totalPrompt - cacheReadTokens);
-    const outputTokens = Math.max(0, Number(u?.completion_tokens ?? 0));
-    const callCost = estimateOpenAICostUsd(usedModel, {
-      inputTokens,
-      cacheReadTokens,
-      outputTokens,
+    if (!u) return;
+    const model = response.model || this.model;
+    const total = Math.max(0, u.prompt_tokens ?? 0);
+    const read = Math.min(total, Math.max(0, u.prompt_tokens_details?.cached_tokens ?? 0));
+    const written = Math.min(total - read, Math.max(0, u.prompt_tokens_details?.cache_write_tokens ?? 0));
+    const tokens = {
+      inputTokens: total - read - written,
+      cacheReadTokens: read,
+      cacheWriteTokens: written,
+      // completion_tokens already includes reasoning.
+      outputTokens: Math.max(0, u.completion_tokens ?? 0),
+    };
+    this.pendingUsage = addPlannerUsage(this.pendingUsage, {
+      model, calls: 1, ...tokens, costUsd: estimateOpenAICostUsd(model, tokens),
     });
-    if (!this.pendingUsage) {
-      this.pendingUsage = {
-        model: usedModel,
-        calls: 1,
-        inputTokens,
-        cacheWriteTokens: 0,
-        cacheReadTokens,
-        outputTokens,
-        costUsd: callCost,
-      };
-    } else {
-      this.pendingUsage.model = usedModel;
-      this.pendingUsage.calls += 1;
-      this.pendingUsage.inputTokens += inputTokens;
-      this.pendingUsage.cacheReadTokens += cacheReadTokens;
-      this.pendingUsage.outputTokens += outputTokens;
-      this.pendingUsage.costUsd = Math.round((this.pendingUsage.costUsd + callCost) * 1_000_000) / 1_000_000;
-    }
   }
 
   takeUsage(): PlannerUsage | null {
@@ -624,7 +637,7 @@ export class OpenAIPlanner implements Planner {
         },
       },
     };
-    if (this.reasoningEffort && isReasoningModel(this.model)) {
+    if (this.reasoningEffort) {
       body.reasoning_effort = this.reasoningEffort;
     }
 
@@ -643,13 +656,13 @@ export class OpenAIPlanner implements Planner {
     try {
       payload = JSON.parse(rawText) as OpenAIChatCompletionResponse;
     } catch {
-      throw new Error(`OpenAI planner returned non-JSON HTTP ${res.status}: ${rawText.slice(0, 200)}`);
+      throw Object.assign(new Error(`OpenAI planner returned non-JSON HTTP ${res.status}: ${rawText.slice(0, 200)}`), { status: res.status });
     }
 
     if (!res.ok) {
-      throw new Error(
+      throw Object.assign(new Error(
         `OpenAI planner HTTP ${res.status}: ${payload.error?.message || rawText.slice(0, 200)}`,
-      );
+      ), { status: res.status, code: payload.error?.code });
     }
 
     this.recordResponseUsage(payload);
@@ -659,14 +672,21 @@ export class OpenAIPlanner implements Planner {
       throw new Error(`planner declined to plan: ${choice.message.refusal}`);
     }
     const content = choice?.message?.content;
-    if (!content) {
+    if (!content || (choice?.finish_reason && choice.finish_reason !== "stop")) {
       throw new Error(`planner gave no output (finish reason: ${choice?.finish_reason ?? "unknown"})`);
     }
-    return JSON.parse(content) as T;
+    let validator = this.validators.get(params.schema);
+    if (!validator) {
+      validator = z.fromJSONSchema(params.schema as z.core.JSONSchema.JSONSchema);
+      this.validators.set(params.schema, validator);
+    }
+    const result = validator.safeParse(JSON.parse(content));
+    if (!result.success) throw new Error("Invalid " + params.schemaName + " response");
+    return result.data as T;
   }
 
   async plan(request: PlanRequest, signal?: AbortSignal): Promise<Plan> {
-    const { staticSystem, abilityNames } = splitStaticPlannerPrompt(request.situation);
+    const { staticSystem, abilityNames, dynamicSituation } = plannerContext(request);
     const systemText = [this.role, request.staticContext, staticSystem].filter(Boolean).join("\n\n");
 
     const raw = await this.completeStructured<{
@@ -691,7 +711,7 @@ export class OpenAIPlanner implements Planner {
         maxCompletionTokens: 2500,
         messages: [
           { role: "system", content: systemText },
-          { role: "user", content: planPrompt(request) },
+          { role: "user", content: planPrompt(request, dynamicSituation) },
         ],
       },
       signal,

@@ -1,6 +1,6 @@
 import { bestPatchesForKinds, nearestCell, previewRoute, routeThrough, FEARED_CELL, type MapStore, type Spot } from "@familiar/memory";
 import { Vec3 } from "vec3";
-import type { RouteHint } from "@familiar/minecraft";
+import { matchesBlockFamily, USEFUL_BLOCK_RADIUS, type RouteHint } from "@familiar/minecraft";
 import { CELL_BLOCKS, cellKey, dimensionOf } from "./place.js";
 
 // Journeys on the hippocampus's map: before one starts the route is played forward, locomotion
@@ -29,6 +29,8 @@ export interface MapRoutesOptions {
   replay: number;
   /** What happened at a spot, in a few words, for the planner's line. Default: nothing said. */
   whatHappened?(spot: Spot): string | null;
+  /** Bounded local observations, only needed when committing to a leg. */
+  survey?(end: Spot, kind?: string): { cost: number; yieldFactor: number };
   size?: number;
 }
 
@@ -40,19 +42,26 @@ export interface MapRoutes {
   /** Hippocampal patch-foraging lookup: returns remembered hunting/foraging grounds ranked by payoff over distance. */
   huntingGrounds(from: Spot, kinds: readonly string[], now?: number): { x: number; y: number; z: number; kinds: string[]; score: number }[];
   /**
-   * Where to go and look from here: for a kind of thing, the best place it is remembered at;
-   * failing that (or with no kind), the spot a walk off that lies furthest from everywhere the
-   * bot has been, and not toward where harm came. Looking is kept on a leash: only spots within
+   * Rank remembered sources and new ground by expected yield per travel effort.
+   * A preview checks availability without sampling terrain. Only spots within
    * `reach` blocks of `home` count (no home: no leash). Null: there is nowhere new left within
    * reach, which is an answer in itself (it is not here; think again).
    */
-  whereToLook(from: Spot, kind?: string, leash?: { home: Spot; reach: number } | null, now?: number): { x: number; y: number; z: number; remembered: boolean } | null;
+  whereToLook(from: Spot, kind?: string, leash?: { home: Spot; reach: number } | null, now?: number, preview?: boolean): { x: number; y: number; z: number; remembered: boolean } | null;
+  /** A failed search leg should not immediately send the bot back to the same place. */
+  missed(end: Spot, kind?: string, now?: number): void;
+  /** Preserve a sighting that may fall between the regular perception snapshots. */
+  discovered(from: Spot, kind: string, at: Spot, now?: number): void;
+  /** Retire only the block just harvested, including sightings from nearby cells. */
+  depleted(kind: string, at: Spot): void;
   /** How often the map was used, for the trace. */
   counts(): { journeys: number; bySpots: number; wentRound: number };
 }
 
 export function createMapRoutes(options: MapRoutesOptions): MapRoutes {
   const { map, dimension, waypoints, replay, whatHappened, size = CELL_BLOCKS } = options;
+  const misses: { end: Spot; kind?: string; space: string; until: number }[] = [];
+  let lastHarvest: { space: string; kind: string; at: Spot; until: number } | undefined;
   const counts = { journeys: 0, bySpots: 0, wentRound: 0 };
   const here = (key: string) => dimensionOf(key) === dimension();
   const centre = (key: string) => {
@@ -107,19 +116,71 @@ export function createMapRoutes(options: MapRoutesOptions): MapRoutes {
         score: p.score,
       }));
     },
-    whereToLook(from, kind, leash = null, now = Date.now()) {
+    missed(end, kind, now = Date.now()) {
+      misses.push({ end, ...(kind && { kind }), space: dimension(), until: now + 60_000 });
+      if (misses.length > 8) misses.shift();
+    },
+    discovered(from, kind, at, now = Date.now()) {
+      const cell = map.cell(cellKey(dimension(), from, size));
+      if (cell) cell.seen[kind] = { count: Math.max(1, map.seenIn(cell.key, now)[kind] ?? 0), at: now, spot: { x: at.x, y: at.y, z: at.z } };
+      for (let i = misses.length - 1; i >= 0; i--) {
+        const m = misses[i]!;
+        if (m.space === dimension() && m.kind && matchesBlockFamily(kind, m.kind) && far(at, m.end) <= 8) misses.splice(i, 1);
+      }
+    },
+    depleted(kind, at) {
+      lastHarvest = { space: dimension(), kind, at, until: Date.now() + 60_000 };
+      // Bound the work by sight range even when the map spans a long lifetime.
+      const radius = Math.ceil(USEFUL_BLOCK_RADIUS / size);
+      const space = dimension();
+      for (let x = -radius; x <= radius; x++) for (let y = -radius; y <= radius; y++) for (let z = -radius; z <= radius; z++) {
+        const cell = map.cell(cellKey(space, { x: at.x + x * size, y: at.y + y * size, z: at.z + z * size }, size));
+        const spot = cell?.seen[kind]?.spot;
+        if (cell && spot && far(spot, at) === 0) delete cell.seen[kind];
+      }
+    },
+    whereToLook(from, kind, leash = null, now = Date.now(), preview = false) {
       const flat = (a: Spot, b: Spot) => Math.hypot(a.x - b.x, a.z - b.z);
-      const inReach = (spot: Spot) => !leash || flat(spot, leash.home) <= leash.reach;
+      const allowed = (spot: Spot) => (!leash || flat(spot, leash.home) <= leash.reach) &&
+        !misses.some(m => m.until > now && m.kind === kind && m.space === dimension() && far(m.end, spot) <= 8);
       const startKey = cellKey(dimension(), from, size);
-      const patch = kind ? bestPatchesForKinds(map, from, [kind], now, { sameSpace: here, fromCellKey: map.cell(startKey) ? startKey : nearestCell(map, from, END_WITHIN, here) }).find((p) => inReach(p.spot)) : undefined;
-      if (patch) return { x: Math.round(patch.spot.x), y: Math.round(patch.spot.y), z: Math.round(patch.spot.z), remembered: true };
-      const been = map.cells().filter((c) => here(c.key));
-      // Each spot a walk off is worth how far it lies from the nearest place been (a feared place pushes away twice as hard).
-      const ends = LOOK.walks.flatMap((far) => Array.from({ length: LOOK.ways }, (_, i) => ((angle) => ({ x: from.x + Math.cos(angle) * far, y: from.y, z: from.z + Math.sin(angle) * far }))((i / LOOK.ways) * 2 * Math.PI)));
-      const newness = (end: Spot) => been.reduce((least, c) => Math.min(least, flat(c.spot, end) / ((c.led?.harm ?? 0) >= FEARED_CELL ? 2 : 1)), Infinity);
-      // (Ground within sight of somewhere it has stood is not new: it was looked over from there.)
-      const best = ends.filter(inReach).map((end) => ({ end, worth: newness(end) })).filter((e) => e.worth >= LOOK.seenWithin).sort((a, b) => b.worth - a.worth)[0]?.end;
-      return best ? { x: Math.round(best.x), y: Math.round(best.y), z: Math.round(best.z), remembered: false } : null;
+      const patches = kind ? bestPatchesForKinds(map, from, [kind], now, {
+        sameSpace: here, match: name => matchesBlockFamily(name, kind),
+        fromCellKey: map.cell(startKey) ? startKey : nearestCell(map, from, END_WITHIN, here),
+      }) : [];
+      const been = map.cells().filter(c => here(c.key));
+      let best: { x: number; y: number; z: number; remembered: boolean } | null = null;
+      let highest = 0;
+      // Compare expected evidence per effort. Patch scores already include distance and remembered harm.
+      const directions = new Map<number, { cost: number; yieldFactor: number }>();
+      function consider(spot: Spot, remembered: boolean, value: number, direction?: number) {
+        const end = { x: Math.round(spot.x), y: Math.round(spot.y), z: Math.round(spot.z), remembered };
+        if (!allowed(end)) return;
+        let terrain = direction === undefined ? undefined : directions.get(direction);
+        if (!preview && !terrain && options.survey) {
+          terrain = options.survey(spot, kind);
+          if (direction !== undefined) directions.set(direction, terrain);
+        }
+        const score = value * (remembered ? 1 : terrain?.yieldFactor ?? 1) / (terrain?.cost ?? 1);
+        if (score > highest) { best = end; highest = score; }
+      }
+      for (const patch of patches) consider(patch.spot, true, 3 * patch.score);
+      // After a harvest, sample the edge of the productive area before heading
+      // far afield. Include the return journey so each find needn't pull us farther from home.
+      const patch = kind && lastHarvest?.space === dimension() && now < lastHarvest.until &&
+        matchesBlockFamily(lastHarvest.kind, kind) && flat(from, lastHarvest.at) <= 2 * USEFUL_BLOCK_RADIUS
+        ? lastHarvest.at : undefined;
+      for (const walk of LOOK.walks) for (let i = 0; i < LOOK.ways; i++) {
+        const angle = i * 2 * Math.PI / LOOK.ways;
+        const end = { x: from.x + Math.cos(angle) * walk, y: from.y, z: from.z + Math.sin(angle) * walk };
+        const novelty = been.reduce((n, c) => Math.min(n, flat(c.spot, end) / ((c.led?.harm ?? 0) >= FEARED_CELL ? 2 : 1)), walk);
+        if (patch && leash) {
+          if (novelty < USEFUL_BLOCK_RADIUS) continue;
+          const effort = walk + flat(end, leash.home) + flat(end, patch);
+          consider(end, false, USEFUL_BLOCK_RADIUS / effort, i);
+        } else if (novelty >= LOOK.seenWithin) consider(end, false, novelty / (16 + walk), i);
+      }
+      return best;
     },
     counts: () => ({ ...counts }),
   };

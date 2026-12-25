@@ -10,6 +10,7 @@ const STEP_BLOCKS = 3;
  */
 export const stepToward = primitive({
   name: "step_toward",
+  effects: { inventory: "none" },
   description: "Take a few steps (up to 3 blocks) toward a target.",
   parts: ["legs", "head"],
   expects: ["moved"],

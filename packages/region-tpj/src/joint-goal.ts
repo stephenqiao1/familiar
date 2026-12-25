@@ -99,7 +99,7 @@ export function updateJointGoal(
   // Keep an unexpired joint goal while the partner stays within range.
   if (standing && now - standing.since <= leaseMs) {
     const partner = byName.get(standing.partner);
-    if (partner && partner.dist <= MAX_PARTNER_DIST) return standing;
+    if (partner && partner.trust >= TRUSTED && partner.dist <= MAX_PARTNER_DIST) return standing;
   }
 
   return null;

@@ -106,6 +106,7 @@ describe("frontopolar cortex in the full brain", () => {
       habits,
       selection: DEFAULT_SELECTION,
       skills,
+      check: (s, target) => s.canRun(null, target),
       deliberate: DEFAULT_FRONTOPOLAR.readers.habit,
     });
 

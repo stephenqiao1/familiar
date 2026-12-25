@@ -105,6 +105,7 @@ export function fakeBot(options: FakeOptions = {}) {
     setControlState: (k: string, down: boolean) => (down ? keys.add(k) : keys.delete(k)),
     getControlState: (k: string) => keys.has(k),
     clearControlStates: () => keys.clear(),
+    async waitForTicks() {},
     async look(yaw: number, pitch: number) {
       state.entity.yaw = yaw;
       state.entity.pitch = pitch;
@@ -197,7 +198,7 @@ export function fakeBot(options: FakeOptions = {}) {
       const recipe = options.recipes?.[TYPES[id]!];
       if (!recipe || (recipe.table && !table)) return [];
       const enough = Object.entries(recipe.uses).every(([name, n]) => (items.find((i) => i.name === name)?.count ?? 0) >= n);
-      return enough ? [{ result: TYPES[id]!, requiresTable: recipe.table ?? false, ...recipe }] : [];
+      return enough ? [{ result: TYPES[id]!, delta: Object.entries(recipe.uses).map(([name, n]) => ({ id: TYPES.indexOf(name), count: -n })), requiresTable: recipe.table ?? false, ...recipe }] : [];
     },
     async craft(recipe: { result: string; uses: Record<string, number>; makes: number }) {
       for (const [name, n] of Object.entries(recipe.uses)) take(items, TYPES.indexOf(name), n);

@@ -1,5 +1,7 @@
 import type { Bot } from "mineflayer";
 import type { Block } from "../mc-types.js";
+import { canSupplyDrop } from "../resolve-target.js";
+import { parseTarget } from "../target.js";
 import { isProtectedBlock } from "../protected.js";
 import { postureCheck } from "../posture/check.js";
 import { AHEAD, blockOf, reasonOf } from "./aim.js";
@@ -34,6 +36,7 @@ export async function doBreak(bot: Bot, block: Block, signal: AbortSignal): Prom
  */
 export const breakBlock = primitive({
   name: "break_block",
+  effects: { canSupply: (item, target) => canSupplyDrop(target ? parseTarget(target) : null, item) },
   description: "Break one block within reach (pos:x,y,z, nearest:<name>, dir:<direction> or ahead; default: ahead) with what is in hand.",
   parts: ["hands", "head"],
   expects: ["targetBlock=air"],

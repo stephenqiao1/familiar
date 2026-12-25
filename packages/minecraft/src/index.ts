@@ -1,3 +1,4 @@
+export { surveyApproach } from "./exploration.js";
 export { sleepFor } from "./abort.js";
 export { homeOf, type Base } from "./base.js";
 export { baseFileFor, DEFAULT_BASE_FILE, loadBase, loadPeerClaimedBeds, saveBase } from "./base-store.js";
@@ -20,7 +21,7 @@ export { installPosture, postureOf, type Fall, type PostureNotes, type Refusal }
 export { createSurfaces, INNATE_LOOSE, SIGHTINGS_TO_LEARN, setKnownSurfaces, type SurfaceCounts, type SurfaceKind } from "./posture/surfaces.js";
 export { connect } from "./connect.js";
 export { isPerson, RELATIONS, UNKNOWN_PERSON, type Relation } from "./encode/people.js";
-export { encodeState, NEARBY_CAP, SCHEMA_VERSION, type EncodeContext } from "./encode/encode-state.js";
+export { encodeObservation, encodeState, NEARBY_CAP, SCHEMA_VERSION, type EncodeContext } from "./encode/encode-state.js";
 export { isEnclosed, shelterCoverAt, shelterCoverOf } from "./encode/scan-enclosure.js";
 export {
   accessibleInventoryOf,
@@ -167,6 +168,7 @@ export type {
   MinecraftCtx,
   RememberedHuntingGround,
 } from "./skill-context.js";
+export { acquisition } from "./skills/harvest.js";
 export { isAlreadyAtGoToTarget } from "./skills/go-to.js";
 export { primitives } from "./primitives/index.js";
 export {
@@ -200,6 +202,9 @@ export {
   tidyBody,
   tinker,
 } from "./skills/index.js";
+export { countByName } from "./encode/encode-self.js";
+export { standingReserve, canSpend, setReserve, reserveNote, spendableStacks } from "./reserve.js";
+export { resourceName, matchesItemFamily, compatibleItem, carriedFamilyCount } from "./resources.js";
 export { parseTarget } from "./target.js";
 export { isBlockFamilyQuery, matchesBlockFamily, normalizeBasePlaceTarget, resolveTarget, type ResolvedTarget } from "./resolve-target.js";
 export { resolveAvailableBed, sleepProblem } from "./skills/sleep.js";

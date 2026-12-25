@@ -1,3 +1,5 @@
+import { createWorkspace } from "@familiar/core";
+import { fakeData, fakeState, inView } from "../../../packages/minecraft-brain/src/state.test-helper.js";
 import { DEFAULT_AMYGDALA } from "@familiar/region-amygdala";
 import { DEFAULT_CEREBELLUM } from "@familiar/region-cerebellum";
 import { DEFAULT_CORTEX } from "@familiar/neocortex";
@@ -8,16 +10,16 @@ import { DEFAULT_TPJ } from "@familiar/region-tpj";
 import { DEFAULT_LANGUAGE } from "@familiar/region-language";
 import { DEFAULT_SELECTION } from "@familiar/basal-ganglia";
 import { DEFAULT_THALAMUS } from "@familiar/region-thalamus";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DEFAULT_FOCUS, DEFAULT_NORADRENALINE, DEFAULT_OXYTOCIN, DEFAULT_PATIENCE, DEFAULT_PERSONALITY } from "@familiar/neuromodulators";
-import { DEFAULT_POSTURE } from "@familiar/minecraft";
-import { DEFAULT_DEFENCE, DEFAULT_LOCOMOTION, DEFAULT_MEDULLA, DEFAULT_REFLEXES } from "@familiar/minecraft-brain";
-import { DEFAULT_DRIVES } from "@familiar/region-hypothalamus";
-import { DEFAULT_AROUSAL, DEFAULT_BRAINSTEM, DEFAULT_COLLICULUS } from "@familiar/region-brainstem";
+import { createPain, DEFAULT_POSTURE } from "@familiar/minecraft";
+import { bornThreat, cheapDefence, describeSituation, DEFAULT_DEFENCE, DEFAULT_LOCOMOTION, DEFAULT_MEDULLA, DEFAULT_REFLEXES } from "@familiar/minecraft-brain";
+import { DEFAULT_DRIVES, targetNow } from "@familiar/region-hypothalamus";
+import { DEFAULT_AROUSAL, DEFAULT_BRAINSTEM, DEFAULT_COLLICULUS, depthOf, wakes } from "@familiar/region-brainstem";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { DEFAULT_MEMORY, loadBotConfig } from "./bot-config.js";
+import { DEFAULT_MEMORY, loadBotConfig, resolveBotConfig } from "./bot-config.js";
 
 const REST = { noradrenaline: DEFAULT_NORADRENALINE, focus: DEFAULT_FOCUS, brainstem: DEFAULT_BRAINSTEM, locomotion: DEFAULT_LOCOMOTION, reflexes: DEFAULT_REFLEXES, medulla: DEFAULT_MEDULLA, posture: DEFAULT_POSTURE, colliculus: DEFAULT_COLLICULUS, defence: DEFAULT_DEFENCE, arousal: DEFAULT_AROUSAL, drives: DEFAULT_DRIVES, thalamus: DEFAULT_THALAMUS, selection: DEFAULT_SELECTION, memory: DEFAULT_MEMORY, amygdala: DEFAULT_AMYGDALA, cerebellum: DEFAULT_CEREBELLUM, cortex: DEFAULT_CORTEX, insula: DEFAULT_INSULA, cingulate: DEFAULT_CINGULATE, frontopolar: DEFAULT_FRONTOPOLAR, oxytocin: DEFAULT_OXYTOCIN, tpj: DEFAULT_TPJ, language: DEFAULT_LANGUAGE };
 
@@ -232,5 +234,83 @@ describe("loadBotConfig", () => {
     });
     await expect(loadBotConfig("BadModule", file)).rejects.toThrow(/language\.wernicke must be a number from 0 to 1/);
     await expect(loadBotConfig("BadReader", file)).rejects.toThrow(/language\.readers\.planner must be a number from 0 to 1/);
+  });
+});
+
+describe("character traits", () => {
+  const shipped = join(import.meta.dirname, "../../../bots.json");
+  it("keeps every shipped profile equivalent to its old region settings and distinct from the others", async () => {
+    const legacy = {
+      Player: { cortex: { worth: 1, check: 1, stack: 1, situation: 1 } },
+      Brave: { brainstem: { bravery: 0.8 } },
+      Timid: { brainstem: { bravery: 0.2 } },
+      Naive: { reflexes: { innateHurts: ["lava", "fire", "soul_fire"] }, medulla: { innateBadFoods: [] },
+        posture: { innateLoose: [] }, defence: { learnThreats: 0 } },
+      Wary: {},
+      Blank: { defence: { innateThreats: [], innateNeverFight: [] } },
+      Sleeper: { arousal: { wakeThreshold: 0.9 } },
+      Plain: { drives: { body: 0, lookAhead: 0, targets: 0, learnTargets: 0, clock: 0, stress: 0, desperate: 0, unmet: 0, tellPlanner: 0 } },
+    };
+    expect(Object.keys(JSON.parse(await readFile(shipped, "utf8"))).sort()).toEqual(Object.keys(legacy).sort());
+    const profiles = [];
+    for (const [name, settings] of Object.entries(legacy)) {
+      const resolved = await loadBotConfig(name, shipped);
+      expect(resolved, name).toStrictEqual(resolveBotConfig(settings));
+      for (const other of profiles) expect(resolved).not.toEqual(other);
+      profiles.push(resolved);
+    }
+  });
+
+  it("uses the same threat assessment with either spelling and protects both characters at close range", async () => {
+    for (const [name, bravery] of [["Brave", 0.8], ["Timid", 0.2]] as const) {
+      for (const cfg of [await loadBotConfig(name, shipped), resolveBotConfig({ brainstem: { bravery } })]) {
+        const react = (dist: number) => cheapDefence(fakeData({ nearby: { mobs: [
+          { ...inView({ closing: 1 }), id: "entity:1", type: "husk", dist, hostile: true, reachable: true },
+        ] } }), { bravery: cfg.brainstem.bravery, strengths: cfg.defence }).choice.mode;
+        expect(react(8)).toBe(name === "Brave" ? "wary" : "flee");
+        expect(react(2)).toBe("flee");
+      }
+    }
+  });
+
+  it("preserves the other profiles' distinct responses to the same inputs", async () => {
+    const baseline = await loadBotConfig("Wary", shipped);
+    const store = createWorkspace();
+    store.update(fakeState({ nearby: { blocks: [{ id: "pos:0,63,2", type: "chest", dist: 2 }] } }), null);
+    const report = (detail: number) => describeSituation(store.viewFor("prefrontal"), [], undefined, [], "prefrontal", detail);
+    expect(report(baseline.cortex.situation)).not.toContain("pos:0,63,2");
+    expect(report((await loadBotConfig("Player", shipped)).cortex.situation)).toContain("pos:0,63,2");
+
+    const knowsCactus = (innate: string[]) => createPain({ innate }).knows("cactus");
+    expect(knowsCactus(baseline.reflexes.innateHurts)).toBe(true);
+    expect(knowsCactus((await loadBotConfig("Naive", shipped)).reflexes.innateHurts)).toBe(false);
+    expect(bornThreat(baseline.defence, "husk", true)).toBe(true);
+    expect(bornThreat((await loadBotConfig("Blank", shipped)).defence, "husk", true)).toBe(false);
+    expect(wakes(0.6, depthOf(0.1), baseline.arousal.wakeThreshold)).toBe(true);
+    expect(wakes(0.6, depthOf(0.1), (await loadBotConfig("Sleeper", shipped)).arousal.wakeThreshold)).toBe(false);
+    expect(targetNow(8, [1.5], 1, baseline.drives)).toBe(12);
+    expect(targetNow(8, [1.5], 1, (await loadBotConfig("Plain", shipped)).drives)).toBe(8);
+  });
+
+  it("combines traits once and lets explicit fields override only their own values", () => {
+    const traits = { bravery: 0.9, focus: 0.05, patience: 0.95, curiosity: 0, reflectivePlanning: true, adaptiveNeeds: false };
+    const raw = { traits, brainstem: { bravery: 0 }, cortex: { stack: 0.3 }, drives: { clock: 1 } };
+    const before = structuredClone(raw);
+    const config = resolveBotConfig(raw);
+    expect(config).toMatchObject({
+      brainstem: { bravery: 0 }, focus: { resting: 0.05 }, patience: { resting: 0.95 }, personality: { noveltyBonus: 0 },
+      cortex: { worth: 1, stack: 0.3 }, drives: { body: 0, clock: 1 },
+    });
+    expect(config).not.toHaveProperty("traits");
+    expect(raw).toEqual(before);
+    expect(resolveBotConfig({ traits: { hazardKnowledge: "standard", threatKnowledge: "standard",
+      adaptiveNeeds: true, reflectivePlanning: false } })).toEqual(resolveBotConfig({}));
+  });
+
+  it.each([null, [], "bold", { brave: 1 }, { bravery: "1" }, { focus: 0 }, { patience: 1 }, { curiosity: -1 },
+    { sleepDepth: 1.1 }, { reflectivePlanning: 1 }, { adaptiveNeeds: "false" },
+    { hazardKnowledge: "none" }, { threatKnowledge: false }])("rejects invalid traits %j with the bot name", async traits => {
+    await writeFile(file, JSON.stringify({ Bad: { traits, brainstem: { bravery: 0.7 } } }));
+    await expect(loadBotConfig("Bad", file)).rejects.toThrow(/bot "Bad": traits/);
   });
 });

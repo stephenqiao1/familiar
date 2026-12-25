@@ -1,0 +1,7 @@
+seed,build,firstDue,firstVote,firstReceived,logs,trigger,seconds,sender,helper,guest,dropped,confirmed,kept,damage,deaths,completed,deliveryVotes,competing,deliveryStarts,offers,resumed,harvestStarts,retargets,noGainRetargets,rejectedRetargets,failedReplacements,interruptedReplacements
+38209,alias,Helper,Helper,Helper,12,4,48.05,6,1,1,2,2,2,0.0,0,1,12,4,2,2,1,3,0,0,0,0,0
+38210,alias,Guest,Guest,Guest,8,4,,6,1,1,2,2,2,0.0,0,0,8,2,2,2,0,2,0,0,0,0,0
+38209,attention,Helper,Helper,Helper,12,1,44.834,6,1,1,2,2,2,0.0,0,1,9,2,2,2,1,3,0,0,0,0,0
+38210,attention,Guest,Guest,Guest,12,2,57.435,6,1,1,2,2,2,0.0,0,1,10,3,2,2,1,5,0,0,0,0,0
+38209,transition,Helper,Helper,Helper,12,4,53.868,6,1,1,2,2,2,0.0,0,1,8,2,2,2,1,3,0,0,0,0,0
+38210,transition,Guest,Guest,Guest,12,4,36.892,6,1,1,2,2,2,0.0,0,1,10,4,2,2,1,3,0,0,0,0,0

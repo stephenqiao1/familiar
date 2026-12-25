@@ -7,7 +7,7 @@ import { NO_SELECTION } from "@familiar/basal-ganglia";
 import { isDoing, type Candidate, type Skill, type State } from "@familiar/contracts";
 import { createWorkspace } from "@familiar/core";
 import { SCHEMA_VERSION, type MinecraftStateData } from "@familiar/minecraft";
-import { situationOf } from "@familiar/minecraft-brain";
+import { minecraftDataOf, situationOf } from "@familiar/minecraft-brain";
 import { createPersistence, createScorebook, DEFAULT_PATIENCE, DEFAULT_PERSONALITY, PATIENCE_SIGNAL } from "@familiar/neuromodulators";
 import { describe, expect, it } from "vitest";
 import { createArbiter, createOldArbiter } from "./brain.js";
@@ -183,4 +183,26 @@ describe("step one: the basal ganglia pick what the old arbiter picked", () => {
     expect([...seen].sort()).toEqual(["given-up", "hold-for-want", "learned-value", "restraint", "standing-choice", "stay"]);
     expect(urgent).toBeGreaterThan(20);
   });
+});
+
+it("lets ready material needs outweigh a weaker plan while preserving urgent actions", () => {
+  const persistence = createPersistence({ patience: () => 0.5, chanceOf: () => 0.5, strength: 1 });
+  const arbiter = createArbiter({ scorebook: createScorebook(), personality: DEFAULT_PERSONALITY,
+    patience: DEFAULT_PATIENCE, persistence, skills: [...skills, skill("harvest")], now: () => 1000,
+    selection: { ...NO_SELECTION, inHand: 1 } });
+  const store = createWorkspace(), ws = store.viewFor("arbiter");
+  const observation = state({}, 1);
+  const self = minecraftDataOf(observation)!.self;
+  self.demand = [{ item: "oak_log", count: 1 }];
+  store.update(observation, null);
+  const order: Candidate = { region: "obligation", layer: 1, urgency: 0.8, reason: "",
+    action: { skill: "harvest", target: "nearest:oak_log" } };
+  const trip: Candidate = { region: "motor", layer: 1, urgency: 0.7, reason: "", action: { skill: "go_to" } };
+  expect(arbiter.pick([trip, order], ws)?.region).toBe("obligation");
+  const trace = arbiter.trace!() as { candidates: { region: string; terms: { term: string }[] }[] };
+  expect(trace.candidates.find(c => c.region === "motor")?.terms.map(t => t.term)).toContain("in-hand");
+  expect(arbiter.pick([{ ...trip, urgency: 1 }, order], ws)?.region).toBe("motor");
+  self.inventory.oak_log = 1;
+  store.update(observation, null);
+  expect(arbiter.pick([trip, order], ws)?.region).toBe("motor");
 });

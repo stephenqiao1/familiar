@@ -2,6 +2,8 @@ import type { Lack, Skill } from "@familiar/contracts";
 import type { Bot } from "mineflayer";
 import { Vec3 } from "vec3";
 import { sleepFor } from "../abort.js";
+import { compatibleItem, matchesItemFamily } from "../resources.js";
+import { spendableInventory, spendableStacks } from "../reserve.js";
 import { countByName } from "../encode/encode-self.js";
 import { posId } from "../encode/scan-blocks.js";
 import { isHearth, isWorkstation } from "../encode/scan-useful-blocks.js";
@@ -10,7 +12,7 @@ import type { Block } from "../mc-types.js";
 import { findPlacementSpot } from "../placement.js";
 import { REACH } from "../primitives/aim.js";
 import { doClose } from "../primitives/close.js";
-import { doCraft } from "../primitives/craft.js";
+import { availableRecipe, doCraft } from "../primitives/craft.js";
 import { doMoveItem } from "../primitives/move-item.js";
 import { doOpen } from "../primitives/open.js";
 import { doPlaceNearby } from "../primitives/place-block.js";
@@ -243,7 +245,7 @@ function planFromRecipeBook(
   const targetRec = book.get(itemName);
   if (!targetRec) return null;
 
-  const pocketInv = countByName(bot.inventory.items());
+  const pocketInv = spendableInventory(bot);
   const startInv: Record<string, number> = { ...pocketInv };
   if (extraInv) {
     for (const [k, c] of Object.entries(extraInv)) {
@@ -421,7 +423,7 @@ export function planCraftItem(bot: Bot, itemName: string, recipes?: RecipeBook):
   if (!entry) return null;
 
   // 1. Directly craftable right now in 2x2 inventory grid.
-  if (bot.recipesFor(entry.id, null, 1, null).length > 0) {
+  if (availableRecipe(bot, entry.id, null)) {
     return { targetName: itemName, targetId: entry.id, requiresTable: false, logConversions: [], stickBatches: 0, craftTableFirst: false };
   }
 
@@ -430,7 +432,7 @@ export function planCraftItem(bot: Bot, itemName: string, recipes?: RecipeBook):
   const canPlaceTable = findPlacementSpot(bot, false) !== null;
 
   // 2. Directly craftable right now at an existing or carried 3x3 crafting table.
-  if ((nearTable !== null || (carriedTables >= 1 && canPlaceTable)) && bot.recipesFor(entry.id, null, 1, true).length > 0) {
+  if ((nearTable !== null || (carriedTables >= 1 && canPlaceTable)) && availableRecipe(bot, entry.id, true)) {
     return { targetName: itemName, targetId: entry.id, requiresTable: true, logConversions: [], stickBatches: 0, craftTableFirst: false };
   }
 
@@ -460,7 +462,7 @@ export function planCraftItem(bot: Bot, itemName: string, recipes?: RecipeBook):
   };
 
   const rawLogs: { logName: string; plankName: string | null; count: number }[] = [];
-  for (const item of bot.inventory.items()) {
+  for (const item of spendableStacks(bot)) {
     if (item.name.endsWith("_planks")) {
       ensureSpecies(item.name).planks += item.count;
       continue;
@@ -481,7 +483,7 @@ export function planCraftItem(bot: Bot, itemName: string, recipes?: RecipeBook):
   for (const l of rawLogs) {
     if (l.count <= 0 || !l.plankName) continue;
     const plankEntry = bot.registry?.itemsByName?.[l.plankName];
-    if (!plankEntry || bot.recipesFor(plankEntry.id, null, 1, null).length === 0) continue;
+    if (!plankEntry || !availableRecipe(bot, plankEntry.id, null)) continue;
     ensureSpecies(l.plankName).convertibleLogs.push({ logName: l.logName, count: l.count });
   }
 
@@ -510,7 +512,7 @@ export function planCraftItem(bot: Bot, itemName: string, recipes?: RecipeBook):
     if (!canPlaceTable || !tableEntry || !botKnowsRecipe(bot, tableEntry.id, false)) return null;
     const hadNoConversions = logConversions.length === 0;
     if (!consumePlanks(4)) return null;
-    if (hadNoConversions && logConversions.length === 0 && bot.recipesFor(tableEntry.id, null, 1, null).length === 0) return null;
+    if (hadNoConversions && logConversions.length === 0 && !availableRecipe(bot, tableEntry.id, null)) return null;
     craftTableFirst = true;
   }
 
@@ -524,12 +526,12 @@ export function planCraftItem(bot: Bot, itemName: string, recipes?: RecipeBook):
     for (let i = 0; i < stickBatches; i++) {
       if (!consumePlanks(2)) return null;
     }
-    if (hadNoConversions && logConversions.length === 0 && bot.recipesFor(stickEntry.id, null, 1, null).length === 0) return null;
+    if (hadNoConversions && logConversions.length === 0 && !availableRecipe(bot, stickEntry.id, null)) return null;
   }
 
   if ((spec.planks ?? 0) > 0 && !consumePlanks(spec.planks!)) return null;
 
-  if (logConversions.length === 0 && stickBatches === 0 && bot.recipesFor(entry.id, null, 1, spec.requiresTable ? true : null).length === 0) {
+  if (logConversions.length === 0 && stickBatches === 0 && !availableRecipe(bot, entry.id, spec.requiresTable ? true : null)) {
     return null;
   }
 
@@ -547,7 +549,7 @@ function candidateNamesForTarget(bot: Bot, name: string): string[] {
   switch (name) {
     case "planks": {
       const names: string[] = [];
-      for (const item of bot.inventory.items()) {
+      for (const item of spendableStacks(bot)) {
         const plank = plankNameForLog(item.name);
         if (plank && !names.includes(plank)) names.push(plank);
       }
@@ -625,7 +627,7 @@ function chooseAutoCraftPlan(ctx: MinecraftCtx): CraftPlan | null {
 
   // 1. Goal wants that we can craft right now (using pockets or nearby workshop chests).
   for (const want of ctx.wants()) {
-    if (carriedCount(bot, want.item) >= want.count) continue;
+    if (carriedCount(bot, name => matchesItemFamily(name, want.item)) >= want.count) continue;
     for (const candidate of candidateNamesForTarget(bot, want.item)) {
       const plan = planCraftWithWorkshop(ctx, candidate);
       if (plan) return plan;
@@ -779,7 +781,7 @@ async function craftOnce2x2(bot: Bot, itemName: string, signal: AbortSignal): Pr
   if (!entry) throw new Error(`unknown item "${itemName}"`);
   for (let attempt = 0; attempt < 2; attempt++) {
     const before = carriedCount(bot, itemName);
-    const recipe = bot.recipesFor(entry.id, null, 1, null)[0];
+    const recipe = availableRecipe(bot, entry.id, null);
     if (!recipe) throw new Error(`missing 2x2 ingredients for "${itemName}"`);
     await watched(bot, "craft", {}, () => doCraft(bot, recipe, null), signal);
     if (carriedCount(bot, itemName) > before) return;
@@ -797,33 +799,59 @@ function craftLacks(ctx: MinecraftCtx, target: string | undefined): Lack[] {
   const wanted = isAutoPickTarget(target) ? null : parseItemNameTarget(target);
   const book = ctx.recipes;
   if (!wanted || !book || chooseCraftPlan(ctx, target) !== null) return [];
-  const inv = countByName(ctx.bot.inventory.items());
+  const inv = spendableInventory(ctx.bot);
   const lacking = new Map<string, Lack>();
-  const visit = (name: string, depth: number): void => {
-    const rec = book.get(name);
-    if (!rec) return;
-    if (rec.size === 3 && !nearestPerceivedTable(ctx.bot, TABLE_SCAN_RADIUS) && (inv.crafting_table ?? 0) === 0 && name !== "crafting_table") {
-      if (book.has("crafting_table") && depth < 4) visit("crafting_table", depth + 1);
-      else lacking.set("crafting_table", { item: "crafting_table", count: 1, have: 0 });
+  const recipes = book.list();
+  const need = (mat: string, output: string, count: number, depth: number) => {
+    let left = count;
+    for (const [item, held] of Object.entries(inv)) {
+      if (!held || !isInterchangeableIngredient(mat, output, item)) continue;
+      const used = Math.min(left, held);
+      inv[item] = held - used;
+      left -= used;
+      if (!left) return;
     }
-    for (const [mat, needed] of Object.entries(rec.ingredients)) {
-      const have = Object.entries(inv).reduce((sum, [k, c]) => (c > 0 && isInterchangeableIngredient(mat, rec.output, k) ? sum + c : sum), 0);
-      if (have >= needed) continue;
-      const makes = depth < 4 ? book.list().find((r) => r.output !== name && isInterchangeableIngredient(mat, rec.output, r.output)) : undefined;
-      if (makes) visit(makes.output, depth + 1);
-      else if (!lacking.has(mat)) lacking.set(mat, { item: mat, count: needed, have });
+    const makes = depth < 4 && recipes.find(r => r.size === 2 && r.output !== output && isInterchangeableIngredient(mat, output, r.output));
+    if (makes && makes.makes > 0) {
+      const batches = Math.ceil(left / makes.makes);
+      for (const [ingredient, n] of Object.entries(makes.ingredients)) need(ingredient, makes.output, n * batches, depth + 1);
+      inv[makes.output] = (inv[makes.output] ?? 0) + batches * makes.makes - left;
+    } else {
+      const prior = lacking.get(mat);
+      lacking.set(mat, { item: mat, count: (prior?.count ?? 0) + count, have: (prior?.have ?? 0) + count - left });
     }
   };
-  visit(wanted, 0);
+  const rec = book.get(wanted);
+  if (!rec) return [];
+  if (rec.size === 3 && !nearestPerceivedTable(ctx.bot, TABLE_SCAN_RADIUS) && wanted !== "crafting_table") {
+    need("crafting_table", wanted, 1, 0);
+  }
+  for (const [mat, n] of Object.entries(rec.ingredients)) need(mat, rec.output, n, 0);
   return [...lacking.values()];
 }
 
 /** Crafts something the bot has discovered the recipe for, handling the recipes that make its ingredients and crafting_table placement automatically. */
 export const craftItem: Skill<MinecraftCtx> = {
   name: "craft_item",
+  effects: {
+    inventory: "both",
+    canSupply(item, target) {
+      const result = isAutoPickTarget(target) ? null : parseItemNameTarget(target);
+      return result ? compatibleItem(result, item) : undefined;
+    },
+  },
   description: "Craft something you have discovered the recipe for (item:<name>, or auto-pick the best craftable upgrade; makes the ingredients it has recipes for, and uses or places a crafting_table automatically).",
   parts: ["legs", "hands", "head"],
   demanding: true,
+
+  // The ingredients can leave inventory a tick before the output arrives.
+  // Describe an explicit product without trying to start a second batch.
+  work(ctx, target) {
+    const item = isAutoPickTarget(target) ? null : parseItemNameTarget(target);
+    if (!item) return null;
+    return { subject: "item:" + item, effect: "produce", item, distance: () => 0,
+      valid: () => ctx.shortage?.(item, true) !== 0 };
+  },
 
   canRun(ctx, target) {
     return chooseCraftPlan(ctx, target) !== null;
@@ -945,7 +973,7 @@ export const craftItem: Skill<MinecraftCtx> = {
       if (plan.fromBook && ctx.recipes) {
         const targetRec = ctx.recipes.get(plan.targetName);
         if (!targetRec) return { status: "failed", reason: `recipe for "${plan.targetName}" not yet discovered` };
-        const gridToCraft = plan.finalGrid ?? instantiateRecipeGrid(targetRec, countByName(bot.inventory.items())) ?? targetRec.grid;
+        const gridToCraft = plan.finalGrid ?? instantiateRecipeGrid(targetRec, spendableInventory(bot)) ?? targetRec.grid;
         const ok = await watched(
           bot,
           "craft",
@@ -959,7 +987,7 @@ export const craftItem: Skill<MinecraftCtx> = {
           : { status: "failed", reason: `could not craft "${plan.targetName}" from discovered layout` };
       }
 
-      const recipe = bot.recipesFor(plan.targetId, null, 1, plan.requiresTable ? tableBlock : null)[0];
+      const recipe = availableRecipe(bot, plan.targetId, plan.requiresTable ? tableBlock : null);
       if (!recipe) {
         return { status: "failed", reason: `no recipe ready for "${plan.targetName}"` };
       }

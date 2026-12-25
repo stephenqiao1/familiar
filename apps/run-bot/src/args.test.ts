@@ -17,6 +17,7 @@ describe("parseCommand", () => {
   });
 
   it("picks the decision engine and planner", () => {
+    expect(parseCommand(["--engine", "local", "--planner", "openai"])).toMatchObject({ kind: "loop", brain: { engine: "local", planner: "openai" } });
     expect(parseCommand(["--engine", "jev", "--planner", "claude"])).toMatchObject({ kind: "loop", brain: { engine: "jev", planner: "claude" } });
     expect(parseCommand(["--engine", "jev", "--planner", "openai"])).toMatchObject({ kind: "loop", brain: { engine: "jev", planner: "openai" } });
     expect(() => parseCommand(["--engine", "gpt"])).toThrow(/Unknown --engine/);

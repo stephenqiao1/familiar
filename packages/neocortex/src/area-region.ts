@@ -25,6 +25,7 @@ export function areaRegions(area: Area, ladder: readonly string[]): Region[] {
     name,
     layer,
     everyMs: area.everyMs,
+    ...(area.inputs ? { inputs: (ws: Workspace) => area.inputs!(ws, feedbackFor(ws, name, ladder)) } : {}),
     ...(area.timeoutMs === undefined ? {} : { timeoutMs: area.timeoutMs }),
     ...(area.dueNow ? { dueNow: (ws) => area.dueNow!(ws) } : {}),
     async run(ws, signal) {
@@ -41,6 +42,7 @@ export function areaRegions(area: Area, ladder: readonly string[]): Region[] {
     name: `${name}${HOLD}`,
     layer,
     everyMs: 0,
+    ...(area.holdInputs ? { inputs: area.holdInputs } : {}),
     run(ws) {
       const said = write(ws, area.hold!(ws), ws.cortex[name]?.up ?? null);
       return { proposals: [], trace: { ports: { ask: said.ask, down: said.feedback } } };

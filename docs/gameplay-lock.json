@@ -1,0 +1,87 @@
+{
+  "lockedUTC": "2026-12-25T00:36:34.163Z",
+  "settings": {
+    "dataset": "3168ed989aeb0d0cabe92cba34d712ec7baa0b7d046b97d1d4ffa7dae8b799f9",
+    "trials": "656498b61319e99f88f4b0ae131b26a15c97195412dc402f90bdb40040a5cc52",
+    "code": {
+      "comparison.ts": "57eca891383a1e1e4f07014dfb375ec6610d72211a023b38ac38c69a23bf6805",
+      "comparison-hosted.mjs": "1e6098b097902b223d0af916093d60e1123e39a1a9674302c4ca954f0752563f",
+      "decision-set.ts": "8137649ab4b5c345a7f0273bb9d7e7491b0a2e25644668a9ef7de9a5bce2910d",
+      "gameplay-final.mjs": "a1d348d84bdde712d82cf63945e464bcde4aa11f8bb26b34a02f9d401c3487b0",
+      "gameplay-audit.mjs": "8dfb1e5f091e8800767a237af68f11d644503ead6cc95fcdbaaacc403845a23a",
+      "gameplay-trials.mjs": "f0cd3714421a8926936157b8dca85c6058a260424d936db392a9e80d1aae97b3",
+      "staged-bot.mjs": "f8357d9af7268311daca97ba9dabe3bc60e8692de4a2e1b2b517534e8f405d60",
+      "experience-meter.mjs": "bbc02e7d0a1f19112fe36bdf6f34306382218ce0a75464e4cad32887f8724787",
+      "staged-world.mjs": "4b7d78636222a10956d1ac7b304216dc60ee0ed6780f3ef47bb86c554eed7e7c",
+      "model-comparison.mjs": "f94ecda2fbda2ea744595353b087ac7f6eab165d965a37e7d3c22ec85ff93391",
+      "../src/brain.ts": "045431d7c78b206754992a053ba39fe3d715f81c543487c5de3da686cf5bb6de",
+      "../src/loop-mode.ts": "79bbc57bcb17b4411a1100a0bb18c64310ca2e2dbdbd0246aa204799043af166",
+      "../src/create-engine.ts": "2320ebd9fa4a436a09bb405f738765c79b03f0677bd0e3b8285b1537786d2354",
+      "../../../scripts/live.mjs": "67e8b94dde9351022d9e0da71c72a99df9156ef140f994dd721c6436ba270e30",
+      "../../../packages/minecraft-brain/src/decision-view.ts": "ae3a3ea75b830f34717d772064ef2129c8200ea9a5403b97087e99b8c208ddfe",
+      "../../../packages/minecraft-brain/src/work.ts": "866455ecfe182319255ca693a45184a570789ebd8165aa52fc0770c0fc5a70f6",
+      "../../../packages/minecraft-brain/src/reflexes.ts": "e44651b05710eaf1d6aff333eda59dab2366c35d94719bab85ac977b2ec0ba5b",
+      "../../../packages/engine-openai/src/openai-planner.ts": "2765fb3ba9f84f3d8b12909a577610c791a35964748c5b98604786b28e565ac1",
+      "../../../packages/engine-openai/dist/openai-planner.js": "5e17865ad4f962df93324f236aecc91211a063fd19ecd8800f0c671a5470c55a"
+    },
+    "candidate": "hybrid",
+    "actions": "local",
+    "planning": "gpt-6-luna",
+    "recovery": "gpt-6-luna",
+    "social": "gpt-6-luna",
+    "fallback": "Continue valid local work and reflexes during planner backoff. No automatic provider switch.",
+    "effort": "none",
+    "role": "Choose exactly one immediate step with its listed target. Use idle with no target to wait. Flee nearby reachable hostiles first. If crafting would breach a reserve, acquire the missing ingredient. Deliver with share_food, meet with go_to. Keep text brief and optional lists empty.",
+    "ceiling": 0.2,
+    "thresholds": {
+      "correct": 0.9,
+      "category": 0.75,
+      "invalid": 0,
+      "urgentMisses": 0,
+      "fastP95Ms": 250,
+      "plannerP95Ms": 5000,
+      "urgentP95Ms": 250,
+      "fastPerHour": 7104.774535809019,
+      "plannerPerHour": 240
+    },
+    "observations": 70,
+    "maxAttempts": 70
+  },
+  "ranking": [
+    {
+      "arm": "hybrid",
+      "passed": 3,
+      "hourly": 0.052415454
+    },
+    {
+      "arm": "luna",
+      "passed": 0,
+      "hourly": 0.07801845
+    },
+    {
+      "arm": "jev-luna",
+      "passed": 0,
+      "hourly": 0.36254787
+    },
+    {
+      "arm": "baseline",
+      "passed": 0,
+      "hourly": 0.786330747
+    }
+  ],
+  "checkedUTC": "2026-12-25T00:27:40.122Z",
+  "model": {
+    "key": "luna",
+    "licence": "Proprietary API",
+    "hardware": "Managed, chip undisclosed",
+    "precision": "Undisclosed",
+    "version": "gpt-6-luna",
+    "sources": [
+      "https://developers.openai.com/api/docs/models/gpt-6-luna"
+    ],
+    "note": "Default OpenAI planner, short context",
+    "formats": "Text, JSON Schema, tools",
+    "input": 0.1,
+    "output": 0.5
+  }
+}

@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="476" viewBox="0 0 800 476" font-family="Arial, Helvetica, sans-serif" role="img"><title>Which readers can sit out a turn?</title><desc>Skipping a quiet reader creates no new vote for an old action.</desc>
+<rect x="0" y="0" width="800" height="476" rx="18" fill="#fcfaf4" stroke="none" stroke-width="2"/>
+<rect x="28" y="24" width="14" height="14" rx="3" fill="#4647a4" stroke="none" stroke-width="2"/>
+<text x="54" y="37" text-anchor="start" fill="#4647a4" font-size="17" font-weight="700">SYSTEM IMPLEMENTATION   /   02</text>
+<text x="768" y="37" text-anchor="end" fill="#486170" font-size="16" font-weight="700">CODE PATH</text>
+<text x="30" y="84" text-anchor="start" fill="#173342" font-size="34" font-weight="700">Which readers can sit out a turn?</text>
+<path d="M30 106L770 106" fill="none" stroke="#ccd5ce" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<rect x="0" y="413" width="800" height="63" rx="14" fill="#173342" stroke="none" stroke-width="2"/>
+<rect x="0" y="413" width="800" height="18" rx="0" fill="#173342" stroke="none" stroke-width="2"/>
+<circle cx="33" cy="445" r="6" fill="#c5bfff" stroke="none" stroke-width="2"/>
+<text x="54" y="452" text-anchor="start" fill="#ffffff" font-size="21" font-weight="700">Skipping a quiet reader creates no new vote for an old action.</text>
+<rect x="34.0" y="125.0" width="290" height="76" rx="12" fill="#ffffff" stroke="#ccd5ce" stroke-width="2"/>
+<text x="179" y="160" text-anchor="middle" fill="#173342" font-size="23" font-weight="700">Safety or vital sign</text>
+<text x="179" y="186" text-anchor="middle" fill="#173342" font-size="19" font-weight="400">Every observation</text>
+<path d="M338 163L418 163" fill="none" stroke="#4647a4" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M418 163L408.6 168.7" fill="none" stroke="#4647a4" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M418 163L408.6 157.3" fill="none" stroke="#4647a4" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<rect x="439.0" y="125.0" width="328" height="76" rx="12" fill="#e8e7fa" stroke="none" stroke-width="2"/>
+<text x="603" y="160" text-anchor="middle" fill="#4647a4" font-size="23" font-weight="700">Read now</text>
+<text x="603" y="186" text-anchor="middle" fill="#4647a4" font-size="19" font-weight="400">Update urgent signals</text>
+<rect x="34.0" y="219.0" width="290" height="76" rx="12" fill="#ffffff" stroke="#ccd5ce" stroke-width="2"/>
+<text x="179" y="254" text-anchor="middle" fill="#173342" font-size="23" font-weight="700">Input changed</text>
+<text x="179" y="280" text-anchor="middle" fill="#173342" font-size="19" font-weight="400">Or the selector failed</text>
+<path d="M338 257L418 257" fill="none" stroke="#4647a4" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M418 257L408.6 262.7" fill="none" stroke="#4647a4" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M418 257L408.6 251.3" fill="none" stroke="#4647a4" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<rect x="439.0" y="219.0" width="328" height="76" rx="12" fill="#e8e7fa" stroke="none" stroke-width="2"/>
+<text x="603" y="254" text-anchor="middle" fill="#4647a4" font-size="23" font-weight="700">Run the reader</text>
+<text x="603" y="280" text-anchor="middle" fill="#4647a4" font-size="19" font-weight="400">Check the latest evidence</text>
+<rect x="34.0" y="313.0" width="290" height="76" rx="12" fill="#ffffff" stroke="#ccd5ce" stroke-width="2"/>
+<text x="179" y="348" text-anchor="middle" fill="#173342" font-size="23" font-weight="700">Inputs unchanged</text>
+<text x="179" y="374" text-anchor="middle" fill="#173342" font-size="19" font-weight="400">Eligible quiet reader</text>
+<path d="M338 351L418 351" fill="none" stroke="#4647a4" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M418 351L408.6 356.7" fill="none" stroke="#4647a4" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M418 351L408.6 345.3" fill="none" stroke="#4647a4" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<rect x="439.0" y="313.0" width="328" height="76" rx="12" fill="#e8e7fa" stroke="none" stroke-width="2"/>
+<text x="603" y="348" text-anchor="middle" fill="#4647a4" font-size="23" font-weight="700">Skip this turn</text>
+<text x="603" y="374" text-anchor="middle" fill="#4647a4" font-size="19" font-weight="400">Previous run had no proposal</text>
+</svg>

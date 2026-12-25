@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="476" viewBox="0 0 800 476" font-family="Arial, Helvetica, sans-serif" role="img"><title>Keep the two histories separate</title><desc>Reusing a staged save could give a new community a head start.</desc>
+<rect x="0" y="0" width="800" height="476" rx="18" fill="#fcfaf4" stroke="none" stroke-width="2"/>
+<rect x="28" y="24" width="14" height="14" rx="3" fill="#4647a4" stroke="none" stroke-width="2"/>
+<text x="54" y="37" text-anchor="start" fill="#4647a4" font-size="17" font-weight="700">SYSTEM IMPLEMENTATION   /   07</text>
+<text x="768" y="37" text-anchor="end" fill="#486170" font-size="16" font-weight="700">CODE PATH</text>
+<text x="30" y="84" text-anchor="start" fill="#173342" font-size="34" font-weight="700">Keep the two histories separate</text>
+<path d="M30 106L770 106" fill="none" stroke="#ccd5ce" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<rect x="0" y="413" width="800" height="63" rx="14" fill="#173342" stroke="none" stroke-width="2"/>
+<rect x="0" y="413" width="800" height="18" rx="0" fill="#173342" stroke="none" stroke-width="2"/>
+<circle cx="33" cy="445" r="6" fill="#c5bfff" stroke="none" stroke-width="2"/>
+<text x="54" y="452" text-anchor="start" fill="#ffffff" font-size="21" font-weight="700">Reusing a staged save could give a new community a head start.</text>
+<text x="204" y="143" text-anchor="middle" fill="#08715f" font-size="17" font-weight="700">STAGED</text>
+<rect x="44.0" y="165.0" width="320" height="66" rx="12" fill="#ffffff" stroke="#ccd5ce" stroke-width="2"/>
+<text x="204" y="206" text-anchor="middle" fill="#173342" font-size="23" font-weight="700">Authored jobs available</text>
+<path d="M204 241L204 268" fill="none" stroke="#08715f" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M204 268L198.3 258.6" fill="none" stroke="#08715f" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M204 268L209.7 258.6" fill="none" stroke="#08715f" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<rect x="44.0" y="279.0" width="320" height="66" rx="12" fill="#d7efe5" stroke="none" stroke-width="2"/>
+<text x="204" y="320" text-anchor="middle" fill="#08715f" font-size="23" font-weight="700">data/&lt;name&gt;/</text>
+<text x="204" y="384" text-anchor="middle" fill="#486170" font-size="19" font-weight="400">Test a controlled task</text>
+<text x="596" y="143" text-anchor="middle" fill="#4647a4" font-size="17" font-weight="700">EMERGENT</text>
+<rect x="436.0" y="165.0" width="320" height="66" rx="12" fill="#ffffff" stroke="#ccd5ce" stroke-width="2"/>
+<text x="596" y="206" text-anchor="middle" fill="#173342" font-size="23" font-weight="700">Restricted starting skills</text>
+<path d="M596 241L596 268" fill="none" stroke="#4647a4" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M596 268L590.3 258.6" fill="none" stroke="#4647a4" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M596 268L601.7 258.6" fill="none" stroke="#4647a4" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<rect x="436.0" y="279.0" width="320" height="66" rx="12" fill="#e8e7fa" stroke="none" stroke-width="2"/>
+<text x="596" y="320" text-anchor="middle" fill="#4647a4" font-size="23" font-weight="700">data/.emergent/&lt;name&gt;/</text>
+<text x="596" y="384" text-anchor="middle" fill="#486170" font-size="19" font-weight="400">Study what spreads</text>
+<path d="M400 132L400 386" fill="none" stroke="#ccd5ce" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+</svg>

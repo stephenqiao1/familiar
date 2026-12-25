@@ -1,12 +1,12 @@
 import type { Vec3 } from "vec3";
 import type { EncodableBot } from "./encodable-bot.js";
-import { posId, scanBlocks } from "./scan-blocks.js";
+import { isBedBlockName } from "../bed-utils.js";
+import { posId, scanBlockGroups } from "./scan-blocks.js";
 import { DEFAULT_LIMIT } from "./scan-mobs.js";
 import type { Nearby } from "./state-data.js";
 
 /** How far off a useful block is sensed. */
 export const USEFUL_BLOCK_RADIUS = 16;
-const NEAR_STONE_RADIUS = 6;
 const MAX_LOGS = 3;
 const MAX_STONES = 2;
 const MAX_BEDS = 2;
@@ -72,7 +72,7 @@ export const isHearth = (name: string): boolean => HEARTHS.has(name);
 /** Whether a block is a crafting or smelting workstation. */
 export const isWorkstation = (name: string): boolean => WORKSTATIONS.has(name);
 /** Whether a block is a bed block. */
-export const isBedBlock = (name: string): boolean => name.endsWith("_bed");
+export const isBedBlock = isBedBlockName;
 /** Whether a block is an ore vein block. */
 export const isOre = (name: string): boolean => ORES.has(name);
 /** Whether a block is an unstripped tree log or Nether stem. */
@@ -100,41 +100,43 @@ const HORIZ_FACES = [
 
 const OPEN_TRUNK_NEIGHBOURS = new Set(["air", "cave_air", "short_grass", "tall_grass", "snow"]);
 
-/** The kinds of block the scan lists. */
-export const isUsefulBlock = (name: string): boolean =>
-  isContainer(name) ||
-  isHearth(name) ||
-  isWorkstation(name) ||
-  isBedBlock(name) ||
-  isOre(name) ||
-  isTreeLog(name) ||
-  isMineableStone(name) ||
-  isRipeCrop(name) ||
-  name === "bell";
-
 const isPriorityUseful = (name: string): boolean =>
   isContainer(name) || isHearth(name) || isWorkstation(name) || isBedBlock(name) || isOre(name) || isRipeCrop(name) || name === "bell";
 
-/**
- * Chests, lit campfires, workstations, beds, exposed ores, ripe crops, bells, plus quota-capped
- * accessible tree logs (at most 3) and exposed stone/cobblestone/gravel (at most 2) within 16 blocks.
- */
-export function scanUsefulBlocks(bot: EncodableBot, limit = DEFAULT_LIMIT): Nearby[] {
-  if (limit <= 0) return [];
-  const me = bot.entity.position;
-  const feetBelow = me.floored().offset(0, -1, 0);
+export const isUsefulBlock = (name: string): boolean => isPriorityUseful(name) || isTreeLog(name) || isMineableStone(name);
+
+export function usefulBlockQueries(bot: EncodableBot, limit: number) {
   const inv = bot.inventory?.items?.() ?? [];
   const hasPickaxe = inv.some((i) => i.name.endsWith("_pickaxe")) || Boolean(bot.heldItem?.name.endsWith("_pickaxe"));
   const cobbleCount = inv.reduce((s, i) => (i.name === "cobblestone" || i.name === "cobbled_deepslate" ? s + i.count : s), 0);
   const flintCount = inv.reduce((s, i) => (i.name === "flint" ? s + i.count : s), 0);
   const wantsStoneKind = (name: string): boolean =>
     name === "gravel" ? flintCount < 4 : (name === "stone" || name === "cobblestone") && hasPickaxe && cobbleCount < 24;
+  return {
+    priority: { test: isPriorityUseful, radius: USEFUL_BLOCK_RADIUS, limit: Math.max(64, limit * 8) },
+    logs: { test: isTreeLog, radius: USEFUL_BLOCK_RADIUS, limit: 128 },
+    stone: { test: wantsStoneKind, radius: USEFUL_BLOCK_RADIUS, limit: 128 },
+  };
+}
+
+/**
+ * Chests, lit campfires, workstations, beds, exposed ores, ripe crops, bells, plus quota-capped
+ * accessible tree logs (at most 3) and exposed stone/cobblestone/gravel (at most 2) within 16 blocks.
+ */
+export function scanUsefulBlocks(
+  bot: EncodableBot,
+  limit = DEFAULT_LIMIT,
+  hits?: { priority: Vec3[]; logs: Vec3[]; stone: Vec3[] },
+): Nearby[] {
+  if (limit <= 0) return [];
+  hits ??= scanBlockGroups(bot, usefulBlockQueries(bot, limit));
+  const me = bot.entity.position;
+  const feetBelow = me.floored().offset(0, -1, 0);
   const selected: { pos: Vec3; name: string; d: number }[] = [];
 
   // 1. Priority blocks (chests, hearths, workstations, beds, ores, ripe crops, bells) — never crowded out by abundant stone/trees.
   let beds = 0;
-  const coreCandidates = scanBlocks(bot, isPriorityUseful, USEFUL_BLOCK_RADIUS, Math.max(64, limit * 8));
-  for (const pos of coreCandidates) {
+  for (const pos of hits.priority) {
     const block = bot.blockAt(pos);
     if (!block) continue;
     const props = block.getProperties?.();
@@ -151,8 +153,7 @@ export function scanUsefulBlocks(bot: EncodableBot, limit = DEFAULT_LIMIT): Near
 
   // 2. Quota-capped accessible tree trunks (at most 3 nearest).
   let logs = 0;
-  const logCandidates = scanBlocks(bot, isTreeLog, USEFUL_BLOCK_RADIUS, 128);
-  for (const pos of logCandidates) {
+  for (const pos of hits.logs) {
     const block = bot.blockAt(pos);
     if (!block || !isTreeLog(block.name)) continue;
     if (!hasOpenHorizontalFace(bot, pos)) continue;
@@ -161,29 +162,13 @@ export function scanUsefulBlocks(bot: EncodableBot, limit = DEFAULT_LIMIT): Near
   }
 
   // 3. Quota-capped exposed stone/cobblestone/gravel (at most 2 nearest; stone requires a pickaxe, never under feet).
-  if (wantsStoneKind("stone") || wantsStoneKind("gravel")) {
-    let stones = 0;
-    const nearStone = scanBlocks(bot, wantsStoneKind, NEAR_STONE_RADIUS, 64);
-    for (const pos of nearStone) {
-      if (pos.equals(feetBelow)) continue;
-      const block = bot.blockAt(pos);
-      if (!block || !wantsStoneKind(block.name) || !hasExposedFace(bot, pos)) continue;
-      selected.push({ pos, name: block.name, d: pos.distanceTo(me) });
-      if (++stones >= MAX_STONES) break;
-    }
-    if (stones < MAX_STONES) {
-      const seenStone = new Set(selected.filter((s) => isMineableStone(s.name)).map((s) => posId(s.pos)));
-      const farStone = scanBlocks(bot, wantsStoneKind, USEFUL_BLOCK_RADIUS, 128);
-      for (const pos of farStone) {
-        if (pos.equals(feetBelow)) continue;
-        const id = posId(pos);
-        if (seenStone.has(id)) continue;
-        const block = bot.blockAt(pos);
-        if (!block || !wantsStoneKind(block.name) || !hasExposedFace(bot, pos)) continue;
-        selected.push({ pos, name: block.name, d: pos.distanceTo(me) });
-        if (++stones >= MAX_STONES) break;
-      }
-    }
+  let stones = 0;
+  for (const pos of hits.stone) {
+    if (pos.equals(feetBelow)) continue;
+    const block = bot.blockAt(pos);
+    if (!block || !isMineableStone(block.name) || !hasExposedFace(bot, pos)) continue;
+    selected.push({ pos, name: block.name, d: pos.distanceTo(me) });
+    if (++stones >= MAX_STONES) break;
   }
 
   return selected

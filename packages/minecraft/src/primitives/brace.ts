@@ -10,6 +10,7 @@ const holdMsOf = (m: number) => Math.round(HOLD_MS.from + (HOLD_MS.to - HOLD_MS.
 /** Stops moving and faces a point for a moment: the body's answer to a full startle. The bigger the startle, the longer the hold (250 to 500 ms). */
 export const brace = primitive({
   name: "brace",
+  effects: { inventory: "none" },
   description: "Stop moving and face a target (or just stop) for a moment.",
   parts: ["legs", "head"],
   expects: [],

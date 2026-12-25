@@ -1,0 +1,95 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="476" viewBox="0 0 800 476" font-family="Arial, Helvetica, sans-serif" role="img"><title>One worker message, three provider calls</title><desc>Sharing dispatch keeps the prompts and the charges separate.</desc>
+<rect x="0" y="0" width="800" height="476" rx="18" fill="#fcfaf4" stroke="none" stroke-width="2"/>
+<rect x="28" y="24" width="14" height="14" rx="3" fill="#4647a4" stroke="none" stroke-width="2"/>
+<text x="54" y="37" text-anchor="start" fill="#4647a4" font-size="17" font-weight="700">SYSTEM IMPLEMENTATION   /   09</text>
+<text x="768" y="37" text-anchor="end" fill="#486170" font-size="16" font-weight="700">EXAMPLE BATCH</text>
+<text x="30" y="84" text-anchor="start" fill="#173342" font-size="34" font-weight="700">One worker message, three provider calls</text>
+<path d="M30 106L770 106" fill="none" stroke="#ccd5ce" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<rect x="0" y="413" width="800" height="63" rx="14" fill="#173342" stroke="none" stroke-width="2"/>
+<rect x="0" y="413" width="800" height="18" rx="0" fill="#173342" stroke="none" stroke-width="2"/>
+<circle cx="33" cy="445" r="6" fill="#c5bfff" stroke="none" stroke-width="2"/>
+<text x="54" y="452" text-anchor="start" fill="#ffffff" font-size="21" font-weight="700">Sharing dispatch keeps the prompts and the charges separate.</text>
+<text x="143" y="147" text-anchor="middle" fill="#486170" font-size="17" font-weight="700">CHARACTERS</text>
+<text x="401" y="147" text-anchor="middle" fill="#486170" font-size="17" font-weight="700">WORKER</text>
+<text x="655" y="147" text-anchor="middle" fill="#486170" font-size="17" font-weight="700">PROVIDER</text>
+<rect x="303" y="174" width="194" height="192" rx="15" fill="#e8e7fa" stroke="none" stroke-width="2"/>
+<g transform="translate(106 205) scale(0.86)">
+<rect x="-13" y="11" width="10" height="18" rx="0" fill="#173342" stroke="none" stroke-width="2"/>
+<rect x="3" y="11" width="10" height="18" rx="0" fill="#173342" stroke="none" stroke-width="2"/>
+<rect x="-20" y="-8" width="40" height="20" rx="0" fill="#08715f" stroke="none" stroke-width="2"/>
+<rect x="-13" y="-11" width="26" height="28" rx="0" fill="#08715f" stroke="none" stroke-width="2"/>
+<rect x="-20" y="5" width="6" height="8" rx="0" fill="#edba8b" stroke="none" stroke-width="2"/>
+<rect x="14" y="5" width="6" height="8" rx="0" fill="#edba8b" stroke="none" stroke-width="2"/>
+<rect x="-14" y="-34" width="28" height="26" rx="0" fill="#efc398" stroke="none" stroke-width="2"/>
+<rect x="-14" y="-35" width="28" height="8" rx="0" fill="#173342" stroke="none" stroke-width="2"/>
+<rect x="-14" y="-30" width="5" height="10" rx="0" fill="#173342" stroke="none" stroke-width="2"/>
+<rect x="9" y="-30" width="5" height="10" rx="0" fill="#173342" stroke="none" stroke-width="2"/>
+<rect x="-7" y="-22" width="4" height="5" rx="0" fill="#173342" stroke="none" stroke-width="2"/>
+<rect x="3" y="-22" width="4" height="5" rx="0" fill="#173342" stroke="none" stroke-width="2"/>
+<rect x="-4" y="-14" width="8" height="2" rx="0" fill="#ac4123" stroke="none" stroke-width="2"/>
+</g>
+<text x="158" y="212" text-anchor="middle" fill="#08715f" font-size="21" font-weight="700">A</text>
+<path d="M194 205L288 205" fill="none" stroke="#08715f" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M288 205L278.6 210.7" fill="none" stroke="#08715f" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M288 205L278.6 199.3" fill="none" stroke="#08715f" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M512 205L574 205" fill="none" stroke="#08715f" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M574 205L564.6 210.7" fill="none" stroke="#08715f" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M574 205L564.6 199.3" fill="none" stroke="#08715f" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<rect x="319" y="183" width="162" height="44" rx="7" fill="#ffffff" stroke="none" stroke-width="2"/>
+<text x="400" y="212" text-anchor="middle" fill="#08715f" font-size="20" font-weight="700">Prompt A</text>
+<rect x="588" y="183" width="148" height="44" rx="7" fill="#08715f" stroke="none" stroke-width="2"/>
+<text x="662" y="212" text-anchor="middle" fill="#ffffff" font-size="20" font-weight="700">Request 1</text>
+<g transform="translate(106 270) scale(0.86)">
+<rect x="-13" y="11" width="10" height="18" rx="0" fill="#173342" stroke="none" stroke-width="2"/>
+<rect x="3" y="11" width="10" height="18" rx="0" fill="#173342" stroke="none" stroke-width="2"/>
+<rect x="-20" y="-8" width="40" height="20" rx="0" fill="#4647a4" stroke="none" stroke-width="2"/>
+<rect x="-13" y="-11" width="26" height="28" rx="0" fill="#4647a4" stroke="none" stroke-width="2"/>
+<rect x="-20" y="5" width="6" height="8" rx="0" fill="#edba8b" stroke="none" stroke-width="2"/>
+<rect x="14" y="5" width="6" height="8" rx="0" fill="#edba8b" stroke="none" stroke-width="2"/>
+<rect x="-14" y="-34" width="28" height="26" rx="0" fill="#efc398" stroke="none" stroke-width="2"/>
+<rect x="-14" y="-35" width="28" height="8" rx="0" fill="#173342" stroke="none" stroke-width="2"/>
+<rect x="-14" y="-30" width="5" height="10" rx="0" fill="#173342" stroke="none" stroke-width="2"/>
+<rect x="9" y="-30" width="5" height="10" rx="0" fill="#173342" stroke="none" stroke-width="2"/>
+<rect x="-7" y="-22" width="4" height="5" rx="0" fill="#173342" stroke="none" stroke-width="2"/>
+<rect x="3" y="-22" width="4" height="5" rx="0" fill="#173342" stroke="none" stroke-width="2"/>
+<rect x="-4" y="-14" width="8" height="2" rx="0" fill="#ac4123" stroke="none" stroke-width="2"/>
+</g>
+<text x="158" y="277" text-anchor="middle" fill="#4647a4" font-size="21" font-weight="700">B</text>
+<path d="M194 270L288 270" fill="none" stroke="#4647a4" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M288 270L278.6 275.7" fill="none" stroke="#4647a4" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M288 270L278.6 264.3" fill="none" stroke="#4647a4" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M512 270L574 270" fill="none" stroke="#4647a4" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M574 270L564.6 275.7" fill="none" stroke="#4647a4" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M574 270L564.6 264.3" fill="none" stroke="#4647a4" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<rect x="319" y="248" width="162" height="44" rx="7" fill="#ffffff" stroke="none" stroke-width="2"/>
+<text x="400" y="277" text-anchor="middle" fill="#4647a4" font-size="20" font-weight="700">Prompt B</text>
+<rect x="588" y="248" width="148" height="44" rx="7" fill="#4647a4" stroke="none" stroke-width="2"/>
+<text x="662" y="277" text-anchor="middle" fill="#ffffff" font-size="20" font-weight="700">Request 2</text>
+<g transform="translate(106 335) scale(0.86)">
+<rect x="-13" y="11" width="10" height="18" rx="0" fill="#173342" stroke="none" stroke-width="2"/>
+<rect x="3" y="11" width="10" height="18" rx="0" fill="#173342" stroke="none" stroke-width="2"/>
+<rect x="-20" y="-8" width="40" height="20" rx="0" fill="#ac4123" stroke="none" stroke-width="2"/>
+<rect x="-13" y="-11" width="26" height="28" rx="0" fill="#ac4123" stroke="none" stroke-width="2"/>
+<rect x="-20" y="5" width="6" height="8" rx="0" fill="#edba8b" stroke="none" stroke-width="2"/>
+<rect x="14" y="5" width="6" height="8" rx="0" fill="#edba8b" stroke="none" stroke-width="2"/>
+<rect x="-14" y="-34" width="28" height="26" rx="0" fill="#efc398" stroke="none" stroke-width="2"/>
+<rect x="-14" y="-35" width="28" height="8" rx="0" fill="#173342" stroke="none" stroke-width="2"/>
+<rect x="-14" y="-30" width="5" height="10" rx="0" fill="#173342" stroke="none" stroke-width="2"/>
+<rect x="9" y="-30" width="5" height="10" rx="0" fill="#173342" stroke="none" stroke-width="2"/>
+<rect x="-7" y="-22" width="4" height="5" rx="0" fill="#173342" stroke="none" stroke-width="2"/>
+<rect x="3" y="-22" width="4" height="5" rx="0" fill="#173342" stroke="none" stroke-width="2"/>
+<rect x="-4" y="-14" width="8" height="2" rx="0" fill="#ac4123" stroke="none" stroke-width="2"/>
+</g>
+<text x="158" y="342" text-anchor="middle" fill="#ac4123" font-size="21" font-weight="700">C</text>
+<path d="M194 335L288 335" fill="none" stroke="#ac4123" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M288 335L278.6 340.7" fill="none" stroke="#ac4123" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M288 335L278.6 329.3" fill="none" stroke="#ac4123" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M512 335L574 335" fill="none" stroke="#ac4123" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M574 335L564.6 340.7" fill="none" stroke="#ac4123" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M574 335L564.6 329.3" fill="none" stroke="#ac4123" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<rect x="319" y="313" width="162" height="44" rx="7" fill="#ffffff" stroke="none" stroke-width="2"/>
+<text x="400" y="342" text-anchor="middle" fill="#ac4123" font-size="20" font-weight="700">Prompt C</text>
+<rect x="588" y="313" width="148" height="44" rx="7" fill="#ac4123" stroke="none" stroke-width="2"/>
+<text x="662" y="342" text-anchor="middle" fill="#ffffff" font-size="20" font-weight="700">Request 3</text>
+<text x="400" y="395" text-anchor="middle" fill="#4647a4" font-size="19" font-weight="700">One compatible batch</text>
+</svg>

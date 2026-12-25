@@ -1,0 +1,7 @@
+mode,skill,quiet,bypassed,approach,heard,responded,commit,delivery,picked,pending,miss
+skip,harvest,1,True,True,True,True,True,True,True,0,0
+shadow,harvest,1,False,True,True,True,True,True,True,0,0
+skip,collect_drops,1,True,True,True,True,True,True,True,0,0
+shadow,collect_drops,1,False,True,True,True,True,True,True,0,0
+skip,look_for,1,True,True,True,True,True,True,True,0,0
+shadow,look_for,1,False,True,True,True,True,True,True,0,0

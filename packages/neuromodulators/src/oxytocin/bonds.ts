@@ -58,7 +58,9 @@ export interface BondStore {
   /** Registers a displaced promise (`"later share flint"`, `"later gather ..."`). */
   recordPromise(commitment: Omit<CommitmentRecord, "id" | "status"> & { id?: string }): CommitmentRecord;
   /** Marks a matching pending promise from `promisor` as fulfilled (`"kept"`), boosting trust and logging a shareable verdict. */
-  fulfillPromise(promisor: string, topic: string | null, now: number): CommitmentRecord | null;
+  fulfillPromise(promisor: string, topic: string | null, now: number, recipient?: string, id?: string): CommitmentRecord | null;
+  /** Earliest pending deadline, including promises made by others. Infinity when clear. */
+  nextPromiseDueAt(): number;
   /** Checks all pending commitments past `dueAt`, marking overdue promises `"broken"` and penalizing the promisor's trust. */
   expirePromises(now: number): CommitmentRecord[];
   /** Applies third-party reputation/norm gossip (`"<subject> kept/broke word|rule"`) weighted by `trustOf(witness)`. */
@@ -66,7 +68,7 @@ export interface BondStore {
   /** Records a firsthand property/village norm violation (`"<violator> broke rule"`), creating a restitution obligation for `topic`. */
   recordRuleViolation(violator: string, topic: string, victim: string, now: number, windowMs?: number): CommitmentRecord;
   /** Marks a pending restitution obligation on `violator` fulfilled when `topic` is returned, restoring trust (`"restored_rule"`). */
-  fulfillRestitution(violator: string, topic: string | null, now: number): CommitmentRecord | null;
+  fulfillRestitution(violator: string, topic: string | null, now: number, recipient?: string, id?: string): CommitmentRecord | null;
   /** Updates trust in `informant` when firsthand exploration verifies or falsifies their displaced spatial claim. */
   recordEpistemicCheck(informant: string, verified: boolean, now: number): SavedBond;
   /** Pending commitments where `promisor === actorName` (`actorName` owes an unfulfilled obligation). */
@@ -215,18 +217,23 @@ export function createBondStore(
         dueAt: input.dueAt,
         status: "pending",
       };
-      const commitments = [...(cur.commitments ?? []).filter((c) => c.id !== id), rec].slice(-12);
+      // Keep the latest history plus every unsettled commitment, even after a long absence.
+      const commitments = [...(cur.commitments ?? []).filter((c) => c.id !== id), rec]
+        .filter((c, i, all) => c.status === "pending" || i >= all.length - 12);
       map.set(partner, { ...cur, commitments });
       return { ...rec };
     },
 
-    fulfillPromise(promisor, topic, now) {
+    fulfillPromise(promisor, topic, now, recipient, id) {
       const cur = map.get(promisor);
       if (!cur?.commitments) return null;
       const cleanTopic = topic?.toLowerCase() ?? null;
       const match = cur.commitments.find(
         (c) =>
           c.status === "pending" &&
+          !c.id.startsWith("restitution:") &&
+          (id === undefined || (c.id === id && c.dueAt >= now && c.topic === cleanTopic)) &&
+          (!recipient || c.promisee.toLowerCase() === recipient.toLowerCase()) &&
           c.promisor.toLowerCase() === promisor.toLowerCase() &&
           (cleanTopic === null || c.topic.includes(cleanTopic) || cleanTopic.includes(c.topic) || c.topic === "share"),
       );
@@ -237,20 +244,31 @@ export function createBondStore(
       return { ...match };
     },
 
+    nextPromiseDueAt() {
+      let due = Infinity;
+      for (const bond of map.values()) for (const c of bond.commitments ?? []) {
+        if (c.status === "pending") due = Math.min(due, c.dueAt);
+      }
+      return due;
+    },
+
     expirePromises(now) {
       const broken: CommitmentRecord[] = [];
       for (const [peer, bond] of map.entries()) {
         if (!bond.commitments) continue;
+        let penalties = 0;
         for (const c of bond.commitments) {
           if (c.status === "pending" && now > c.dueAt) {
             c.status = "broken";
             broken.push({ ...c });
             if (c.promisor.toLowerCase() === peer.toLowerCase()) {
-              this.recordAct(peer, "broke_word", now);
+              penalties++;
               verdicts.push({ subject: peer, verdict: "broke_word", at: now });
             }
           }
         }
+        // recordAct can replace the saved bond, so settle all its commitments first.
+        for (let i = 0; i < penalties; i++) this.recordAct(peer, "broke_word", now);
       }
       return broken;
     },
@@ -297,7 +315,7 @@ export function createBondStore(
       });
     },
 
-    fulfillRestitution(violator, topic, now) {
+    fulfillRestitution(violator, topic, now, recipient, id) {
       const matchedKey = [...map.keys()].find((k) => k.toLowerCase() === violator.toLowerCase()) ?? violator;
       const cur = map.get(matchedKey);
       if (!cur?.commitments) return null;
@@ -306,6 +324,8 @@ export function createBondStore(
         (c) =>
           c.status === "pending" &&
           c.id.startsWith("restitution:") &&
+          (id === undefined || (c.id === id && c.dueAt >= now && c.topic === cleanTopic)) &&
+          (!recipient || c.promisee.toLowerCase() === recipient.toLowerCase()) &&
           (cleanTopic === null || c.topic.includes(cleanTopic) || cleanTopic.includes(c.topic)),
       );
       if (!match) return null;

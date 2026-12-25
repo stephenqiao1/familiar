@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DecisionEngine, Plan, Planner, PlanRequest, Skill, State } from "@familiar/contracts";
-import { createWorkspace } from "@familiar/core";
+import { createChainSkill, createWorkspace } from "@familiar/core";
 import { createMemory } from "@familiar/memory";
 import { createChestMemory, depositItems, equipGear, goTo, idle, placeFixture, SCHEMA_VERSION, type MinecraftCtx } from "@familiar/minecraft";
 import {
@@ -22,7 +22,7 @@ import { DEFAULT_AROUSAL, DEFAULT_BRAINSTEM, DEFAULT_COLLICULUS } from "@familia
 import { DEFAULT_CINGULATE } from "@familiar/region-cingulate";
 import { DEFAULT_LANGUAGE } from "@familiar/region-language";
 import { DEFAULT_THALAMUS } from "@familiar/region-thalamus";
-import { checkSkillStepContract, createBrain } from "./brain.js";
+import { checkSkillStepContract, createArbiter, createBrain, createGoalStacking } from "./brain.js";
 
 function makeState(timestamp: number, over: Record<string, unknown> = {}): State {
   return {
@@ -95,6 +95,136 @@ function makeState(timestamp: number, over: Record<string, unknown> = {}): State
   };
 }
 
+const simpleSkill = (name: string, available = true): Skill<null> => ({
+  name, description: name, canRun: () => available, run: async () => ({ status: "done" }),
+});
+const grass = createChainSkill({
+  name: "gather_grass", description: "", doneWhen: "carrying 1 grass_block",
+  steps: [{ primitive: "harvest", target: "nearest:oak_leaves" }, { primitive: "harvest", target: "nearest:grass_block" }],
+}, [simpleSkill("harvest")]);
+
+describe("task commitment", () => {
+  const target = "pos:5,64,0";
+  function choose({ aim = target, lost = false, stuck = false, age = 400, changed = false, escape = false, skill = "harvest" } = {}) {
+    const store = createWorkspace();
+    const persistence = createPersistence({ patience: () => 0.5, chanceOf: () => 0.5, strength: 1 });
+    persistence.observe({ type: "started", skill, target, timestamp: 100 });
+    store.update(makeState(100 + age, { self: { locomotion: { stuck } } }), { skill, target, startedAt: 100 });
+    if (changed) store.viewFor("prefrontal").setGoal({ text: "help", steps: [], reason: "called" });
+    const arbiter = createArbiter({ scorebook: createScorebook(), personality: DEFAULT_PERSONALITY, patience: DEFAULT_PATIENCE,
+      skills: [simpleSkill("harvest", !lost), simpleSkill("go_to"), simpleSkill("surface")], ctx: null, persistence, now: () => 100 + age });
+    return arbiter.choose!([
+      { action: { skill, target }, region: "instinct", layer: 1, urgency: 0.2, reason: "continue" },
+      { action: { skill: "go_to", target: aim }, region: "acetylcholine", layer: 0, urgency: 0.6, reason: "spotted" },
+      ...(escape ? [{ action: { skill: "surface" }, region: "reflex", layer: 0, urgency: 1, reason: "low air" }] : []),
+    ], store.viewFor("arbiter")).winner?.action;
+  }
+
+  it("uses spare attention for a scan without discounting the last needed item", () => {
+    const store = createWorkspace();
+    store.update(makeState(1000, { self: { inventory: { spruce_log: 7 }, reserve: { item: "spruce_log", count: 8 } } }), null);
+    const pick = (incidental: true | undefined, working: boolean) => {
+      const arbiter = createArbiter({ scorebook: createScorebook(), personality: DEFAULT_PERSONALITY, patience: DEFAULT_PATIENCE,
+        skills: [simpleSkill("harvest"), { ...simpleSkill("look_at"), parts: ["head"] }], ctx: null });
+      return arbiter.choose!([
+        { action: { skill: "look_at", target: "pos:0,65,-8" }, region: "colliculus", layer: 0, urgency: 0.35, reason: "look", incidental },
+        ...(working ? [{ action: { skill: "harvest", target: "nearest:spruce_log" }, region: "obligation", layer: 1, urgency: 0.5, reason: "needed" }] : []),
+      ], store.viewFor("arbiter")).winner?.region;
+    };
+    expect(pick(true, true)).toBe("obligation");
+    expect(pick(true, false)).toBe("colliculus");
+    expect(pick(undefined, true)).toBe("colliculus");
+  });
+
+  it("removes only the redundant approach while a concrete harvest is viable", () => {
+    expect(choose()).toEqual({ skill: "harvest", target });
+    for (const opts of [{ aim: "pos:6,64,0" }, { lost: true }, { stuck: true }, { changed: true }, { age: 15_000 }]) {
+      expect(choose(opts)).toMatchObject({ skill: "go_to" });
+    }
+    expect(choose({ escape: true })).toEqual({ skill: "surface" });
+  });
+
+  it("lets a feasible pickup beat an ongoing search and same-resource cues without blocking other needs", () => {
+    const store = createWorkspace();
+    const ws = store.viewFor("arbiter");
+    const want = { item: "spruce_log", count: 4 };
+    const search = { skill: "look_for", target: "nearest:spruce_log" };
+    const collect = { skill: "collect_drops", target: "item:spruce_log" };
+    const persistence = createPersistence({ patience: () => 0.5, chanceOf: () => 0.5, strength: 1 });
+    persistence.observe({ type: "started", ...search, timestamp: 100 });
+    const pickup = { action: collect, region: "obligation", layer: 1, urgency: 0.75, reason: "pickup" };
+    const motor = { action: search, region: "motor", layer: 1, urgency: 0.69, reason: "search" };
+    const cue = { action: { skill: "go_to", target }, region: "acetylcholine", layer: 0, urgency: 0.9, reason: "cue" };
+    const observe = (kind: string, amount = 3, hazards: object[] = []) => store.update(makeState(500, {
+      self: { demand: [want], inventory: { spruce_log: amount } },
+      nearby: { blocks: [{ id: target, type: kind }], hazards },
+    }), { ...search, startedAt: 100 });
+    const pick = (available = true) => createArbiter({
+      scorebook: createScorebook(), personality: DEFAULT_PERSONALITY, patience: DEFAULT_PATIENCE,
+      skills: [simpleSkill("look_for"), simpleSkill("collect_drops", available), simpleSkill("go_to"), simpleSkill("surface")],
+      ctx: null, persistence, now: () => 500,
+    });
+    observe("spruce_log");
+    expect(pick().choose!([motor, pickup], ws).winner?.action).toEqual(collect);
+    expect(pick().choose!([motor, pickup, cue], ws).winner?.action).toEqual(collect);
+    expect(pick(false).choose!([motor, pickup], ws).winner?.action).toEqual(search);
+    expect(pick().choose!([motor, pickup, { ...cue, action: { skill: "surface" }, region: "reflex", urgency: 1 }], ws)
+      .winner?.action).toEqual({ skill: "surface" });
+    expect(pick().choose!([motor, pickup, { ...cue, action: { skill: "go_to", target: "player:Ada" } }], ws)
+      .winner?.action).toEqual({ skill: "go_to", target: "player:Ada" });
+    observe("oak_log");
+    expect(pick().choose!([cue, pickup], ws).winner?.action).toEqual(cue.action);
+    observe("spruce_log", 4);
+    expect(pick().choose!([cue, pickup], ws).winner?.action).toEqual(cue.action);
+    observe("spruce_log", 3, [{ type: "drop", dist: 1 }]);
+    expect(pick().choose!([cue, pickup], ws).winner?.action).toEqual(cue.action);
+  });
+
+  it("keeps a progressing named harvest through a passing cue, but releases it for danger, speech or lost demand", () => {
+    const harvest = { skill: "harvest", target: "nearest:spruce_log" };
+    const move = { skill: "go_to", target: "entity:44" };
+    const want = { item: "spruce_log", count: 4 };
+    const pick = (nearby = {}, count = 0, age = 400, cue = move) => {
+      const store = createWorkspace();
+      const persistence = createPersistence({ patience: () => 0.5, chanceOf: () => 0.5, strength: 1 });
+      const state = (time: number) => makeState(time, { self: { inventory: { spruce_log: count }, demand: [want] }, nearby });
+      store.update(state(50), null);
+      store.viewFor("prefrontal").setGoal({ text: "timber", reason: "", wants: [want], steps: [{ ...harvest, text: "cut" }] });
+      persistence.observe({ type: "started", ...harvest, timestamp: 100 });
+      store.update(state(100 + age), { ...harvest, startedAt: 100 });
+      const arbiter = createArbiter({ scorebook: createScorebook(), personality: DEFAULT_PERSONALITY, patience: DEFAULT_PATIENCE,
+        skills: [simpleSkill("harvest"), simpleSkill("go_to")], ctx: null, persistence, now: () => 100 + age });
+      return arbiter.choose!([
+        { action: harvest, region: "motor", layer: 1, urgency: 0.2, reason: "continue" },
+        { action: cue, region: "acetylcholine", layer: 0, urgency: 0.6, reason: "spotted" },
+      ], store.viewFor("arbiter")).winner?.action;
+    };
+    expect(pick()).toEqual(harvest);
+    const block = { ...move, target };
+    const cliff = { blocks: [{ id: target, type: "spruce_log" }], hazards: [{ type: "drop", dist: 4 }] };
+    expect(pick(cliff, 2, 400, block)).toEqual(harvest);
+    expect(pick(cliff, 2)).toEqual(move);
+    expect(pick({ ...cliff, hazards: [{ type: "drop", dist: 1 }] }, 2, 400, block)).toEqual(block);
+    expect(pick({ spoken: [{ text: "help" }] })).toEqual(move);
+    expect(pick({ mobs: [{ hostile: true }] })).toEqual(move);
+    expect(pick({}, 4)).toEqual(move);
+    expect(pick({}, 0, 15_000)).toEqual(move);
+  });
+
+  it("checks what the steps can achieve and allows incremental gains, families and uncertain drops", () => {
+    const check = (s: Skill<null>, condition: string) => checkSkillStepContract(s, null, undefined, condition);
+    expect(check(grass, "carrying 2 oak_log")).toContain("no step supplies oak_log");
+    expect(check(grass, "carrying 1 oak_leaves")).toBeNull();
+    expect(check(grass, "not carrying 1 oak_log")).toBeNull();
+    const harvest = (block: string, outcome: string) => createChainSkill({ name: "get", description: "", doneWhen: outcome,
+      steps: [{ primitive: "harvest", target: "nearest:" + block }] }, [simpleSkill("harvest")]);
+    expect(check(harvest("oak_log", "carrying 1 oak_log"), "carrying 2 oak_log")).toBeNull();
+    expect(check(harvest("oak_log", "carrying 1 oak_log"), "carrying 2 logs")).toBeNull();
+    expect(check(harvest("stone", "carrying 1 stone"), "carrying 1 cobblestone")).toBeNull();
+    expect(check(harvest("oak_log", "carrying 1 stick"), "carrying 1 oak_log")).toBeNull();
+  });
+});
+
 describe("Event-Driven Prefrontal Scheduling", () => {
   const signal = new AbortController().signal;
 
@@ -109,6 +239,7 @@ describe("Event-Driven Prefrontal Scheduling", () => {
   function buildHarness(
     nextPlan: () => Plan,
     whyNoSleepOrOpts: (() => string | null) | { whyNoSleep?: () => string | null; extraSkills?: Skill<null>[] } = () => null,
+    local?: { productiveDig?: () => boolean },
   ) {
     const whyNoSleep = typeof whyNoSleepOrOpts === "function" ? whyNoSleepOrOpts : (whyNoSleepOrOpts.whyNoSleep ?? (() => null));
     const extraSkills = typeof whyNoSleepOrOpts === "function" ? [] : (whyNoSleepOrOpts.extraSkills ?? []);
@@ -132,7 +263,8 @@ describe("Event-Driven Prefrontal Scheduling", () => {
     const overrideNames = new Set(extraSkills.map((s) => s.name));
     const skills: Skill<null>[] = [...defaultSkills.filter((s) => !overrideNames.has(s.name)), ...extraSkills];
     const regions = createBrain({
-      engine,
+      engine: local ? null : engine,
+      productiveDig: local?.productiveDig,
       planner,
       scorebook: createScorebook(),
       novelty: createNoveltyMemory(),
@@ -190,6 +322,7 @@ describe("Event-Driven Prefrontal Scheduling", () => {
 
     return {
       store,
+      regions,
       prefrontal,
       stepTick,
       runHealthySkillCycle,
@@ -198,6 +331,72 @@ describe("Event-Driven Prefrontal Scheduling", () => {
       getLastRequest: () => lastRequest,
     };
   }
+
+  it("runs unarmed defence locally and resumes planning when the danger clears", async () => {
+    const h = buildHarness(() => ({ goal: "Stay safe", steps: [], reason: "safe" }),
+      { extraSkills: [simpleSkill("flee")] }, {});
+    expect(h.regions.some(r => r.name === "instinct")).toBe(false);
+    const mob = { type: "zombie", id: "entity:55", hostile: true, reachable: true, dist: 3 };
+    h.store.update(makeState(1_000_000, { nearby: { mobs: [mob] } }), null);
+    const reflex = h.regions.find(r => r.name === "reflex")!;
+    const result = await reflex.run(h.store.viewFor("reflex"), signal);
+    expect(result.proposals).toContainEqual(expect.objectContaining({
+      action: { skill: "flee", target: mob.id }, urgency: 1,
+    }));
+    await h.runPrefrontal();
+    expect(h.getPlanCalls()).toBe(0);
+    h.store.update(makeState(1_001_000), null);
+    expect(h.prefrontal.dueNow?.(h.store.viewFor("prefrontal"))).toBe(true);
+    await h.runPrefrontal();
+    expect(h.getPlanCalls()).toBe(1);
+  });
+
+  it.each([{ inWater: true, air: 3 }, { onFire: true }])("keeps a local emergency off the planner %j", async self => {
+    const h = buildHarness(() => ({ goal: "Stay safe", steps: [], reason: "safe" }), {}, {});
+    h.store.update(makeState(1_000_000, { self }), null);
+    await h.runPrefrontal();
+    expect(h.getPlanCalls()).toBe(0);
+    h.store.update(makeState(1_001_000), null);
+    await h.runPrefrontal();
+    expect(h.getPlanCalls()).toBe(1);
+  });
+
+  it("leaves passive, distant, unreachable and armed encounters to normal defence", async () => {
+    const h = buildHarness(() => ({ goal: "Stay safe", steps: [], reason: "safe" }),
+      { extraSkills: [simpleSkill("flee")] }, {});
+    const mob = { type: "zombie", id: "entity:55", hostile: true, reachable: true, dist: 3 };
+    const reflex = h.regions.find(r => r.name === "reflex")!;
+    for (const [self, patch] of [[{}, { hostile: false }], [{}, { dist: 5 }], [{}, { reachable: false }],
+      [{ bestWeapon: "iron_sword" }, {}]] as const) {
+      h.store.update(makeState(1_000_000, { self, nearby: { mobs: [{ ...mob, ...patch }] } }), null);
+      const result = await reflex.run(h.store.viewFor("reflex"), signal);
+      expect(result.trace?.fired).not.toContain("unarmed_escape");
+      expect(result.trace?.errors).toBeUndefined();
+    }
+  });
+
+  it("defers a routine planning call only while the live dig is still productive", async () => {
+    let digging = true;
+    const h = buildHarness(() => ({ goal: "Gather", steps: [], reason: "stock" }), {}, {
+      productiveDig: () => digging,
+    });
+    h.store.update(makeState(1_000_000), null);
+    await h.runPrefrontal();
+    expect(h.getPlanCalls()).toBe(0);
+    digging = false;
+    await h.runPrefrontal();
+    expect(h.getPlanCalls()).toBe(1);
+  });
+
+  it("requests another plan for a contradictory routine even when the first action can run", async () => {
+    const h = buildHarness(() => ({ goal: "Gather wood", reason: "camp", priority: 0.6,
+      steps: [{ text: "Collect logs", skill: grass.name, doneWhen: "carrying 2 oak_log" }] }), { extraSkills: [grass] });
+    await h.stepTick();
+    await h.runPrefrontal();
+    expect(await h.stepTick(6000)).toBe(true);
+    await h.runPrefrontal();
+    expect(h.getLastRequest()?.woken).toContain("no step supplies oak_log");
+  });
 
   it("uses a slow 5.5-minute heartbeat and suppresses 45s polling while checkable Motor steps run with trouble < 0.3", async () => {
     let currentPlan: Plan = {
@@ -460,5 +659,41 @@ describe("Generic Skill Effect Contracts & whyBlocked", () => {
       'place_fixture cannot place "oak_trapdoor"',
     );
     expect(checkSkillStepContract(placeFixture, ctxWithSingleTool, "item:lectern", "not carrying 1 lectern")).toBeNull();
+  });
+});
+
+describe("post-completion selection", () => {
+  it("retires an explicitly met goal while preserving an unreadable one", () => {
+    const workspace = createWorkspace(createGoalStacking(DEFAULT_CORTEX, playerConditions()));
+    const ws = workspace.viewFor("prefrontal");
+    workspace.update(makeState(100, { self: { inventory: { oak_log: 7 } } }), null);
+    ws.setGoal({ text: "wood", reason: "", doneWhen: "carrying 8 log", steps: ["get more"] });
+    workspace.update(makeState(200, { self: { inventory: { oak_log: 7 } } }), null);
+    expect(ws.goal?.text).toBe("wood");
+    workspace.update(makeState(300, { self: { inventory: { oak_log: 8 } } }), null);
+    expect(ws.goal).toBeNull();
+    ws.setGoal({ text: "work", reason: "", doneWhen: "unknown condition", steps: [] });
+    workspace.update(makeState(400), null);
+    expect(ws.goal?.text).toBe("work");
+  });
+
+  it("lets an urgent delivery outrank marginal harvesting while preserving replenishment and reflexes", () => {
+    const harvest = simpleSkill("harvest");
+    const timber = createChainSkill({ name: "timber", description: "", doneWhen: "carrying 2 log",
+      steps: [{ primitive: "harvest", target: "nearest:log" }] }, [harvest]);
+    const choose = (count: number, priority: number) => {
+      const arb = createArbiter({ scorebook: createScorebook(), personality: DEFAULT_PERSONALITY, patience: DEFAULT_PATIENCE,
+        skills: [timber, simpleSkill("share_food"), harvest], ctx: null });
+      const store = createWorkspace(), ws = store.viewFor("arbiter");
+      store.update(makeState(500, { self: { inventory: { oak_log: count }, reserve: { item: "log", count: 8 } } }), null);
+      return arb.choose!([
+        { action: { skill: "timber" }, urgency: 0.8, reason: "wood", region: "instinct", layer: 1 },
+        { action: { skill: "share_food" }, urgency: priority, reason: "delivery", region: "obligation", layer: 1 },
+      ], ws).winner?.action;
+    };
+    expect(choose(0, 0.65)).toMatchObject({ skill: "timber" });
+    expect(choose(7, 0.65)).toMatchObject({ skill: "share_food" });
+    expect(choose(8, 0.2)).toMatchObject({ skill: "share_food" });
+    expect(choose(0, 1)).toMatchObject({ skill: "share_food" });
   });
 });

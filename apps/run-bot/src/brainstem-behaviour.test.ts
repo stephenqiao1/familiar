@@ -6,7 +6,7 @@ import { DEFAULT_SELECTION, NO_SELECTION, type SelectionSettings } from "@famili
 import type { Answer, Candidate, DecisionEngine, Plan, Planner, PlanRequest, Question, Skill, SkillEvent, State } from "@familiar/contracts";
 import { createChainSkill, createWorkspace } from "@familiar/core";
 import { createMap, createMemory, createPlaceKeeper, createTrail, type MapStore } from "@familiar/memory";
-import { createChestMemory, SCHEMA_VERSION, type MinecraftStateData } from "@familiar/minecraft";
+import { createChestMemory, createRecipeBook, createThermalBook, SCHEMA_VERSION, type MinecraftStateData } from "@familiar/minecraft";
 import { createCellReader, DEFAULT_DEFENCE, playerConditions, RETREAT_GOAL, targetAsKind, type DefenceSettings } from "@familiar/minecraft-brain";
 import { DEFAULT_CORTEX, NO_CORTEX, type CortexSettings } from "@familiar/neocortex";
 import { createNotes, type Notes } from "@familiar/region-prefrontal";
@@ -31,6 +31,7 @@ import { DEFAULT_THALAMUS, THALAMUS_OFF, type ThalamusSettings } from "@familiar
 import { createAssociations, DEFAULT_AMYGDALA, NO_READERS, type AmygdalaOptions, type AmygdalaReaders } from "@familiar/region-amygdala";
 import { createModels, DEFAULT_CEREBELLUM, type CerebellumOptions } from "@familiar/region-cerebellum";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { BANNED_AUTHORED_CULTURAL_SKILLS, emergentSkills } from "../../../tracks/emergent/src/substrate-profile.js";
 import { createArbiter, createBrain, createGoalGate } from "./brain.js";
 
 const signal = new AbortController().signal;
@@ -111,7 +112,7 @@ const SKILLS = [
 ];
 
 /** The whole brain on one workspace, one tick at a time. The engine prefers the running skill, else idles. */
-function bot(options: { brainstem?: Partial<BrainstemSettings>; colliculus?: Partial<ColliculusSettings>; thalamus?: Partial<ThalamusSettings>; defence?: Partial<DefenceSettings>; arousal?: Partial<ArousalSettings>; drives?: DriveSettings; only?: string[]; spread?: Record<string, number>; engineFails?: boolean; plan?: Plan; sameTime?: boolean; selection?: SelectionSettings; skills?: Skill<null>[]; amygdala?: AmygdalaOptions; cerebellum?: CerebellumOptions; cortex?: CortexSettings; commit?: number; plans?: (request: PlanRequest) => Plan; usualMs?: (skill: string) => number | null; map?: MapStore; notes?: Notes; insula?: InsulaSettings; cingulate?: CingulateSettings; frontopolar?: FrontopolarSettings; chunks?: boolean; names?: { name: string; description: string } } = {}) {
+function bot(options: { showPrimitives?: boolean; brainstem?: Partial<BrainstemSettings>; colliculus?: Partial<ColliculusSettings>; thalamus?: Partial<ThalamusSettings>; defence?: Partial<DefenceSettings>; arousal?: Partial<ArousalSettings>; drives?: DriveSettings; only?: string[]; spread?: Record<string, number>; engineFails?: boolean; plan?: Plan; sameTime?: boolean; selection?: SelectionSettings; skills?: Skill<null>[]; amygdala?: AmygdalaOptions; cerebellum?: CerebellumOptions; cortex?: CortexSettings; commit?: number; plans?: (request: PlanRequest) => Plan; usualMs?: (skill: string) => number | null; map?: MapStore; notes?: Notes; insula?: InsulaSettings; cingulate?: CingulateSettings; frontopolar?: FrontopolarSettings; chunks?: boolean; names?: { name: string; description: string } } = {}) {
   // A list of its own: it grows when the bot saves a skill for itself.
   const skills = [...(options.skills ?? SKILLS)];
   const chains = createChunks();
@@ -182,7 +183,8 @@ function bot(options: { brainstem?: Partial<BrainstemSettings>; colliculus?: Par
       selection: options.selection ?? NO_SELECTION,
       memory: createMemory(),
       persistence,
-      storage: { chests: createChestMemory(), baseChest: "pos:0,63,0" },
+      storage: { chests: createChestMemory(), baseChest: "pos:0,63,0", recipes: createRecipeBook(), transforms: createThermalBook() },
+      showPrimitives: options.showPrimitives,
       skills,
       ctx: null,
     },
@@ -221,6 +223,19 @@ function bot(options: { brainstem?: Partial<BrainstemSettings>; colliculus?: Par
   const event = (skill: string, type: SkillEvent["type"], reason?: string, more: Partial<SkillEvent> = {}) => store.addEvent({ skill, type, timestamp: ms + ++events / 100, ...(reason ? { reason } : {}), ...more });
   return { store, calls, tick, value, event, chains, learned, skills };
 }
+
+it("keeps both emergent decisions free of staged skills and recipe hints", async () => {
+  const skills = emergentSkills().map(({ name, description, primitive, deliberate, reflexOnly }) =>
+    skill(name, { description, primitive, deliberate, reflexOnly }));
+  const b = bot({ skills, showPrimitives: true, cortex: DEFAULT_CORTEX });
+  const result = await b.tick({ self: { food: 4, inventory: { oak_log: 1 } } });
+  expect(result.errors).toEqual([]);
+  expect(b.calls.requests[0]?.abilityNames).toContain("craft");
+  expect(b.calls.menus[0]).toContain("craft");
+  const requests = JSON.stringify([b.calls.prompts, b.calls.requests]);
+  for (const banned of BANNED_AUTHORED_CULTURAL_SKILLS) expect(requests).not.toMatch(new RegExp(`\\b${banned}\\b`));
+  expect(requests).not.toMatch(/oak_planks|crafting_table|wooden_pickaxe|furnace|\bstick\b/);
+});
 
 describe("the amygdala's readers through the real brain", () => {
   /** An amygdala that has learned to fear cows (which the game does not flag hostile), offered one whenever a mob is near. */
@@ -1413,7 +1428,7 @@ describe("the motor area through the real brain", () => {
     }
     expect(b.store.goal()!.stepsDone).toBe(0);
     // The planner is not shown the conditions.
-    expect(b.calls.requests.at(-1)!.situation).not.toContain("Conditions");
+    expect(b.calls.requests.at(-1)!.staticContext).not.toContain("Conditions");
     // A protected goal is replaced by the next plan, as any goal was.
     b.store.viewFor("noradrenaline").setGoal({ text: "Retreat to safety.", steps: [], reason: "", ...RETREAT_GOAL });
     await b.tick({ self: { health: 9 } });
@@ -1423,14 +1438,14 @@ describe("the motor area through the real brain", () => {
   it("shows the planner the conditions, and only while something can check them", async () => {
     const on = bot({ cortex: DEFAULT_CORTEX });
     await on.tick();
-    expect(on.calls.requests.at(-1)!.situation).toContain("Conditions (for a step's doneWhen and giveUpWhen, and for what you expect)");
+    expect(on.calls.requests.at(-1)!.staticContext).toContain("Conditions (for a step's doneWhen and giveUpWhen, and for what you expect)");
     // The sensory area checks expectations, so the motor area alone being off does not hide them.
     const noMotor = bot({ cortex: { ...DEFAULT_CORTEX, motor: 0 } });
     await noMotor.tick();
-    expect(noMotor.calls.requests.at(-1)!.situation).toContain("Conditions");
+    expect(noMotor.calls.requests.at(-1)!.staticContext).toContain("Conditions");
     const neither = bot({ cortex: { ...DEFAULT_CORTEX, motor: 0, sensory: 0 } });
     await neither.tick();
-    expect(neither.calls.requests.at(-1)!.situation).not.toContain("Conditions");
+    expect(neither.calls.requests.at(-1)!.staticContext).not.toContain("Conditions");
   });
 });
 
@@ -1778,12 +1793,14 @@ describe("the cingulate through the real brain, in shadow", () => {
     expect(traces.cingulate!.stake).toBeGreaterThan(0);
   });
 
-  it("counts the thinking spent: one for each question put to the engine, fifteen for each plan", async () => {
+  it("charges the planner budget for plans and excludes routine instinct calls", async () => {
     const b = bot({ cingulate: DEFAULT_CINGULATE });
     await b.tick();
     await b.tick();
-    // (In these tests the planner plans every tick; the count is of the minute before this tick.)
-    expect((await b.tick()).traces.cingulate!.calls).toBe(2 * (1 + 15));
+    expect(b.calls.engine).toBe(2);
+    expect(b.calls.planner).toBe(2);
+    // The trace covers the minute before this tick.
+    expect((await b.tick()).traces.cingulate!.calls).toBe(2 * 15);
   });
 });
 
@@ -1887,4 +1904,12 @@ describe("the cingulate's readers through the real brain", () => {
     expect(on).toEqual(off);
     expect(on[3]).toMatchObject([expect.any(Number), expect.any(Array), [{ skill: "escape_hazard" }, 1]]);
   });
+});
+
+it("interprets planner resource names before a plan is accepted", async () => {
+  const b = bot({ skills: [skill("harvest")], plan: { goal: "timber", reason: "", steps: [
+    { text: "gather", skill: "harvest", target: "nearest:tree_log", doneWhen: "carrying 8 tree_log" },
+  ], wants: [{ item: "tree_log", count: 8 }], watchFor: ["tree_log"] } });
+  await b.tick();
+  expect(b.store.goal()).toMatchObject({ specs: [{ target: "nearest:log" }], wants: [{ item: "log", count: 8 }], watchFor: ["log"] });
 });

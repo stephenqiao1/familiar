@@ -11,6 +11,7 @@ import {
   parseLunarCue,
   parseReputationVerdict,
 } from "./displaced.js";
+import { address, CONTACT, contactForm, REPLY_TRUST } from "./contact.js";
 import { normalizeKindToWord, tokenizeSpeech, type GroundedLexicon } from "./lexicon.js";
 
 export const COMPREHENSION_WINDOW_MS = 12_000;
@@ -46,6 +47,7 @@ export interface ComprehendOptions {
   wernickeStrength?: number;
   groundingStrength?: number;
   groundedKeys?: Set<string>;
+  contactPeers?: readonly string[];
 }
 
 export interface WernickeProcessor {
@@ -261,6 +263,22 @@ export function comprehendUtterances(options: ComprehendOptions): MeaningFrame[]
     const words = tokenizeSpeech(u.text);
     if (words.length === 0) continue;
 
+    // A live address grounds a contact word. Incidental gaze at a block
+    // must not teach the listener that the greeting names that block.
+    const peers = options.contactPeers;
+    if (peers && u.medium === "spoken" && age >= 0 && u.speakerTrust >= REPLY_TRUST &&
+        peers.includes(u.speaker) && words.length === 2 && contactForm(words[0]!) &&
+        u.text.trim().toLowerCase() === words.join(" ") &&
+        ((selfLower && address(selfLower) === words[1]) || peers.some(p => p !== u.speaker && address(p) === words[1]))) {
+      const key = `${u.speaker}@${u.at}`;
+      if (age <= 2_500 && groundingStrength > 0 && !groundedKeys?.has(key)) {
+        groundedKeys?.add(key);
+        lexicon.record([words[0]!], CONTACT, u.at, groundingStrength);
+      }
+      frames.push({ speaker: u.speaker, speechAct: "greet", words, referent: CONTACT, targetId: null,
+        direction: null, confidence: wernickeStrength, at: u.at, medium: u.medium });
+      continue;
+    }
     const speechAct = inferSpeechAct(words, u.text);
     const direction = extractDirection(words, u.text);
     const tense = parseDisplacedTense(words);

@@ -1,3 +1,4 @@
+import { checkSpend } from "../reserve.js";
 import type { Bot } from "mineflayer";
 import { Vec3 } from "vec3";
 import type { Block } from "../mc-types.js";
@@ -13,8 +14,10 @@ type InventoryItem = ReturnType<Bot["inventory"]["items"]>[number];
 const FACES = [new Vec3(0, 1, 0), new Vec3(0, -1, 0), new Vec3(1, 0, 0), new Vec3(-1, 0, 0), new Vec3(0, 0, 1), new Vec3(0, 0, -1)];
 
 /** Places the block in hand against one face of a block. Rejects if the server refuses. */
-export async function doPlace(bot: Bot, against: Block, face: Vec3): Promise<void> {
+export async function doPlace(bot: Bot, against: Block, face: Vec3, signal?: AbortSignal): Promise<void> {
   await doLookAt(bot, against.position.offset(0.5, 0.5, 0.5));
+  signal?.throwIfAborted();
+  if (bot.heldItem) checkSpend(bot, { [bot.heldItem.name]: 1 });
   await bot.placeBlock(against, face);
 }
 
@@ -31,6 +34,7 @@ export async function doPlaceNearby(bot: Bot, item: InventoryItem, twoLong = fal
   }
   await doEquip(bot, item);
   await doLookAt(bot, spot.target.offset(0.5, 0, 0.5));
+  if (bot.heldItem) checkSpend(bot, { [bot.heldItem.name]: 1 });
   await bot.placeBlock(spot.floor, new Vec3(0, 1, 0));
   return spot.target;
 }
@@ -38,6 +42,7 @@ export async function doPlaceNearby(bot: Bot, item: InventoryItem, twoLong = fal
 /** Places the block in hand: at a position within reach, or on clear ground nearby. */
 export const placeBlock = primitive({
   name: "place_block",
+  effects: { inventory: "remove" },
   description: "Place the block in hand at pos:x,y,z or dir:<direction> within reach (default: on clear ground nearby).",
   parts: ["hands", "head"],
   expects: ["lost"],

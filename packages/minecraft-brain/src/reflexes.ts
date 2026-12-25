@@ -54,6 +54,16 @@ export const lastStand = rule("last_stand", "hard", (data) => {
   return { action: { skill: "flee", target: mob.id }, urgency: 1, reason: `health ${data.self.health}, ${mob.type} ${mob.dist} blocks away` };
 });
 
+/** Hybrid foreground response. Leave armed tactics and fighting out of a corner
+ * to the defence controller. The other hard reflexes retain priority. */
+export const unarmedEscape = rule("unarmed_escape", "hard", (data) => {
+  if (data.self.bestWeapon != null) return null;
+  const mob = data.nearby.mobs.filter(m => m.hostile && m.reachable && m.dist <= LAST_STAND.distance)
+    .sort((a, b) => a.dist - b.dist)[0];
+  if (!mob || defenceOf(data).choice.cornered) return null;
+  return { action: { skill: "flee", target: mob.id }, urgency: 1, reason: "reachable threat while unarmed" };
+});
+
 /**
  * Cornered with a threat on it: fight, and nothing outvotes it. The defence circuit chooses this
  * when there is no way out (the route check says so, or fleeing has not been getting the bot

@@ -578,7 +578,7 @@ async function play(scene: Scene): Promise<Run> {
   for (const command of scene.before ?? []) send(command);
   rcon("kill @e[type=!player,type=!item,distance=..64,x=-8,y=68,z=16]");
   const planner = scene.plan ? ["--planner", "echo", "--plan", JSON.stringify(scene.plan)] : ["--planner", "claude"];
-  const child = spawn("node", ["--env-file-if-exists=.env", "apps/run-bot/dist/index.js", "--engine", "jev", ...planner, ...(scene.flags ?? []), "--name", bot], { stdio: ["ignore", "pipe", "pipe"] });
+  const child = spawn("node", ["--env-file-if-exists=.env", "apps/run-bot/dist/index.js", "--engine", "jev", ...planner, ...(scene.flags ?? []), "--name", bot], { env: { ...process.env, FAMILIAR_TRACE_BOTS: "*" }, stdio: ["ignore", "pipe", "pipe"] });
   let output = "";
   child.stdout.on("data", (d: Buffer) => (output += d));
   child.stderr.on("data", (d: Buffer) => (output += d));

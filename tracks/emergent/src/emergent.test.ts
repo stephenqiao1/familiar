@@ -30,6 +30,8 @@ describe("@familiar/track-emergent frozen-hardware invariants", () => {
   it("enforces primitives=true and zero hardcoded lunar gathering conventions (Full Moon === New Moon)", () => {
     const overrides = createEmergentLoopOverrides();
     expect(overrides.stagedLunarFusion).toBe(false);
+    expect(overrides.emergent).toBe(true);
+    expect(overrides.knowsWays).toBeFalsy();
     expect(emergentBrainArgs({ engine: "jev", planner: "claude" }).primitives).toBe(true);
 
     const bonds = createBondStore();

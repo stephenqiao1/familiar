@@ -1,3 +1,4 @@
+import { spendableStacks } from "@familiar/minecraft";
 // Stage 3 Pillar 1: General Earthwork Site Grading & Declarative Multi-Room Architecture.
 // Replaces ad-hoc 1-tile lean-tos with:
 //   1. Median-elevation cut-and-fill pad leveling (`computeSiteGradePlan`, `gradeSite` skill) using
@@ -262,8 +263,7 @@ function materialQualityRank(role: ArchitecturalRole, name: string): number {
 }
 
 export function pickCarriedForRole(bot: Bot, role: ArchitecturalRole): InventoryItem | null {
-  const matches = bot.inventory
-    .items()
+  const matches = spendableStacks(bot)
     .filter((i) => i.count > 0 && architecturalRolesOf(i.name).has(role))
     .sort((a, b) => materialQualityRank(role, a.name) - materialQualityRank(role, b.name) || b.count - a.count);
   if (matches[0]) return matches[0];
@@ -664,13 +664,26 @@ async function moveClearAndWithinReach(ctx: MinecraftCtx, targetPos: Vec3, signa
 
 async function breakWithBestTool(ctx: MinecraftCtx, block: Block, signal: AbortSignal): Promise<boolean> {
   const { bot } = ctx;
+  if (signal.aborted || !block.diggable || !bot.canDigBlock(block)) return false;
   const bestTool = bestToolForBlock(bot, block);
   if (bestTool && bot.heldItem?.name !== bestTool.name) {
     await watched(bot, "equip", {}, () => doEquip(bot, bestTool), signal).catch(() => {});
   }
-  await watched(bot, "break_block", { block: block.position }, () => doBreak(bot, block, signal), signal).catch(() => {});
+  if (signal.aborted) return false;
+  const dig = AbortSignal.any([signal, AbortSignal.timeout(10_000)]);
+  await watched(bot, "break_block", { block: block.position }, () => doBreak(bot, block, dig), dig).catch(() => {});
   const after = bot.blockAt(block.position);
-  return !after || AIR_OR_SOFT.has(after.name);
+  return !dig.aborted && !!after && AIR_OR_SOFT.has(after.name);
+}
+
+// A water block can be displaced directly. Digging it waits for a break
+// event that never comes. Leave built or unknown obstacles alone.
+async function clearForPlacement(ctx: MinecraftCtx, pos: Vec3, foundation: boolean, signal: AbortSignal): Promise<boolean> {
+  const block = ctx.bot.blockAt(pos);
+  if (!block || signal.aborted) return false;
+  if (["air", "void_air", "cave_air", "water"].includes(block.name)) return true;
+  if (!AIR_OR_SOFT.has(block.name) && !(foundation && isRawTerrainBlock(block))) return false;
+  return breakWithBestTool(ctx, block, signal);
 }
 
 async function executePlacement(ctx: MinecraftCtx, p: PlannedPlacement, signal: AbortSignal): Promise<boolean> {
@@ -681,26 +694,9 @@ async function executePlacement(ctx: MinecraftCtx, p: PlannedPlacement, signal: 
   if (!(await moveClearAndWithinReach(ctx, p.pos, signal))) return false;
   if (signal.aborted) return false;
 
-  const existing = bot.blockAt(p.pos);
-  if (existing && existing.name !== "air" && existing.name !== "cave_air" && existing.name !== "void_air") {
-    // Replace raw dirt/grass in foundation (`phase === 0`) or clear soft grass/snow before placing!
-    if (p.phase === 0 || AIR_OR_SOFT.has(existing.name)) {
-      await breakWithBestTool(ctx, existing, signal);
-    } else if (isPlacementSatisfied(bot, p)) {
-      return true;
-    } else {
-      return false;
-    }
-  }
-
-  // Beds require two clear horizontal floor tiles and facing toward `headOffset`.
-  if (p.role === "bed" && p.headOffset) {
-    const headPos = p.pos.plus(p.headOffset);
-    const headOcc = bot.blockAt(headPos);
-    if (headOcc && headOcc.name !== "air" && AIR_OR_SOFT.has(headOcc.name)) {
-      await breakWithBestTool(ctx, headOcc, signal);
-    }
-  }
+  if (!await clearForPlacement(ctx, p.pos, p.phase === 0, signal)) return false;
+  if (p.role === "bed" && p.headOffset && !await clearForPlacement(ctx, p.pos.plus(p.headOffset), false, signal)) return false;
+  if (signal.aborted) return false;
 
   const preferTopFloor =
     p.role === "door" ||
@@ -720,12 +716,15 @@ async function executePlacement(ctx: MinecraftCtx, p: PlannedPlacement, signal: 
     if (bot.heldItem?.name !== item.name) {
       await watched(bot, "equip", {}, () => doEquip(bot, item), signal);
     }
+    signal.throwIfAborted();
     if (p.role === "bed" && p.headOffset) {
       await doLookAt(bot, p.pos.plus(p.headOffset).offset(0.5, 0.2, 0.5));
     }
-    await watched(bot, "place_block", { block: p.pos }, () => doPlace(bot, attach.against, attach.face), signal);
+    signal.throwIfAborted();
+    await watched(bot, "place_block", { block: p.pos }, () => doPlace(bot, attach.against, attach.face, signal), signal);
     await sleepFor(45, signal).catch(() => {});
 
+    signal.throwIfAborted();
     if (p.role === "sign" && p.signLines) {
       const placedSign = bot.blockAt(p.pos);
       if (placedSign && placedSign.name.endsWith("_sign")) {
@@ -815,22 +814,22 @@ export const gradeSite: Skill<MinecraftCtx> = {
       const b = ctx.bot.blockAt(fillPos);
       if (b && b.boundingBox === "block") continue;
       if (!(await moveClearAndWithinReach(ctx, fillPos, signal))) continue;
-      if (b && b.name !== "air" && AIR_OR_SOFT.has(b.name)) {
-        await breakWithBestTool(ctx, b, signal);
-      }
+      if (!await clearForPlacement(ctx, fillPos, false, signal) || signal.aborted) continue;
       const attach = findAttachFace(ctx.bot, fillPos);
       if (!attach) continue;
       try {
         if (ctx.bot.heldItem?.name !== fillItem.name) {
           await watched(ctx.bot, "equip", {}, () => doEquip(ctx.bot, fillItem), signal);
         }
-        await watched(ctx.bot, "place_block", { block: fillPos }, () => doPlace(ctx.bot, attach.against, attach.face), signal);
-        fillCount++;
+        signal.throwIfAborted();
+        await watched(ctx.bot, "place_block", { block: fillPos }, () => doPlace(ctx.bot, attach.against, attach.face, signal), signal);
+        if (ctx.bot.blockAt(fillPos)?.boundingBox === "block") fillCount++;
       } catch {
         // Continue grading remaining tiles
       }
     }
 
+    if (signal.aborted) return { status: "interrupted" };
     if (cutCount === 0 && fillCount === 0 && (plan.cuts.length > 0 || plan.fills.length > 0)) {
       return { status: "failed", reason: "could not cut or fill any pad blocks" };
     }
@@ -859,6 +858,20 @@ export const constructBuilding: Skill<MinecraftCtx> = {
     "Construct, furnish, or repair a multi-room Neolithic house or communal granary (foundation, 3-high walls, roof, door, shutters, hearth/bed, dry cellar, ownership sign).",
   parts: ["legs", "hands", "head"],
   demanding: true,
+
+  materials(ctx, target) {
+    // A default site relative to a moving player cannot justify collecting new timber.
+    if (!ctx.base.camp && !target?.match(/^(?:(?:household|granary):)?pos:/)) return [];
+    const { origin, role, width, length } = parseSiteOrigin(ctx, target);
+    const plan = planMultiRoomBuilding({ origin, width, length, wallHeight: 3, role, ownerName: ctx.bot.username });
+    const posts = diffBuildingPlan(ctx.bot, plan).filter(p => p.role === "framing" && ctx.bot.blockAt(p.pos)).length;
+    // Existing wall blocks can substitute for posts. Ask only for the uncovered frame.
+    const alternatives = spendableStacks(ctx.bot).reduce((n, i) => {
+      const roles = architecturalRolesOf(i.name);
+      return n + (!isTreeLog(i.name) && (roles.has("wall") || roles.has("masonry")) ? i.count : 0);
+    }, 0);
+    return posts > alternatives ? [{ item: "log", count: posts - alternatives }] : [];
+  },
 
   canRun(ctx, target) {
     const { origin, role, width, length } = parseSiteOrigin(ctx, target);
@@ -916,6 +929,7 @@ export const constructBuilding: Skill<MinecraftCtx> = {
         const next = pool.shift()!;
         if (!pickCarriedForRole(ctx.bot, next.role)) continue;
         if (await executePlacement(ctx, next, signal)) {
+          ctx.progress?.(posId(next.pos));
           placedCount++;
           placedRoles.add(next.role);
           ctx.log(`construct_building: placed ${next.role} at (${next.pos.x},${next.pos.y},${next.pos.z}) [${placedCount}]`);
@@ -923,6 +937,7 @@ export const constructBuilding: Skill<MinecraftCtx> = {
       }
     }
 
+    if (signal.aborted) return { status: "interrupted" };
     if (placedCount === 0) {
       return { status: "failed", reason: "no planned building placements could be completed with carried materials" };
     }

@@ -67,8 +67,16 @@ describe("social translators (affiliation, oxytocin moment, TPJ)", () => {
     oxytocin.run(store.viewFor("oxytocin"), sig);
     tpj.run(store.viewFor("tpj"), sig);
 
-    expect(bonds.trustOf("Ada", 10_000)).toBeGreaterThan(0.25);
+    expect(bonds.get("Ada", 10_000).reciprocity).toBe(0);
     expect(store.social()?.sharedTarget).toBe("pos:1,64,1");
+    expect(store.social()?.jointGoal).toBeNull();
+
+    // The same words can support a joint goal once a real exchange has built trust.
+    bonds.recordAct("Ada", "received", 10_100);
+    store.update({ ...state, timestamp: 10_200, tick: 1 }, null);
+    oxytocin.run(store.viewFor("oxytocin"), sig);
+    tpj.run(store.viewFor("tpj"), sig);
+    expect(bonds.get("Ada", 10_200).reciprocity).toBe(1);
     expect(store.social()?.jointGoal).toMatchObject({ partner: "Ada", topic: "share" });
 
     const decorated = withSocial(state, store.social(), 1);

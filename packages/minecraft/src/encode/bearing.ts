@@ -1,6 +1,6 @@
 import type { Vec3 } from "vec3";
 import type { EncodableBot } from "./encodable-bot.js";
-import { scanBlocks } from "./scan-blocks.js";
+import { scanBlockGroups } from "./scan-blocks.js";
 import type { Bearing } from "./state-data.js";
 
 export type { Bearing };
@@ -50,44 +50,41 @@ const EMITTED_LIGHT: Record<string, number> = {
 };
 const LIT_DEPENDENT = new Set(["campfire", "soul_campfire", "furnace", "smoker", "blast_furnace", "redstone_torch"]);
 const FURNACE_EMITTERS = new Set(["furnace", "smoker", "blast_furnace"]);
-const isLightEmitter = (name: string): boolean => name in EMITTED_LIGHT;
+export const lightQuery = { test: (name: string) => name in EMITTED_LIGHT, radius: 8, limit: 12 };
 
-/**
- * Effective block light at `at`, combining chunk light with nearby unoccluded light emitters
- * (Vanilla 1.21+ servers do not send `update_light` packets for single-block torch/campfire placements).
- */
-export function blockLightAt(bot: EncodableBot, at: Vec3): number {
-  const p = at.floored();
-  const block = bot.blockAt(p);
-  if (!block) return 0;
-  let best = block.light;
-  if (best >= 14) return best;
-  if (Array.isArray(bot.registry?.blocksArray) && bot.registry.blocksArray.length > 0 && typeof bot.world?.getBlockStateId === "function") {
-    for (const src of scanBlocks(bot, isLightEmitter, 8, 12)) {
-      const sb = bot.blockAt(src);
-      if (!sb) continue;
-      const baseLum = EMITTED_LIGHT[sb.name] ?? 0;
-      if (baseLum <= best) continue;
-      if (LIT_DEPENDENT.has(sb.name)) {
-        const lit = sb.getProperties?.()?.lit;
-        if (FURNACE_EMITTERS.has(sb.name) ? lit !== true : lit === false) continue;
-      }
-      const manhattan = Math.abs(src.x - p.x) + Math.abs(src.y - p.y) + Math.abs(src.z - p.z);
-      const level = baseLum - manhattan;
-      if (level <= best) continue;
-      if (manhattan <= 1 || clearLine(bot, src.offset(0.5, 0.5, 0.5))) {
-        best = level;
-      }
+/** Resolve local light sources once per observation, even in a crowd. */
+export function lightSources(bot: EncodableBot, positions: Vec3[]) {
+  return positions.flatMap((pos) => {
+    const block = bot.blockAt(pos);
+    if (!block) return [];
+    const { name } = block;
+    if (LIT_DEPENDENT.has(name)) {
+      const lit = block.getProperties?.()?.lit;
+      if (FURNACE_EMITTERS.has(name) ? lit !== true : lit === false) return [];
     }
-  }
-  return best;
+    return [{ pos, brightness: EMITTED_LIGHT[name] ?? 0, visible: clearLine(bot, pos.offset(0.5, 0.5, 0.5)) }];
+  });
 }
 
-/** The brighter of block light and sky light at a point, 0 to 15: sky light is dimmed at night the way the game dims it. Unloaded: 0. */
-export function lightAt(bot: EncodableBot, at: Vec3): number {
-  const block = bot.blockAt(at.floored());
-  if (!block) return 0;
-  return Math.max(blockLightAt(bot, at), block.skyLight - (bot.time.isDay ? 0 : NIGHT_SKY_DIMMING), 0);
+export type LightSources = ReturnType<typeof lightSources>;
+
+/** Combine chunk light with recent placements that may not yet have a light update. */
+export function lightingAt(bot: EncodableBot, at: Vec3, sources?: LightSources) {
+  const p = at.floored();
+  const block = bot.blockAt(p);
+  if (!block) return { lightLevel: 0, blockLight: 0 };
+  let blockLight = block.light;
+  if (blockLight < 14) {
+    if (!sources && bot.registry?.blocksArray?.length && typeof bot.world?.getBlockStateId === "function") {
+      sources = lightSources(bot, scanBlockGroups(bot, { lights: lightQuery }).lights);
+    }
+    for (const { pos, brightness, visible } of sources ?? []) {
+      const distance = Math.abs(pos.x - p.x) + Math.abs(pos.y - p.y) + Math.abs(pos.z - p.z);
+      if (distance <= 1 || visible) blockLight = Math.max(blockLight, brightness - distance);
+    }
+  }
+  const dimming = bot.time && !bot.time.isDay ? NIGHT_SKY_DIMMING : 0;
+  return { lightLevel: Math.max(blockLight, block.skyLight - dimming, 0), blockLight };
 }
 const NIGHT_SKY_DIMMING = 11;
 
@@ -97,9 +94,8 @@ export function eyesOf(bot: EncodableBot): Vec3 {
 }
 
 /** Whether nothing that blocks the view (solid, and not see-through like glass) lies between the bot's eyes and a point. (A fake world without rays sees everything.) */
-export function clearLine(bot: EncodableBot, to: Vec3): boolean {
+export function clearLine(bot: EncodableBot, to: Vec3, from = eyesOf(bot)): boolean {
   if (!bot.world?.raycast) return true;
-  const from = eyesOf(bot);
   const distance = from.distanceTo(to);
   if (distance < 0.5) return true;
   // Stop just short, so a block is not hidden by itself.

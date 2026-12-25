@@ -8,8 +8,10 @@ import { shownWorth, worthBlock } from "./worth.js";
 export interface PrefrontalOptions {
   /** What makes the plan (an LLM, or a stand-in). */
   planner: Planner;
+  /** Interpret domain-specific names before checking either planner answer. */
+  normalizePlan?(plan: Plan): Plan;
   /** The situation in plain words, for the planner. */
-  describe(ws: Workspace): string;
+  describe(ws: Workspace): string | { situation: string; staticContext: string; abilityNames: string[] };
   /** Extra guidance for this plan: an instruction added to the situation, and a cap on steps. Default: none. */
   guidance?(ws: Workspace): { instruction?: string; maxSteps?: number };
   /** True to skip planning for now (e.g. while an alarm has the planner offline). Default: never. */
@@ -159,6 +161,7 @@ export function heldOver(wanted: NonNullable<Plan["holdBack"]>, shown: Goal | nu
 export function createPrefrontalRegion(options: PrefrontalOptions): Region {
   const { planner, describe, everyMs = 15_000, timeoutMs = 60_000, name = "prefrontal", layer = 2 } = options;
   let lastRun = -Infinity;
+  let lastMenu: string | undefined;
   let answered: string | number | null = null;
   /** Complaints that asking again did not answer (the second plan was poor too): how often in a row, and until when each is not made again. */
   const unanswered = new Map<string, { times: number; until: number }>();
@@ -183,9 +186,10 @@ export function createPrefrontalRegion(options: PrefrontalOptions): Region {
     layer,
     everyMs,
     timeoutMs,
-    dueNow: (ws) => restLeft(ws) <= 0 && !options.paused?.(ws) && ((options.wake?.(ws) ?? false) || ((urgent) => urgent !== null && !urgent.wait)(urgentNow(ws))),
+    dueNow: (ws) => !planner.coolingDown?.() && restLeft(ws) <= 0 && !options.paused?.(ws) && ((options.wake?.(ws) ?? false) || ((urgent) => urgent !== null && !urgent.wait)(urgentNow(ws))),
     async run(ws, signal) {
       // A review that is due does not wait on `paused`: it is what a mind at rest does, and at rest plans are few.
+      if (planner.coolingDown?.()) return { proposals: [], trace: { paused: true, skipped: "provider cooldown" } };
       const review = reviewNow(ws);
       if (!review && options.paused?.(ws)) return { proposals: [], trace: { paused: true } };
       if (review) {
@@ -216,15 +220,21 @@ export function createPrefrontalRegion(options: PrefrontalOptions): Region {
         // What the bot has learned, as things stood when the planner was asked; and as much of it as the planner is shown.
         const worth = options.learned?.worth(ws) ?? [];
         const worthShown = shownWorth(worth, options.learned?.show ?? 0);
-        const situation = [describe(ws), ...(worthShown.length ? [worthBlock(worthShown)] : []), ...(instruction ? [instruction] : []), ...(fruitless >= TOLD_FRUITLESS ? [fruitlessNote(fruitless)] : []), ...cap].join("\n");
+        const described = describe(ws);
+        const context = typeof described === "string" ? { situation: described } : described;
+        const situation = [context.situation, ...(worthShown.length ? [worthBlock(worthShown)] : []), ...(instruction ? [instruction] : []), ...(fruitless >= TOLD_FRUITLESS ? [fruitlessNote(fruitless)] : []), ...cap].join("\n");
         const shown = ws.goal;
         const refuted = options.notes && options.noteHolds ? options.notes.settle((condition) => options.noteHolds!(condition, ws)) : [];
         const noted = options.notes?.list().map(({ key, text, dropWhen }) => ({ key, text, ...(dropWhen ? { dropWhen } : {}) }));
         // The goals set aside under the standing one, a line each (none: the request is as it was).
         const setAside = ws.goals.slice(1).map((g) => `${g.text}${g.steps.length ? ` (step ${Math.min(g.stepsDone + 1, g.steps.length)} of ${g.steps.length})` : ""}`);
-        const request = { situation, currentGoal: shown, ...(noted ? { notes: noted } : {}), ...(woken ? { woken: woken.note } : {}), ...(setAside.length ? { setAside } : {}) };
+        const request = { ...context, situation, currentGoal: shown, ...(noted ? { notes: noted } : {}), ...(woken ? { woken: woken.note } : {}), ...(setAside.length ? { setAside } : {}) };
         const stepsOf = (p: Plan) => p.steps.slice(0, maxSteps).map(asStep);
-        let plan = await planner.plan(request, signal);
+        const menu = typeof described === "string" ? undefined : JSON.stringify(described.abilityNames);
+        const menuState = menu === undefined ? undefined : lastMenu === undefined ? "first" : menu === lastMenu ? "stable" : "changed";
+        lastMenu = menu;
+        const normalize = options.normalizePlan ?? ((value: Plan) => value);
+        let plan = normalize(await planner.plan(request, signal));
         // What the code can put right in a plan itself, it does (check.ts, `mendPlan`): only what is left is worth asking the planner about again.
         const mendedAll: string[] = [];
         const mendedSteps = (p: Plan): Step[] => {
@@ -257,7 +267,7 @@ export function createPrefrontalRegion(options: PrefrontalOptions): Region {
             else {
               try {
                 const second = await planner.plan({ ...request, sentBack: sentBackNote(why) }, signal);
-                plan = second;
+                plan = normalize(second);
                 mendedAll.length = 0;
                 steps = mendedSteps(plan);
                 const again = judge(steps);
@@ -267,7 +277,7 @@ export function createPrefrontalRegion(options: PrefrontalOptions): Region {
                 else unanswered.delete(about);
                 sentBack = { why, first, ...(again?.poor ? { stillPoor: again.poor } : {}) };
               } catch (error) {
-                // A second try that fails costs nothing: the first plan is set.
+                // Keep the first plan. Usage includes any tokens reported for the failed retry.
                 sentBack = { why, failed: error instanceof Error ? error.message : String(error) };
               }
             }
@@ -312,7 +322,7 @@ export function createPrefrontalRegion(options: PrefrontalOptions): Region {
         commitment?.landed(Date.now(), advanced);
         landed = true;
         const committed = commitment && commitment.fruitless() > 1 ? { commitment: { fruitless: commitment.fruitless() - 1, restMs: Math.round(commitment.restLeft(Date.now())) } } : {};
-        return { proposals: [], trace: { planner: planner.name, ...(usage ? { usage } : {}), ...committed, situation, plan, ...(worth.length ? { worth } : {}), ...(worthShown.length ? { worthShown: worthShown.length } : {}), ...(check ? { check } : {}), ...(sentBack ? { sentBack } : {}), ...(mendedAll.length ? { mended: mendedAll } : {}), ...(woken ? { [woken.wait ? "told" : "woken"]: woken.note } : {}), ...(refused ? { goalKept: refused } : advanced ? { stepFinished: true } : {}), ...(notes ? { notes } : {}), ...(named ? { named } : {}) } };
+        return { proposals: [], trace: { planner: planner.name, ...(usage ? { usage } : {}), ...committed, ...context, ...(menuState && { menuState }), situation, plan, ...(worth.length ? { worth } : {}), ...(worthShown.length ? { worthShown: worthShown.length } : {}), ...(check ? { check } : {}), ...(sentBack ? { sentBack } : {}), ...(mendedAll.length ? { mended: mendedAll } : {}), ...(woken ? { [woken.wait ? "told" : "woken"]: woken.note } : {}), ...(refused ? { goalKept: refused } : advanced ? { stepFinished: true } : {}), ...(notes ? { notes } : {}), ...(named ? { named } : {}) } };
       } finally {
         if (!landed) commitment?.landed(Date.now());
       }
@@ -338,6 +348,7 @@ export function createPrefrontalArea(options: PrefrontalOptions): Area {
       const { trace } = await region.run(ws, signal);
       return { action: [], ...(trace ? { trace } : {}) };
     },
+    holdInputs: (ws) => [ws.goal],
     hold: (ws) => ({ feedback: { goal: ws.goal }, ask: ws.goal?.detail ?? [] }),
   };
 }

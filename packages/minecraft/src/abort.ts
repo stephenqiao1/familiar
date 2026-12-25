@@ -1,15 +1,16 @@
-/** Waits `ms`; rejects with `signal.reason` if the signal fires first. */
-export function sleepFor(ms: number, signal: AbortSignal): Promise<void> {
+/** Wait for the timer or an optional wake-up, rejecting on cancellation. */
+export function sleepFor(ms: number, signal: AbortSignal, waiting?: { wake?: () => void }): Promise<void> {
   return new Promise((resolve, reject) => {
     if (signal.aborted) return reject(signal.reason);
-    const onAbort = () => {
+    function finish() {
       clearTimeout(timer);
-      reject(signal.reason);
-    };
-    const timer = setTimeout(() => {
-      signal.removeEventListener("abort", onAbort);
-      resolve();
-    }, ms);
-    signal.addEventListener("abort", onAbort, { once: true });
+      signal.removeEventListener("abort", finish);
+      if (waiting) delete waiting.wake;
+      if (signal.aborted) reject(signal.reason);
+      else resolve();
+    }
+    const timer = setTimeout(finish, ms);
+    if (waiting) waiting.wake = finish;
+    signal.addEventListener("abort", finish, { once: true });
   });
 }

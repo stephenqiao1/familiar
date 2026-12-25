@@ -1,4 +1,6 @@
 import type { Skill } from "@familiar/contracts";
+import { posId } from "../encode/scan-blocks.js";
+import { withinFollowRange, withinPlaceRange } from "../locomotion/journeys.js";
 import { normalizeBasePlaceTarget, noteWalkTo, resolveTarget, type ResolvedTarget } from "../resolve-target.js";
 import type { MinecraftCtx } from "../skill-context.js";
 import { parseTarget } from "../target.js";
@@ -10,16 +12,10 @@ function isResolvedWithinRange(ctx: MinecraftCtx, resolved: ResolvedTarget): boo
   if (!me) return false;
   switch (resolved.kind) {
     case "position":
-    case "block": {
-      const dest = (resolved.kind === "position" ? resolved.position : resolved.block.position).floored();
-      const node = me.floored();
-      const dx = dest.x - node.x;
-      const dy = dest.y - node.y;
-      const dz = dest.z - node.z;
-      return dx * dx + dy * dy + dz * dz <= RANGE * RANGE;
-    }
+    case "block":
+      return withinPlaceRange(ctx.bot, resolved.kind === "position" ? resolved.position : resolved.block.position, RANGE);
     case "entity":
-      return resolved.entity.position.distanceTo(me) <= RANGE;
+      return withinFollowRange(me, resolved.entity.position, RANGE);
     case "item":
       return false;
   }
@@ -38,6 +34,19 @@ export const goTo: Skill<MinecraftCtx> = {
   // Walking may dig its way through, so it uses the hands too; the head is free to look around.
   parts: ["legs", "hands"],
   effects: { inventory: "none", movesAgent: true, world: false },
+
+  work(ctx, target) {
+    const aim = resolve(ctx, target);
+    if (!aim || aim.kind === "item") return null;
+    const point = () => aim.kind === "entity" ? aim.entity.position :
+      aim.kind === "block" ? aim.block.position : aim.position;
+    return {
+      subject: aim.kind === "entity" ? "entity:" + aim.entity.id : posId(point().floored()),
+      effect: "approach",
+      distance: () => ctx.bot.entity.position.distanceTo(point()),
+      valid: () => aim.kind !== "entity" || aim.entity.isValid !== false,
+    };
+  },
 
   canRun(ctx, target) {
     const resolved = resolve(ctx, target);

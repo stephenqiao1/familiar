@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="476" viewBox="0 0 800 476" font-family="Arial, Helvetica, sans-serif" role="img"><title>A decision closes the loop through the world</title><desc>The next observation tells the character what actually happened.</desc>
+<rect x="0" y="0" width="800" height="476" rx="18" fill="#fcfaf4" stroke="none" stroke-width="2"/>
+<rect x="28" y="24" width="14" height="14" rx="3" fill="#4647a4" stroke="none" stroke-width="2"/>
+<text x="54" y="37" text-anchor="start" fill="#4647a4" font-size="17" font-weight="700">SYSTEM IMPLEMENTATION   /   01</text>
+<text x="768" y="37" text-anchor="end" fill="#486170" font-size="16" font-weight="700">CODE PATH</text>
+<text x="30" y="84" text-anchor="start" fill="#173342" font-size="34" font-weight="700">A decision closes the loop through the world</text>
+<path d="M30 106L770 106" fill="none" stroke="#ccd5ce" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<rect x="0" y="413" width="800" height="63" rx="14" fill="#173342" stroke="none" stroke-width="2"/>
+<rect x="0" y="413" width="800" height="18" rx="0" fill="#173342" stroke="none" stroke-width="2"/>
+<circle cx="33" cy="445" r="6" fill="#c5bfff" stroke="none" stroke-width="2"/>
+<text x="54" y="452" text-anchor="start" fill="#ffffff" font-size="21" font-weight="700">The next observation tells the character what actually happened.</text>
+<rect x="42.0" y="135.5" width="214" height="79" rx="12" fill="#ffffff" stroke="#ccd5ce" stroke-width="2"/>
+<text x="149" y="172" text-anchor="middle" fill="#173342" font-size="23" font-weight="700">Observe</text>
+<text x="149" y="198" text-anchor="middle" fill="#173342" font-size="19" font-weight="400">Minecraft state</text>
+<rect x="293.0" y="135.5" width="214" height="79" rx="12" fill="#ffffff" stroke="#ccd5ce" stroke-width="2"/>
+<text x="400" y="172" text-anchor="middle" fill="#173342" font-size="23" font-weight="700">Share</text>
+<text x="400" y="198" text-anchor="middle" fill="#173342" font-size="19" font-weight="400">Workspace</text>
+<rect x="543.0" y="135.5" width="214" height="79" rx="12" fill="#e8e7fa" stroke="none" stroke-width="2"/>
+<text x="650" y="172" text-anchor="middle" fill="#173342" font-size="23" font-weight="700">Propose</text>
+<text x="650" y="198" text-anchor="middle" fill="#173342" font-size="19" font-weight="400">Local readers</text>
+<rect x="543.0" y="297.5" width="214" height="79" rx="12" fill="#e8e7fa" stroke="none" stroke-width="2"/>
+<text x="650" y="334" text-anchor="middle" fill="#173342" font-size="23" font-weight="700">Select</text>
+<text x="650" y="360" text-anchor="middle" fill="#173342" font-size="19" font-weight="400">Body and head</text>
+<rect x="293.0" y="297.5" width="214" height="79" rx="12" fill="#ffffff" stroke="#ccd5ce" stroke-width="2"/>
+<text x="400" y="334" text-anchor="middle" fill="#173342" font-size="23" font-weight="700">Execute</text>
+<text x="400" y="360" text-anchor="middle" fill="#173342" font-size="19" font-weight="400">Running skill</text>
+<rect x="42.0" y="297.5" width="214" height="79" rx="12" fill="#ffffff" stroke="#ccd5ce" stroke-width="2"/>
+<text x="149" y="334" text-anchor="middle" fill="#173342" font-size="23" font-weight="700">World changes</text>
+<text x="149" y="360" text-anchor="middle" fill="#173342" font-size="19" font-weight="400">Inventory or position</text>
+<path d="M264 175L284 175" fill="none" stroke="#486170" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M284 175L274.6 180.7" fill="none" stroke="#486170" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M284 175L274.6 169.3" fill="none" stroke="#486170" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M516 175L535 175" fill="none" stroke="#486170" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M535 175L525.6 180.7" fill="none" stroke="#486170" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M535 175L525.6 169.3" fill="none" stroke="#486170" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M650 224L650 287" fill="none" stroke="#486170" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M650 287L644.3 277.6" fill="none" stroke="#486170" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M650 287L655.7 277.6" fill="none" stroke="#486170" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M535 337L516 337" fill="none" stroke="#486170" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M516 337L525.4 331.3" fill="none" stroke="#486170" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M516 337L525.4 342.7" fill="none" stroke="#486170" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M284 337L264 337" fill="none" stroke="#486170" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M264 337L273.4 331.3" fill="none" stroke="#486170" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M264 337L273.4 342.7" fill="none" stroke="#486170" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M149 287L149 224" fill="none" stroke="#08715f" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M149 224L154.7 233.4" fill="none" stroke="#08715f" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M149 224L143.3 233.4" fill="none" stroke="#08715f" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M400 216V256H528" fill="none" stroke="#4647a4" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="7 7"/>
+<path d="M528 256L568 222" fill="none" stroke="#4647a4" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="7 7"/>
+<path d="M568 222L564.6 232.5" fill="none" stroke="#4647a4" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M568 222L557.1 223.7" fill="none" stroke="#4647a4" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="390" y="283" text-anchor="middle" fill="#4647a4" font-size="18" font-weight="700">Background plan when needed</text>
+</svg>

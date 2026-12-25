@@ -1,6 +1,6 @@
 import { Vec3 } from "vec3";
 import type { Senses } from "../senses.js";
-import { bearingOf, elevationOf, eyesOf, FIELD, lightAt, sightOf, type Bearing } from "./bearing.js";
+import { bearingOf, elevationOf, eyesOf, clearLine, FIELD, lightingAt, sightOf, type Bearing, type LightSources } from "./bearing.js";
 import type { EncodableBot } from "./encodable-bot.js";
 import { posId } from "./scan-blocks.js";
 import type { MinecraftStateData, Nearby, Sighted } from "./state-data.js";
@@ -33,13 +33,13 @@ export function positionOf(bot: EncodableBot, id: string): Vec3 | null {
 }
 
 /** Adds to a nearby thing its bearing, whether it is seen, and how fast it is closing. */
-export function sighted<T extends Nearby>(bot: EncodableBot, thing: T, senses: Senses = NO_SENSES): T & Sighted {
+export function sighted<T extends Nearby>(bot: EncodableBot, thing: T, sources: LightSources, senses: Senses = NO_SENSES): T & Sighted {
   const at = positionOf(bot, thing.id);
   const { bearing, seen } = at ? sightOf(bot, at) : { bearing: { side: "ahead" as const, angle: 0 }, seen: false };
   const entity = thing.id.startsWith("entity:") ? Number(thing.id.slice(7)) : null;
   const speed = entity === null ? 0 : senses.speed(entity);
   // Up and down, how tall, and how well lit: physical facts for the map (nothing here says what the thing is).
-  const place = at ? { elevation: elevationOf(eyesOf(bot), at), height: entity === null ? 1 : (bot.entities[String(entity)]?.height ?? 1), light: lightAt(bot, at) } : {};
+  const place = at ? { elevation: elevationOf(eyesOf(bot), at), height: entity === null ? 1 : (bot.entities[String(entity)]?.height ?? 1), light: lightingAt(bot, at, sources).lightLevel } : {};
   return { ...thing, bearing, seen, closing: entity === null ? 0 : senses.closing(entity), ...(speed > 0 ? { speed } : {}), ...place };
 }
 
@@ -111,30 +111,30 @@ export function gazeOf(bot: EncodableBot, things: (Nearby & Sighted)[]): Minecra
   return { id: ahead?.id ?? null, yaw: (degrees + 360) % 360, pitch };
 }
 
-function clearLineFrom(bot: EncodableBot, from: Vec3, to: Vec3): boolean {
-  if (!bot.world?.raycast) return true;
-  const distance = from.distanceTo(to);
-  if (distance < 0.5) return true;
-  return bot.world.raycast(from, to.minus(from).scaled(1 / distance), Math.max(0, distance - 0.9), (block) => block.boundingBox === "block" && block.transparent !== true) === null;
-}
-
-/** Which nearby thing (or "self" for this bot) another player's head yaw points toward, when their yaw is known. */
-export function peerLookingAt(bot: EncodableBot, peerId: string, things: Nearby[]): string | null | undefined {
-  const entity = peerId.startsWith("entity:") ? bot.entities[peerId.slice(7)] : undefined;
-  if (!entity || entity.yaw === undefined) return undefined;
-  const peerEyes = entity.position.offset(0, (entity.height ?? 1.62) * 0.9, 0);
-  if (!sightOf(bot, peerEyes).seen && entity.position.distanceTo(bot.entity.position) > 2) return undefined;
-  const Candidates: { id: string; at: Vec3; dist: number }[] = [
-    { id: "self", at: bot.entity.position.offset(0, 1, 0), dist: entity.position.distanceTo(bot.entity.position) },
-    ...things
-      .filter((t) => t.id !== peerId)
-      .flatMap((t) => {
-        const at = positionOf(bot, t.id);
-        return at ? [{ id: t.id, at, dist: entity.position.distanceTo(at) }] : [];
-      }),
-  ];
-  const hit = Candidates.filter((c) => c.dist <= 16 && Math.abs(bearingOf(entity.position, entity.yaw!, c.at).angle) <= GAZE_WITHIN * 1.5 && clearLineFrom(bot, peerEyes, c.at)).sort((a, b) => a.dist - b.dist)[0];
-  return hit?.id ?? null;
+/** Resolve shared targets once, then find each peer's nearest visible target in their gaze. */
+export function peerGaze(bot: EncodableBot, things: Nearby[]) {
+  const targets = [{ id: "self", at: bot.entity.position.offset(0, 1, 0) }];
+  for (const { id } of things) {
+    const at = positionOf(bot, id);
+    if (at) targets.push({ id, at });
+  }
+  return (peerId: string): string | null | undefined => {
+    const peer = bot.entities[peerId.slice(7)];
+    if (!peer || peer.yaw === undefined) return undefined;
+    const eyes = peer.position.offset(0, (peer.height ?? 1.62) * 0.9, 0);
+    if (!sightOf(bot, eyes).seen && peer.position.distanceTo(bot.entity.position) > 2) return undefined;
+    let nearest = Infinity;
+    let target = null;
+    for (const { id, at } of targets) {
+      if (id === peerId) continue;
+      const distance = peer.position.distanceTo(id === "self" ? bot.entity.position : at);
+      if (distance > 16 || distance >= nearest) continue;
+      if (Math.abs(bearingOf(peer.position, peer.yaw, at).angle) > GAZE_WITHIN * 1.5 || !clearLine(bot, at, eyes)) continue;
+      nearest = distance;
+      target = id;
+    }
+    return target;
+  };
 }
 
 /** Whether a bearing is in the sharp middle of the view. */

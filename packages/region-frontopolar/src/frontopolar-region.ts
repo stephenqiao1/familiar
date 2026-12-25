@@ -1,5 +1,5 @@
 import type { Frontopolar, Goal, Proposal, Region, Workspace } from "@familiar/contracts";
-import { createAlternative, EXPLORE_SIGNAL, EXPLORE_WAKE, type AlternativeOption, type OngoingCourse } from "./alternative.js";
+import { createAlternative, EXPLORE_SIGNAL, type AlternativeOption, type OngoingCourse } from "./alternative.js";
 import { createArbitrator, DELIBERATE_SIGNAL, DELIBERATE_YIELDS_AT, type ReliabilityEvidence } from "./arbitrate.js";
 import { OVERRUN_WAKE, readBranches } from "./branch.js";
 import { createProspective, PROSPECTIVE_URGENCY, PROSPECTIVE_WAKE, type SightedThing } from "./prospective.js";

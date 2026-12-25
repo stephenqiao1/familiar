@@ -12,6 +12,7 @@ import {
 } from "@familiar/minecraft";
 import { fakeBot, item, type FakeItem } from "../../../../../packages/minecraft/src/primitives/fake-bot.test-helper.js";
 import { Vec3 } from "vec3";
+import { constructBuilding } from "./architecture.js";
 import { createDelayedSiteStore } from "../../index.js";
 import {
   classifyPropertyAt,
@@ -143,6 +144,9 @@ describe("Stage 3 Neolithic — General Mechanics, Architecture, Capital & Villa
       ownerName: "Origin",
     });
 
+    const materials = () => constructBuilding.materials!(fake.ctx, "pos:0,64,0");
+    expect(materials()).toEqual([{ item: "log", count: house.placements.filter(p => p.role === "framing").length }]);
+
     // Verify 3-high walls, interior partition doorway at x=3, hinged door, window shutters, bed, hearth, cellar storage & pot
     const roles = new Set(house.placements.map((p) => p.role));
     for (const r of ["masonry", "framing", "wall", "roof", "door", "shutter", "light", "hearth", "bed", "insulation", "storage", "pot", "banner", "sign"] as const) {
@@ -182,6 +186,7 @@ describe("Stage 3 Neolithic — General Mechanics, Architecture, Capital & Villa
       });
     }
     expect(diffBuildingPlan(fake.bot, house)).toHaveLength(0);
+    expect(materials()).toEqual([]);
 
     // Creeper blasts 2 wall blocks + 1 shutter: `diffBuildingPlan` pinpoints the exact 3 missing placements!
     blocks.delete(key(4, 65, 0));
@@ -389,4 +394,16 @@ describe("Stage 3 Neolithic — General Mechanics, Architecture, Capital & Villa
     expect(bonds.trustOf("Kin", now + 2000)).toBeGreaterThan(trustBroken);
     expect(selectStage3ExchangeCandidate(candidateOffer, bonds)).toEqual(candidateOffer);
   });
+});
+
+it("displaces water without trying to mine it and stops on cancellation during equip or aim", async () => {
+  for (const cancel of [null, "equip", "aim"]) {
+    const fake = fakeBot({ blocks: { "2,62,0": "water" }, items: [item("oak_planks", 1)] });
+    const stop = new AbortController();
+    if (cancel === "equip") fake.bot.equip = async () => { stop.abort(); };
+    if (cancel === "aim") fake.bot.lookAt = async () => { stop.abort(); };
+    const result = await constructBuilding.run(fake.ctx, "pos:2,62,0", stop.signal);
+    expect(result.status).toBe(cancel ? "interrupted" : "done");
+    expect(fake.bot.blockAt(new Vec3(2, 62, 0))?.name).toBe(cancel ? "water" : "oak_planks");
+  }
 });

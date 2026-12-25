@@ -19,6 +19,8 @@ export interface OxytocinMoment {
 export interface OxytocinRegionOptions {
   bonds: BondStore;
   moment(ws: Workspace): OxytocinMoment;
+  /** True only when no peer or incoming social act is present. */
+  alone?(ws: Workspace): boolean;
   settings?: OxytocinSettings;
   /** Default: "oxytocin". */
   name?: string;
@@ -42,6 +44,13 @@ export function createOxytocinRegion(options: OxytocinRegionOptions): Region {
     name,
     layer,
     everyMs: 0,
+    inputs(ws) {
+      if (level !== settings.resting || !options.alone?.(ws)) return null;
+      // Keep the integration boundary even while resting. Time spent alone
+      // must never count toward the next visitor's co-presence.
+      lastAt = ws.state.timestamp;
+      return [ws.recentEvents.at(-1)];
+    },
     run(ws) {
       const now = ws.state.timestamp;
       const dt = lastAt !== null && now > lastAt ? Math.min(5, (now - lastAt) / 1000) : 0;

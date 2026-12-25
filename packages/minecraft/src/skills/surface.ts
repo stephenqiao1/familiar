@@ -1,6 +1,6 @@
 import type { Skill } from "@familiar/contracts";
 import type { Bot } from "mineflayer";
-import { airOf } from "../body.js";
+import { airOf, feetInWater } from "../body.js";
 import { nearestSpot } from "../safety.js";
 import type { MinecraftCtx } from "../skill-context.js";
 
@@ -72,9 +72,7 @@ function headInWater(bot: Bot): boolean {
 }
 
 function isInWater(bot: Bot): boolean {
-  if ((bot.entity as unknown as { isInWater?: boolean })?.isInWater) return true;
-  const feet = bot.entity.position.floored();
-  return bot.blockAt(feet)?.name === "water" || headInWater(bot);
+  return feetInWater(bot) || headInWater(bot);
 }
 
 function findNearestDryShore(bot: Bot, radius: number) {

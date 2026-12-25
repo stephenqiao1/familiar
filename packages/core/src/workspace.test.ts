@@ -11,6 +11,43 @@ describe("clearGoal", () => {
 });
 
 describe("createWorkspace", () => {
+  it("shares read-only maps until publication, including changes within a tick", () => {
+    const store = createWorkspace();
+    const writer = store.viewFor("brainstem");
+    const reader = store.viewFor("instinct");
+    writer.setSignal("threat", 0.5);
+    const first = reader.signals;
+    expect(writer.signals).toBe(first);
+    expect(Object.isFrozen(first)).toBe(true);
+    expect(Reflect.deleteProperty(first, "threat")).toBe(false);
+    // An equal value can have a different source and time.
+    reader.setSignal("threat", 0.5);
+    expect(first.threat?.source).toBe("brainstem");
+    expect(writer.signals.threat?.source).toBe("instinct");
+    writer.setSignal("threat", 1);
+    expect(reader.signals.threat?.value).toBe(1);
+    expect(first.threat?.value).toBe(0.5);
+    const input = { oak: 2 };
+    writer.setWants(input);
+    writer.setDamped(input);
+    const { wants, damped } = reader;
+    expect(wants).toBe(writer.wants);
+    expect(damped).toBe(writer.damped);
+    input.oak = 0;
+    writer.setDamped({});
+    writer.setWants({});
+    for (const view of [wants, damped]) {
+      expect(Object.isFrozen(view)).toBe(true);
+      expect(view).toEqual({ oak: 1 });
+    }
+    expect(reader.wants).toEqual({});
+    expect(reader.damped).toEqual({});
+    expect(createWorkspace().viewFor("instinct").signals).toEqual({});
+    // The logger owns a separate, writable record.
+    delete store.signals().threat;
+    expect(reader.signals.threat?.value).toBe(1);
+  });
+
   it("stamps each region's writes with its name", () => {
     const store = createWorkspace();
     store.viewFor("prefrontal").setGoal({ text: "build a shelter", steps: ["gather wood"], reason: "night is coming" });

@@ -1,0 +1,90 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1050 784" role="img" aria-labelledby="title desc"><title id="title">Logs held during six autonomous Minecraft trials</title><desc id="desc">Inventory step charts for ten minutes per build in a forest, plains and windswept forest. The dashed line shows the goal of eight logs. The accompanying table gives the results.</desc><rect width="1050" height="784" rx="14" fill="#fff"/><g font-family="system-ui, sans-serif">
+<text x="39" y="48" text-anchor="start" font-size="28" font-weight="700" fill="#172e3c">How many logs did each bot keep?</text>
+<path d="M42 81L74 81" stroke="#9a4d19" stroke-width="3" />
+<text x="85" y="86" text-anchor="start" font-size="16" font-weight="600" fill="#9a4d19">Earlier build</text>
+<path d="M223 81L255 81" stroke="#006d75" stroke-width="3" />
+<text x="266" y="86" text-anchor="start" font-size="16" font-weight="600" fill="#006d75">Updated build</text>
+<path d="M431 81L463 81" stroke="#566973" stroke-width="3" stroke-dasharray="6 4"/>
+<text x="474" y="86" text-anchor="start" font-size="16" font-weight="600" fill="#566973">Target of 8 logs</text>
+<text x="997" y="85" text-anchor="end" font-size="15" font-weight="500" fill="#566973">Logs in inventory</text>
+<text x="83" y="130" text-anchor="start" font-size="18" font-weight="650" fill="#172e3c">Forest</text>
+<text x="990" y="130" text-anchor="end" font-size="14" font-weight="400" fill="#566973">Seed 31471</text>
+<path d="M83 148L83 280" stroke="#eff1f1" stroke-width="1" />
+<text x="83" y="303" text-anchor="middle" font-size="14" font-weight="400" fill="#566973">0</text>
+<path d="M263 148L263 280" stroke="#eff1f1" stroke-width="1" />
+<text x="263" y="303" text-anchor="middle" font-size="14" font-weight="400" fill="#566973">2</text>
+<path d="M443 148L443 280" stroke="#eff1f1" stroke-width="1" />
+<text x="443" y="303" text-anchor="middle" font-size="14" font-weight="400" fill="#566973">4</text>
+<path d="M623 148L623 280" stroke="#eff1f1" stroke-width="1" />
+<text x="623" y="303" text-anchor="middle" font-size="14" font-weight="400" fill="#566973">6</text>
+<path d="M803 148L803 280" stroke="#eff1f1" stroke-width="1" />
+<text x="803" y="303" text-anchor="middle" font-size="14" font-weight="400" fill="#566973">8</text>
+<path d="M983 148L983 280" stroke="#eff1f1" stroke-width="1" />
+<text x="983" y="303" text-anchor="middle" font-size="14" font-weight="400" fill="#566973">10</text>
+<path d="M83 280.0L983 280.0" stroke="#dce4e6" stroke-width="1" />
+<text x="69" y="285.0" text-anchor="end" font-size="14" font-weight="400" fill="#566973">0</text>
+<path d="M83 262.4L983 262.4" stroke="#566973" stroke-width="1.4" stroke-dasharray="5 4"/>
+<text x="69" y="267.4" text-anchor="end" font-size="14" font-weight="600" fill="#566973">8</text>
+<path d="M83 214.0L983 214.0" stroke="#dce4e6" stroke-width="1" />
+<text x="69" y="219.0" text-anchor="end" font-size="14" font-weight="400" fill="#566973">30</text>
+<path d="M83 148.0L983 148.0" stroke="#dce4e6" stroke-width="1" />
+<text x="69" y="153.0" text-anchor="end" font-size="14" font-weight="400" fill="#566973">60</text>
+<path d="M83 280H86.2V280.0H94.2V269.0H143.6V266.8H144.3V260.2H146.4V258.0H147.8V255.8H159.2V251.4H182.8V249.2H183.5V244.8H195.2V236.0H197.4V233.8H198.1V231.6H201.9V229.4H202.7V222.8H209.9V220.6H210.6V216.2H211.2V214.0H211.9V211.8H217.7V209.6H227.9V207.4H228.9V205.2H230.1V203.0H231.4V200.8H250.7V198.6H257.6V196.4H257.9V189.8H266.9V187.6H267.9V181.0H457.1V178.8H460.2V176.6H533.9V174.4H535.4V172.2H537.2V170.0H983" fill="none" stroke="#9a4d19" stroke-width="2.7" stroke-linejoin="round"><title>Forest, before. Final inventory 50 logs.</title></path>
+<circle cx="983" cy="170.0" r="4" fill="#9a4d19"/>
+<path d="M83 280H86.3V280.0H92.3V277.8H93.0V273.4H847.8V269.0H855.7V266.8H860.4V264.6H861.2V258.0H863.2V255.8H874.7V253.6H886.8V251.4H887.3V244.8H897.3V238.2H905.4V231.6H912.3V229.4H913.8V222.8H927.5V214.0H933.2V211.8H933.9V205.2H983" fill="none" stroke="#006d75" stroke-width="2.7" stroke-linejoin="round"><title>Forest, after. Final inventory 34 logs.</title></path>
+<circle cx="983" cy="205.2" r="4" fill="#006d75"/>
+<text x="83" y="332" text-anchor="start" font-size="18" font-weight="650" fill="#172e3c">Plains</text>
+<text x="990" y="332" text-anchor="end" font-size="14" font-weight="400" fill="#566973">Seed 31472</text>
+<path d="M83 350L83 482" stroke="#eff1f1" stroke-width="1" />
+<text x="83" y="505" text-anchor="middle" font-size="14" font-weight="400" fill="#566973">0</text>
+<path d="M263 350L263 482" stroke="#eff1f1" stroke-width="1" />
+<text x="263" y="505" text-anchor="middle" font-size="14" font-weight="400" fill="#566973">2</text>
+<path d="M443 350L443 482" stroke="#eff1f1" stroke-width="1" />
+<text x="443" y="505" text-anchor="middle" font-size="14" font-weight="400" fill="#566973">4</text>
+<path d="M623 350L623 482" stroke="#eff1f1" stroke-width="1" />
+<text x="623" y="505" text-anchor="middle" font-size="14" font-weight="400" fill="#566973">6</text>
+<path d="M803 350L803 482" stroke="#eff1f1" stroke-width="1" />
+<text x="803" y="505" text-anchor="middle" font-size="14" font-weight="400" fill="#566973">8</text>
+<path d="M983 350L983 482" stroke="#eff1f1" stroke-width="1" />
+<text x="983" y="505" text-anchor="middle" font-size="14" font-weight="400" fill="#566973">10</text>
+<path d="M83 482.0L983 482.0" stroke="#dce4e6" stroke-width="1" />
+<text x="69" y="487.0" text-anchor="end" font-size="14" font-weight="400" fill="#566973">0</text>
+<path d="M83 464.4L983 464.4" stroke="#566973" stroke-width="1.4" stroke-dasharray="5 4"/>
+<text x="69" y="469.4" text-anchor="end" font-size="14" font-weight="600" fill="#566973">8</text>
+<path d="M83 416.0L983 416.0" stroke="#dce4e6" stroke-width="1" />
+<text x="69" y="421.0" text-anchor="end" font-size="14" font-weight="400" fill="#566973">30</text>
+<path d="M83 350.0L983 350.0" stroke="#dce4e6" stroke-width="1" />
+<text x="69" y="355.0" text-anchor="end" font-size="14" font-weight="400" fill="#566973">60</text>
+<path d="M83 482H86.2V482.0H102.3V479.8H111.8V471.0H120.7V462.2H126.5V460.0H128.8V453.4H136.6V446.8H137.3V444.6H162.7V438.0H164.8V435.8H181.2V427.0H185.6V424.8H188.9V420.4H191.8V418.2H196.1V416.0H197.4V413.8H214.1V411.6H219.9V409.4H234.1V405.0H234.8V402.8H236.8V400.6H238.7V398.4H244.4V396.2H252.9V394.0H257.1V391.8H258.4V389.6H259.1V387.4H260.6V385.2H304.1V387.4H306.4V389.6H307.0V394.0H307.2V396.2H307.7V398.4H308.0V400.6H310.1V398.4H310.9V396.2H316.2V398.4H316.7V400.6H317.1V405.0H319.1V402.8H320.6V400.6H321.4V398.4H322.5V396.2H324.5V398.4H325.2V407.2H326.0V409.4H326.6V418.2H328.1V422.6H329.5V429.2H330.0V435.8H330.6V442.4H331.4V451.2H333.5V453.4H338.3V460.0H341.1V464.4H342.5V466.6H347.1V473.2H603.3V468.8H604.1V466.6H604.8V464.4H609.2V460.0H656.2V457.8H829.7V462.2H830.0V464.4H831.2V457.8H833.5V460.0H833.9V462.2H834.5V464.4H844.6" fill="none" stroke="#9a4d19" stroke-width="2.7" stroke-linejoin="round"><title>Plains, before. Final inventory 8 logs.</title></path>
+<circle cx="983" cy="464.4" r="4" fill="#9a4d19"/>
+<path d="M83 482H86.3V482.0H104.3V473.2H107.9V471.0H113.5V468.8H120.5V466.6H124.0V464.4H151.2V466.6H304.7V468.8H306.2V482.0H307.0V473.2H342.0V477.6H349.0V479.8H349.7V482.0H353.1V479.8H383.9V482.0H390.2V479.8H391.0V482.0H397.1V479.8H398.6V477.6H398.9V475.4H399.6V479.8H400.4V477.6H409.4V479.8H410.0V482.0H420.6V477.6H424.9V479.8H425.6V482.0H436.0V479.8H436.7V482.0H479.2V477.6H479.6V482.0H505.1V479.8H505.4V477.6H507.3V482.0H526.8V473.2H528.0V477.6H534.2V479.8H535.0V482.0H692.9V479.8H693.5V482.0H707.2V479.8H715.7V473.2H716.9V475.4H729.5V473.2H983" fill="none" stroke="#006d75" stroke-width="2.7" stroke-linejoin="round"><title>Plains, after. Final inventory 4 logs.</title></path>
+<circle cx="983" cy="473.2" r="4" fill="#006d75"/>
+<text x="83" y="534" text-anchor="start" font-size="18" font-weight="650" fill="#172e3c">Windswept forest</text>
+<text x="990" y="534" text-anchor="end" font-size="14" font-weight="400" fill="#566973">Seed 31473</text>
+<path d="M83 552L83 684" stroke="#eff1f1" stroke-width="1" />
+<text x="83" y="707" text-anchor="middle" font-size="14" font-weight="400" fill="#566973">0</text>
+<path d="M263 552L263 684" stroke="#eff1f1" stroke-width="1" />
+<text x="263" y="707" text-anchor="middle" font-size="14" font-weight="400" fill="#566973">2</text>
+<path d="M443 552L443 684" stroke="#eff1f1" stroke-width="1" />
+<text x="443" y="707" text-anchor="middle" font-size="14" font-weight="400" fill="#566973">4</text>
+<path d="M623 552L623 684" stroke="#eff1f1" stroke-width="1" />
+<text x="623" y="707" text-anchor="middle" font-size="14" font-weight="400" fill="#566973">6</text>
+<path d="M803 552L803 684" stroke="#eff1f1" stroke-width="1" />
+<text x="803" y="707" text-anchor="middle" font-size="14" font-weight="400" fill="#566973">8</text>
+<path d="M983 552L983 684" stroke="#eff1f1" stroke-width="1" />
+<text x="983" y="707" text-anchor="middle" font-size="14" font-weight="400" fill="#566973">10</text>
+<path d="M83 684.0L983 684.0" stroke="#dce4e6" stroke-width="1" />
+<text x="69" y="689.0" text-anchor="end" font-size="14" font-weight="400" fill="#566973">0</text>
+<path d="M83 666.4L983 666.4" stroke="#566973" stroke-width="1.4" stroke-dasharray="5 4"/>
+<text x="69" y="671.4" text-anchor="end" font-size="14" font-weight="600" fill="#566973">8</text>
+<path d="M83 618.0L983 618.0" stroke="#dce4e6" stroke-width="1" />
+<text x="69" y="623.0" text-anchor="end" font-size="14" font-weight="400" fill="#566973">30</text>
+<path d="M83 552.0L983 552.0" stroke="#dce4e6" stroke-width="1" />
+<text x="69" y="557.0" text-anchor="end" font-size="14" font-weight="400" fill="#566973">60</text>
+<path d="M83 684H86.3V684.0H91.4V681.8H98.2V679.6H100.1V677.4H102.7V675.2H103.0V673.0H104.0V670.8H417.4V668.6H418.1V666.4H419.6V662.0H436.4V659.8H443.8V657.6H452.3V655.4H453.4V653.2H456.4V651.0H601.4V648.8H607.7V644.4H609.8V640.0H983" fill="none" stroke="#9a4d19" stroke-width="2.7" stroke-linejoin="round"><title>Windswept forest, before. Final inventory 20 logs.</title></path>
+<circle cx="983" cy="640.0" r="4" fill="#9a4d19"/>
+<path d="M83 684H86.3V684.0H97.4V681.8H113.0V677.4H114.5V675.2H983" fill="none" stroke="#006d75" stroke-width="2.7" stroke-linejoin="round"><title>Windswept forest, after. Final inventory 4 logs.</title></path>
+<circle cx="983" cy="675.2" r="4" fill="#006d75"/>
+<text x="533" y="745" text-anchor="middle" font-size="15" font-weight="600" fill="#172e3c">Elapsed minutes</text>
+<text x="40" y="769" text-anchor="start" font-size="13" font-weight="400" fill="#566973">Gap on the plains = missing decision records. The final dot uses a separate server inventory check.</text>
+</g></svg>

@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="476" viewBox="0 0 800 476" font-family="Arial, Helvetica, sans-serif" role="img"><title>When is a detour worth it?</title><desc>A stack only saves time when its extra logs are useful and reachable.</desc>
+<rect x="0" y="0" width="800" height="476" rx="18" fill="#fcfaf4" stroke="none" stroke-width="2"/>
+<rect x="28" y="24" width="14" height="14" rx="3" fill="#08715f" stroke="none" stroke-width="2"/>
+<text x="54" y="37" text-anchor="start" fill="#08715f" font-size="17" font-weight="700">THEORY   /   04</text>
+<text x="768" y="37" text-anchor="end" fill="#486170" font-size="16" font-weight="700">ILLUSTRATIVE TIMES</text>
+<text x="30" y="84" text-anchor="start" fill="#173342" font-size="34" font-weight="700">When is a detour worth it?</text>
+<path d="M30 106L770 106" fill="none" stroke="#ccd5ce" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<rect x="0" y="413" width="800" height="63" rx="14" fill="#173342" stroke="none" stroke-width="2"/>
+<rect x="0" y="413" width="800" height="18" rx="0" fill="#173342" stroke="none" stroke-width="2"/>
+<circle cx="33" cy="445" r="6" fill="#65d8b3" stroke="none" stroke-width="2"/>
+<text x="54" y="452" text-anchor="start" fill="#ffffff" font-size="21" font-weight="700">A stack only saves time when its extra logs are useful and reachable.</text>
+<text x="35" y="207" text-anchor="start" fill="#173342" font-size="22" font-weight="700">Need one log</text>
+<text x="302" y="184" text-anchor="end" fill="#486170" font-size="20" font-weight="700">Pickup</text>
+<rect x="321" y="162" width="186" height="30" rx="5" fill="#afbec3" stroke="none" stroke-width="2"/>
+<text x="520" y="184" text-anchor="start" fill="#173342" font-size="21" font-weight="700">6 s</text>
+<text x="302" y="234" text-anchor="end" fill="#486170" font-size="20" font-weight="700">Cut again</text>
+<rect x="321" y="212" width="124" height="30" rx="5" fill="#08715f" stroke="none" stroke-width="2"/>
+<text x="458" y="234" text-anchor="start" fill="#173342" font-size="21" font-weight="700">4 s</text>
+<text x="35" y="345" text-anchor="start" fill="#173342" font-size="22" font-weight="700">Need three logs</text>
+<text x="302" y="322" text-anchor="end" fill="#486170" font-size="20" font-weight="700">Pickup</text>
+<rect x="321" y="300" width="186" height="30" rx="5" fill="#08715f" stroke="none" stroke-width="2"/>
+<text x="520" y="322" text-anchor="start" fill="#173342" font-size="21" font-weight="700">6 s</text>
+<text x="302" y="372" text-anchor="end" fill="#486170" font-size="20" font-weight="700">Cut again</text>
+<rect x="321" y="350" width="372" height="30" rx="5" fill="#afbec3" stroke="none" stroke-width="2"/>
+<text x="706" y="372" text-anchor="start" fill="#173342" font-size="21" font-weight="700">12 s</text>
+<path d="M36 266L764 266" fill="none" stroke="#ccd5ce" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+</svg>

@@ -1,8 +1,10 @@
-import type { Answer, Feedback, Goal, Proposal, Question, Skill, Workspace } from "@familiar/contracts";
+import type { Answer, Feedback, Goal, Proposal, Question, Skill, SkillCheck, Workspace } from "@familiar/contracts";
 import { NORADRENALINE, PLANNER_OFFLINE_SIGNAL, PLANNER_WEIGHT_SIGNAL } from "@familiar/neuromodulators";
 import { actionProposal, buildActionQuestion, buildTargetQuestion } from "@familiar/region-instinct";
 import { PLAYER_CONTEXT, playerQuestions } from "./player-questions.js";
 import { menuSkills } from "@familiar/minecraft";
+import { activePlan } from "./work.js";
+import { actionMenu } from "./decision-menu.js";
 import { thingsInView } from "./cues.js";
 import { minecraftDataOf } from "./read-state.js";
 
@@ -29,50 +31,53 @@ const NARROW = { maxOptions: 2, minProbability: 0.2 };
  * when to offer fewer (too wound up to think widely); narrow wins. Reflex-only
  * skills are never on the menu, nor those only done for a purpose (`deliberate`), and primitives only with `showPrimitives`.
  */
-export function playerInstinct<Ctx>(skills: Skill<Ctx>[], ctx: Ctx, widen: (ws: Workspace) => boolean = () => false, showPrimitives = false, narrow: (ws: Workspace) => boolean = () => false): PlayerInstinct {
+export function playerInstinct<Ctx>(skills: Skill<Ctx>[], ctx: Ctx, widen: (ws: Workspace) => boolean = () => false, showPrimitives = false, narrow: (ws: Workspace) => boolean = () => false, check?: SkillCheck<Ctx>): PlayerInstinct {
   // The menu is read afresh each time: a skill the bot saves for itself is on it from then on.
   const menuNow = () => menuSkills(skills, showPrimitives).filter((s) => !s.deliberate);
-  const acceptsTarget = (skill: string, target: string) => skills.find((s) => s.name === skill)?.canRun(ctx, target) ?? false;
+  const acceptsTarget = (name: string, target: string) => {
+    const skill = skills.find(s => s.name === name);
+    if (skill?.canRun(ctx, target)) return true;
+    return skill?.strictTarget ? "reject" as const : false;
+  };
   return {
     questions(ws, feedback) {
       // Jev is asked about what it is told (the thalamus's view), and offered only targets in it.
       const told = ws.view(INSTINCT);
       if (!minecraftDataOf(told)) return [];
+      const menu = menuNow();
+      const goal = feedback ? feedback.goal : ws.goal;
       return playerQuestions({
         nextAction: buildActionQuestion(
-          menuNow(),
+          menu,
           ctx,
-          withCloserLook(withGoal(withNeeds(PLAYER_CONTEXT, ws), ws, feedback ? feedback.goal : ws.goal, feedback?.step?.text), ws),
+          withCloserLook(withGoal(withNeeds(PLAYER_CONTEXT, ws, minecraftDataOf(told)?.self.health !== undefined), ws, goal, feedback?.step?.text), ws),
           ws.current?.skill,
+          check,
+          (ready) => actionMenu(ready, ws, goal, widen(ws)),
         ),
         target: buildTargetQuestion(thingsInView(told).map((t) => t.id)),
-      });
+      }, menu.some((s) => s.name === "return_to_base"));
     },
     toProposals: (answers, ws) => actionProposal(answers, { acceptsTarget, ...(narrow(ws) ? NARROW : widen(ws) ? WIDE : {}) }),
   };
 }
 
 /** Appends pressing hypothalamic drives so subcortical instinct acts on unmet Survival needs even before a cortical plan arrives. */
-export function withNeeds(context: string, ws: Workspace): string {
-  const readings = (ws.needs?.readings ?? []).filter((r) => r.pressing >= 0.25 && r.name !== "affiliation" && r.name !== "novelty");
+export function withNeeds(context: string, ws: Workspace, numbers = true): string {
+  const readings = (ws.needs?.readings ?? []).filter((r) => r.pressing >= 0.25 && r.name !== "novelty");
   if (readings.length === 0) return context;
   const summary = [...readings]
     .sort((a, b) => b.pressing - a.pressing)
     .slice(0, 4)
-    .map((r) => `${r.name} (${r.pressing.toFixed(2)})`)
+    .map((r) => numbers ? `${r.name} (${r.pressing.toFixed(2)})` : r.name)
     .join(", ");
-  const inv = minecraftDataOf(ws.state)?.self.inventory ?? {};
-  const hasMaterials = Object.values(inv).some((c) => c > 0);
-  const tinkerHint = hasMaterials
-    ? " When carrying materials and tinker is on the menu, choose tinker to experiment and discover crafting recipes."
-    : "";
-  return `${context}\nUnmet needs pressing now: ${summary}. Prefer an active action from the available menu that relieves them over idle.${tinkerHint}`;
+  return `${context}\nPressing needs: ${summary}.`;
 }
 
 /** The context, plus one line when the eye has been caught by something small on the ground that is worth a closer look (the colliculus's lean). */
 export function withCloserLook(context: string, ws: Workspace): string {
   const seen = ws.attended;
-  return seen?.lean === "approach" ? `${context}\nSomething small and slow is moving on the ground close by (${seen.kind}, ${seen.id}). Nothing is pressing: it may be worth a closer look.` : context;
+  return seen?.lean === "approach" && !ws.needs?.desperate ? `${context}\nSomething small and slow is moving on the ground close by (${seen.kind}, ${seen.id}). Consider a closer look.` : context;
 }
 
 /**
@@ -82,11 +87,13 @@ export function withCloserLook(context: string, ws: Workspace): string {
  * instinct right now (the motor area passes down a step that names no skill): it is said last.
  */
 export function withGoal(context: string, ws: Workspace, goal: Goal | null = ws.goal, focus?: string): string {
+  goal = activePlan(goal);
   if (!goal) return context;
   const ownGoal = goal.setBy === NORADRENALINE;
   const weight = ownGoal ? 1 : (ws.signals[PLANNER_WEIGHT_SIGNAL]?.value ?? 1);
   if (!ownGoal && (ws.signals[PLANNER_OFFLINE_SIGNAL]?.value ?? 0) > 0) return context;
-  const steps = goal.steps.length ? ` Steps: ${goal.steps.join("; ")}.` : "";
+  const remaining = goal.steps.slice(goal.stepsDone, goal.stepsDone + 2);
+  const steps = remaining.length && !focus ? ` Steps: ${remaining.join("; ")}.` : "";
   const label = weight < GOAL_COUNTS_FULLY ? "Current goal (less important right now than staying safe)" : "Current goal";
   return `${context}\n${label}: ${goal.text}${steps}${focus ? `\nThe step to do now: ${focus}` : ""}`;
 }

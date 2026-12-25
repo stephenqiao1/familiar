@@ -27,6 +27,8 @@ function utteranceFromMeaningFrame(f: MeaningFrame): SocialUtterance {
 }
 
 export interface TpjInput {
+  /** Most recent successful head turn outside the main action stream. */
+  lastSideLook?: { target: string; at: number };
   /** What target id this agent's own eyes/attention are currently pointed at, or null. */
   myFocus: string | null;
   peers: RawPeer[];
@@ -40,6 +42,8 @@ export interface TpjInput {
 
 export interface TpjRegionOptions {
   read(ws: Workspace): TpjInput | null;
+  /** World inputs when alone. Null while there are peers or incoming utterances. */
+  inputs?: Region["inputs"];
   lexicon?: RootLexicon;
   settings?: TpjSettings;
   /** Default: "tpj". */
@@ -73,13 +77,24 @@ function summarizeSocial(s: Omit<Social, "line">): string {
 export function createTpjRegion(options: TpjRegionOptions): Region {
   const { lexicon, settings = DEFAULT_TPJ, name = "tpj", layer = 0 } = options;
   let jointGoal: Social["jointGoal"] = null;
+  // Keep only uninterrupted cues from peers still present. A proposal that
+  // lost the vote, failed or was interrupted never counts as a completed look.
+  type Cue = { target: string; since: number; followed: boolean };
+  let cues = new Map<string, Cue>();
 
   return {
     name,
     layer,
     everyMs: 0,
+    inputs(ws) {
+      // A lease can expire without a new perception. Language may have
+      // decoded an inscription in the immediately preceding slot.
+      if (jointGoal || ws.language?.comprehended.length) return null;
+      return options.inputs?.(ws) ?? null;
+    },
     run(ws) {
       if (settings.enabled <= 0) {
+        cues.clear();
         ws.setSocial(null);
         return { proposals: [] };
       }
@@ -87,6 +102,7 @@ export function createTpjRegion(options: TpjRegionOptions): Region {
       const now = ws.state.timestamp;
       const input = options.read(ws);
       if (!input) {
+        cues.clear();
         ws.setSocial(null);
         return { proposals: [] };
       }
@@ -119,13 +135,30 @@ export function createTpjRegion(options: TpjRegionOptions): Region {
       });
 
       const focus = input.myFocus ?? ws.attended?.id ?? null;
+      const nextCues = new Map<string, Cue>();
+      const events = cues.size ? ws.recentEvents : [];
       const { peers, sharedTarget, gazeProposal } = evaluateJointAttention(
         focus,
         enrichedRawPeers,
         heard,
         settings.jointAttention,
         input.imitationGain ?? 1,
+        (peer, target, pointedAt) => {
+          const prior = cues.get(peer);
+          const since = prior?.target === target ? prior.since : now;
+          const renewed = pointedAt !== undefined && pointedAt > since;
+          const cue = prior?.target === target && !renewed ? prior : { target, since: now, followed: false };
+          if (!cue.followed) {
+            const side = input.lastSideLook;
+            cue.followed = (side?.target === target && side.at >= cue.since) ||
+              events.some(e => e.skill === "look_at" && e.type === "done" &&
+                e.timestamp >= cue.since && (e.aimedAt ?? e.target) === target);
+          }
+          nextCues.set(peer, cue);
+          return cue.followed;
+        },
       );
+      cues = nextCues;
       const trustedNear = peers.filter((p) => p.trust >= 0.4).length;
 
       let careDemand = 0;

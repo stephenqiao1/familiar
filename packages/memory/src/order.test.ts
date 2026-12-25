@@ -48,11 +48,11 @@ describe("the order of events", () => {
     expect(memory.facts({ limit: 9 }).filter((f) => f.after !== undefined)).toHaveLength(1);
   });
 
-  it("with the order off, behaves as before: no links, opposite outcomes merge, no 'leads to' facts", () => {
+  it("with order off, opposite outcomes stay distinct without links or sequence facts", () => {
     const memory = createMemory();
     memory.record(event({ kind: "social", involved: ["player"], outcome: { feeling: "good", value: 0.5 } }), 0);
     const bad = memory.record(event({ kind: "social", involved: ["player"], outcome: { feeling: "bad", value: -0.5 } }), 1000);
-    expect(bad!.merged).toBe(true);
+    expect(bad!.merged).toBe(false);
     const next = memory.record(event(), 2000)!.memory;
     expect(next.previous).toBeUndefined();
     expect(memory.consolidate("sequence", 3000)).toBe(0);

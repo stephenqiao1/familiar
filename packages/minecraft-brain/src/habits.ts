@@ -1,11 +1,14 @@
-import type { Skill, Workspace } from "@familiar/contracts";
+import type { Skill, SkillCheck, Workspace } from "@familiar/contracts";
 import { createStriatum, type Habits, type SelectionSettings, type Striatum } from "@familiar/basal-ganglia";
 import { thingsInView } from "./cues.js";
 import { surprised } from "./focus.js";
+import { activePlan, remainingWork } from "./work.js";
+import { routineProblem } from "./conditions.js";
+import { minecraftDataOf } from "./read-state.js";
 import { needsNow } from "./needs.js";
 import { situationOf } from "./situation-labels.js";
-import { aimAt, BAD_SURPRISE_SIGNAL, REWARD_SIGNAL } from "@familiar/neuromodulators";
-import { ORIENTING_SIGNAL, THREAT_SIGNAL } from "@familiar/region-brainstem";
+import { aimAt, BAD_SURPRISE_SIGNAL, INTERRUPT_SIGNAL, REWARD_SIGNAL } from "@familiar/neuromodulators";
+import { lapsed, ORIENTING_SIGNAL, THREAT_SIGNAL } from "@familiar/region-brainstem";
 import { LARGE_MISMATCH, MISMATCH_SIGNAL } from "@familiar/region-cerebellum";
 import { DELIBERATE_SIGNAL, DELIBERATE_YIELDS_AT } from "@familiar/region-frontopolar";
 
@@ -23,12 +26,22 @@ const BAD_SURPRISE = 0.2;
 /** Trouble at or above this breaks a habit. */
 export const HABIT_YIELDS_AT = 0.3;
 
-export function createPlayerStriatum<Ctx>(parts: { habits: Habits; selection: SelectionSettings; skills: readonly Skill<Ctx>[]; log?: (line: string) => void; /** How far a movement that went wrong counts as notable (the cerebellum's `mismatch` strength). Default: 0. */ mismatch?: number; /** How far a habit gives way to trouble (the cingulate's reading), 0 to 1. Default: 0. */ trouble?: number; /** How far a habit gives way when frontopolar arbitration favours deliberation, 0 to 1. Default: 0. */ deliberate?: number }): Striatum {
+export function createPlayerStriatum<Ctx>(parts: {
+  habits: Habits;
+  selection: SelectionSettings;
+  skills: readonly Skill<Ctx>[];
+  check: SkillCheck<Ctx>;
+  inhibited?: (skill: string, target: string | undefined, ws: Workspace) => boolean;
+  log?: (line: string) => void;
+  mismatch?: number;
+  trouble?: number;
+  deliberate?: number;
+}): Striatum {
   const level = (ws: Workspace, signal: string, otherwise = 0) => ws.signals[signal]?.value ?? otherwise;
   const canHabit = (name: string) => {
     const skill = parts.skills.find((s) => s.name === name);
     // Procedural motor habits require a non-risky skill that uses body parts (`parts: []` is tonic rest, never a habit).
-    return skill?.risky !== true && skill?.parts?.length !== 0;
+    return !!skill && !skill.risky && skill.parts?.length !== 0;
   };
   // Whether the bot's predictions hold, read the way focus reads it (the focus level itself is also up in an unfamiliar place, which is no reason to drop a habit).
   const failing = surprised();
@@ -48,9 +61,29 @@ export function createPlayerStriatum<Ctx>(parts: { habits: Habits; selection: Se
       return thingsInView(ws.state).find((t) => t.kind === aim.slice(5))?.id ?? null;
     },
     canHabit,
+    // Pausing instinct precedes arbitration. A later veto alone would
+    // leave the bot without a fresh choice until the supervision timer.
+    blocked(name, target, ws) {
+      const skill = parts.skills.find(s => s.name === name);
+      if (!skill) return "skill unavailable";
+      const goal = activePlan(ws.goal);
+      const step = goal?.specs[goal.stepsDone];
+      if (step?.skill && (step.skill !== name || (step.target && step.target !== target))) return "different plan step";
+      if (skill.deliberate && step?.skill !== name) return "no matching plan step";
+      if (goal?.holdBack.some(h => h.name === name && !lapsed(h, goal, ws.state.timestamp))) return "goal restraint";
+      if (step && routineProblem(skill.routine, step.doneWhen, minecraftDataOf(ws.state)?.self.inventory)) return "incompatible outcome";
+      if (remainingWork(skill, target, ws) === 0) return "work complete";
+      if (parts.inhibited?.(name, target, ws)) return "recently failed";
+      try {
+        return parts.check(skill, target) ? null : "cannot start";
+      } catch {
+        return "skill check failed";
+      }
+    },
     progressing: (ws) => level(ws, REWARD_SIGNAL) > 0,
     notable(ws) {
       const notHolding = failing.read(ws, ws.state.timestamp) > 0;
+      if (level(ws, INTERRUPT_SIGNAL) > 0 || minecraftDataOf(ws.state)?.nearby.spoken?.length) return "interruption";
       if ((ws.needs?.readings ?? needsNow(ws)).some((r) => r.kind === "safety" && r.pressing > 0)) return "a safety need presses";
       if (level(ws, THREAT_SIGNAL) >= THREAT_SEEN) return "a threat is in view";
       if (level(ws, ORIENTING_SIGNAL) >= STRIKING) return "something striking just happened";

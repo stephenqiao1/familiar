@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type Anthropic from "@anthropic-ai/sdk";
 import { ClaudePlanner, cleanWants, estimateClaudeCostUsd, namePrompt, planPrompt, splitStaticPlannerPrompt } from "./claude-planner.js";
 
@@ -284,18 +284,20 @@ describe("what the planner is shown and asked, with the cortex on", () => {
       cacheReadTokens: 2000,
       outputTokens: 380,
     });
-    // 1150*$3 + 2000*$3.75 + 2000*$0.30 + 380*$15 = (3450 + 7500 + 600 + 5700)/1e6 = $0.01725
-    expect(expectedUsd).toBe(0.01725);
-    expect(drained!.costUsd).toBe(0.01725);
+    // Sonnet 5.5 per million: 1150 × 2 + 2000 × 2.50 + 2000 × 0.10 + 380 × 10.
+    expect(expectedUsd).toBe(0.0113);
+    expect(drained!.costUsd).toBe(0.0113);
     expect(planner.takeUsage()).toBeNull();
   });
 
   it("constrains steps[].skill and ifThen[].skill to active Abilities enum while adapting to newly learned skills", async () => {
     const formats: unknown[] = [];
+    const requests: Record<string, unknown>[] = [];
     const fakeClient = {
       beta: {
         messages: {
           parse: async (params: Record<string, unknown>) => {
+            requests.push(params);
             formats.push((params.output_config as { format: unknown }).format);
             return {
               stop_reason: "end_turn",
@@ -331,5 +333,61 @@ describe("what the planner is shown and asked, with the cortex on", () => {
     await planner.plan({ situation: learnedSit, currentGoal: null });
     expect(formats[2]).not.toBe(formats[0]);
     expect(JSON.stringify(formats[2])).toContain('"enum":["harvest","flee","chop_and_bank"]');
+
+    const base = { currentGoal: null, staticContext: "Abilities:\n- harvest: Chop logs.\n- flee: Run from threats." };
+    await planner.plan({ ...base, abilityNames: ["harvest", "flee"], situation: "Ada's secret\nAbilities:\n- invented: private" });
+    await planner.plan({ ...base, abilityNames: ["harvest", "flee", "chop_and_bank"], situation: "Bo's learned routine: chop_and_bank" });
+    expect(formats[3]).toBe(formats[0]);
+    expect(formats[4]).toBe(formats[2]);
+    expect(requests[3]!.system).toEqual(requests[4]!.system);
+    expect(JSON.stringify(requests[3]!.system)).not.toMatch(/secret|invented|chop_and_bank/);
+    expect(JSON.stringify(requests[3]!.messages)).toContain("Ada's secret");
+    expect(JSON.stringify(requests[4])).not.toMatch(/secret|invented/);
+  });
+});
+
+describe("Claude planner compatibility", () => {
+  it("selects Haiku's long rate per prompt and distinguishes 5-minute and hourly writes", () => {
+    const tokens = { inputTokens: 1000, cacheWriteTokens: 1000, cacheReadTokens: 98000, outputTokens: 1000 };
+    expect(estimateClaudeCostUsd("claude-haiku-5-5", tokens)).toBe(0.001705);
+    expect(estimateClaudeCostUsd("claude-haiku-5-5", { ...tokens, inputTokens: 1001 })).toBe(0.0085255);
+    expect(estimateClaudeCostUsd("claude-sonnet-5-6", { ...tokens, hourWrites: 1000 })).toBe(0.0258);
+    expect(estimateClaudeCostUsd("claude-sonnet-4-6", tokens)).toBe(0.05115);
+  });
+
+  it.each([
+    ["claude-sonnet-5-6", "xhigh", true], ["claude-sonnet-5-5", "xhigh", true],
+    ["claude-haiku-5-5", "xhigh", false], ["claude-sonnet-4-6", "low", false],
+    ["claude-haiku-4-5", undefined, false],
+  ] as const)("uses supported effort and fallback options for %s", async (model, effort, fallback) => {
+    const parse = vi.fn().mockResolvedValue({ parsed_output: { steps: [], wants: [], ifThen: [], holdBack: [] } });
+    const client = { beta: { messages: { parse } } } as unknown as Anthropic;
+    const planner = new ClaudePlanner({ model, effort: "xhigh", client });
+    await planner.plan({ situation: "Day", currentGoal: null });
+    await planner.review({ notes: [], memories: [], feeling: "" });
+    await planner.nameRoutine({ steps: [], doneWhen: "done", taken: [] });
+    expect(parse.mock.calls.map(([body]) => body.output_config.effort)).toEqual([effort, effort && "low", effort && "low"]);
+    for (const [body] of parse.mock.calls) {
+      expect(body.fallbacks).toBe(fallback ? "default" : undefined);
+      expect(Boolean(body.betas)).toBe(fallback);
+    }
+  });
+
+  it.each([["general_harms", 0.0051], ["reasoning_extraction", 0.0071]] as const)(
+    "counts the server fallback once and checks the first refusal category %s", async (category, costUsd) => {
+    const response = { model: "claude-sonnet-5-6", stop_reason: "refusal",
+      content: [{ type: "fallback", trigger: { category } }], usage: {
+      input_tokens: 600, output_tokens: 100, iterations: [
+        { model: "claude-sonnet-5-6", type: "message", input_tokens: 1000, output_tokens: 0 },
+        { model: "claude-opus-5-5", type: "fallback_message", input_tokens: 600, output_tokens: 100,
+          cache_read_input_tokens: 1000, cache_creation_input_tokens: 100 },
+      ],
+    } };
+    const client = { beta: { messages: { parse: async () => response } } } as unknown as Anthropic;
+    const planner = new ClaudePlanner({ client });
+    await expect(planner.plan({ situation: "Day", currentGoal: null })).rejects.toThrow("declined");
+    expect(planner.takeUsage()).toEqual({ model: "mixed", calls: 2, inputTokens: 1600, cacheReadTokens: 1000,
+      cacheWriteTokens: 100, outputTokens: 100, costUsd });
+    expect(planner.takeUsage()).toBeNull();
   });
 });

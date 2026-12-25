@@ -53,6 +53,23 @@ describe("runChain", () => {
 });
 
 describe("learned skills", () => {
+  it("only holds focus across a routine when every step demands it", () => {
+    const skills = [...primitives, prim("harvest", undefined, { demanding: true })];
+    const routine = (...names: string[]) => createChainSkill({ name: "gather", description: "", steps: names.map((primitive) => ({ primitive })) }, skills);
+    expect(routine("harvest", "harvest").demanding).toBe(true);
+    expect(routine("harvest", "step").demanding).toBeFalsy();
+    expect(routine("turn", "harvest").demanding).toBeFalsy();
+    expect(routine().demanding).toBeFalsy();
+  });
+
+  it("rechecks the original task between steps, before a later side effect", async () => {
+    const ctx: Ctx = { ran: [] };
+    const skill = createChainSkill({ name: "fight", description: "", steps: [{ primitive: "craft" }, { primitive: "attack" }] },
+      [prim("craft"), prim("attack")], (c) => void (c.tidied = true), { continuation: (c) => () => c.ran.length === 0 });
+    expect(await skill.run(ctx, undefined, never)).toMatchObject({ status: "interrupted", changes: { stoppedAt: 1 } });
+    expect(ctx).toEqual({ ran: ["craft"], tidied: true });
+  });
+
   const json = [{ name: "peek_left", description: "Turn left and step.", steps: [{ primitive: "turn", target: "dir:left" }, { primitive: "step" }] }];
 
   it("a learned skill loaded from JSON runs its steps, tidies up, and reports each step", async () => {
@@ -143,4 +160,18 @@ describe("learned skills", () => {
     ready = false;
     expect(await runChain([{ primitive: "eat" }], [second], null, signal, { settleMs: 1000 })).toMatchObject({ status: "failed", stoppedAt: 0 });
   });
+});
+
+it("exposes the aimed step only during execution, including failure cleanup", async () => {
+  const observed: string[] = [];
+  const result = await runChain([{ primitive: "step", target: "nearest:log" }, { primitive: "break_block" }],
+    primitives, { ran: [] }, never, {
+      aim: (_, target) => target ? "pos:1,2,3" : undefined,
+      onStep(step, index) {
+        observed.push(step.target ?? step.primitive);
+        return () => { observed.push("released " + index); };
+      },
+    });
+  expect(result.status).toBe("failed");
+  expect(observed).toEqual(["pos:1,2,3", "released 0", "break_block", "released 1"]);
 });

@@ -39,6 +39,10 @@ export interface Area {
   layer: number;
   /** 0: every tick. Above 0: in the background at most this often. */
   everyMs: number;
+  /** Foreground inputs at this point on the ladder. Null keeps the area live. */
+  inputs?(ws: Workspace, feedback: Feedback | null): readonly unknown[] | null;
+  /** The standing output of a background area has its own inputs. */
+  holdInputs?(ws: Workspace): readonly unknown[] | null;
   timeoutMs?: number;
   /** For a background area: true to run at the next tick without waiting. */
   dueNow?(ws: Workspace): boolean;

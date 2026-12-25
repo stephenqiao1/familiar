@@ -37,3 +37,4 @@ export { bestPatchesForKinds, FEARED_CELL, nearestCell, routeThrough, type Remem
 export { previewRoute, replayBackward, replayInOrder, type RoutePreview } from "./map-replay.js";
 export { createTrail, type Trail } from "./trail.js";
 export { createPlaceKeeper, UNFAMILIAR_SIGNAL, type PlaceKeeper, type PlaceOptions } from "./place.js";
+export { highestScoring } from "./rank.js";

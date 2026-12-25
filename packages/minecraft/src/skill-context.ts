@@ -69,10 +69,29 @@ export interface ExchangeCandidate {
 export interface MinecraftCtx {
   bot: Bot;
   base: Base;
-  /** What the current goal wants the bot to carry (decided by the planner). */
+  /** Verified quantity still needed for this resource. Undefined leaves normal skill policy in control. */
+  shortage?(item: string, live?: boolean): number | undefined;
+  /** One externally supplied order. The planner has no write access. */
+  order?(request: ItemWant): void;
+  /** What the current task needs to carry. */
   wants(): readonly ItemWant[];
+  /** Thrown gifts awaiting a verified pickup, keyed by commitment or individual voluntary toss. */
+  giftsInTransit?: Map<string | symbol, { peer: Entity; drop?: Entity }>;
+  /** Exact item owed to a particular campmate, when there is a pending delivery. */
+  promisedGift?(recipient: string): { id: string; topic: string } | undefined;
+  /** Only the intended recipient picked up this gift. A voluntary gift has no commitment id. */
+  onGiftCollected?(recipient: string, id: string | null, topic: string): void;
   /** The locomotion controller: everything that travels goes through it. */
   locomotion: Locomotion;
+  /** A completed part of a longer action, before the final result is available. */
+  progress?(subject?: string): void;
+  discovered?(kind: string, at: { x: number; y: number; z: number }): void;
+  depleted?(kind: string, at: { x: number; y: number; z: number }): void;
+  missedSearch?(end: { x: number; y: number; z: number }, kind?: string): void;
+  /** Only while approaching a specific block or drop, or actively digging that block. */
+  materialLeg?(phase: "approach" | "dig" | "pickup", to: { x: number; y: number; z: number }, live: () => boolean, subject?: string, item?: string): () => void;
+  /** Live waypoint of a named search, valid only for this leg. */
+  searchLeg?(to: { x: number; y: number; z: number }, found: () => boolean): () => void;
   /** What the bot has learned about food: which foods make it ill. */
   gut: Gut;
   /** What the bot knows hurts, and how sore it is. */
@@ -98,7 +117,7 @@ export interface MinecraftCtx {
    * no kind), ground the bot has not been on, within its reach of home. Null: there is nowhere
    * new left to look within reach. Left out (no map kept): the looker picks a direction.
    */
-  whereToLook?(kind?: string): { x: number; y: number; z: number; remembered: boolean } | null;
+  whereToLook?(kind?: string, preview?: boolean): { x: number; y: number; z: number; remembered: boolean } | null;
   /** Live hypothalamic provision target (`base * adjustments * TargetMemory`) for a need such as `"food_stock"` or `"torches"`. */
   provisionTarget?(needName: string): number | undefined;
   /** High-salience displaced proposition worth offloading onto a physical sign or writable book here, if any. */

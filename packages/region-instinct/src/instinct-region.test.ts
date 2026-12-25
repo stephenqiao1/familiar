@@ -66,6 +66,15 @@ describe("actionProposal", () => {
     ]);
   });
 
+  it("rejects an incompatible pair before limiting the alternatives, preserving their original weights", () => {
+    const proposals = actionProposal([choice, target], {
+      acceptsTarget: skill => skill === "attack" ? "reject" : skill === "flee",
+      maxOptions: 2,
+    });
+    expect(proposals.map(p => p.action)).toEqual([{ skill: "flee", target: "entity:1" }, { skill: "eat" }]);
+    expect(proposals[0]!.urgency).toBeCloseTo(0.25 * 0.8);
+  });
+
   it("proposes at most maxOptions", () => {
     expect(actionProposal([choice], { maxOptions: 1 }).map((p) => p.action)).toEqual([{ skill: "attack" }]);
   });

@@ -63,7 +63,10 @@ export function createHabits(initial: HabitEntries = {}): Habits {
       return best;
     },
     won(situation, skill, use, now, rate = 1) {
-      const before = get(situation, skill, now) ?? { strength: 0, urgency: use.urgency, drive: use.drive, usedAt: now, wins: 0 };
+      // A successful new aim gets its own evidence. A different recipe or
+      // destination must not inherit the previous one's authority to act.
+      const previous = get(situation, skill, now);
+      const before = previous && previous.aim === use.aim ? previous : { strength: 0, urgency: use.urgency, wins: 0 };
       const habit: Habit = {
         strength: before.strength + HABIT.grow * rate * (1 - before.strength),
         ...(use.aim === undefined ? {} : { aim: use.aim }),

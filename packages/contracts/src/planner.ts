@@ -14,6 +14,8 @@ export interface PlanRequest {
   setAside?: string[];
   /** Optional static reference block (abilities, condition forms, reflex rules) placed in the cached system prompt instead of the per-call user message. */
   staticContext?: string;
+  /** Exact capabilities supplied by the simulation. Never parse names out of private observations when present. */
+  abilityNames?: string[];
 }
 
 /** A planner's answer. */
@@ -118,6 +120,10 @@ export interface Explained {
 /** Anything that turns a described situation into a goal (e.g. an LLM). */
 export interface Planner {
   name: string;
+  /** Configured model identifier for run metadata. */
+  readonly model?: string;
+  /** Skip building a request while a remote provider is unavailable. */
+  coolingDown?(): boolean;
   plan(request: PlanRequest, signal?: AbortSignal): Promise<Plan>;
   /** Names a routine in one word and describes it in one line. Optional: without it the routine is named after its steps. */
   nameRoutine?(request: NameRequest, signal?: AbortSignal): Promise<{ name: string; description: string }>;

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   buildOpenAIPlanSchema,
   estimateOpenAICostUsd,
@@ -81,7 +81,7 @@ describe("OpenAIPlanner", () => {
                   wants: [{ item: "birch_log", count: 4 }],
                   priority: 0.65,
                   expect: [{ what: "sees tree", when: null }],
-                  notes: [{ key: "trees", text: "Birch forest surrounds camp." }],
+                  notes: [{ key: "trees", text: "Birch forest surrounds camp.", dropWhen: null }],
                   dropNotes: [],
                   under: false,
                 }),
@@ -115,7 +115,7 @@ describe("OpenAIPlanner", () => {
 
     const plan = await planner.plan({
       situation:
-        "You plan for a Minecraft player bot. It stays alive and keeps its things at base.\nHealth 20/20, food 20/20 (0 food items).\nAbilities:\n- harvest: Chop logs.\n- craft_item: Craft tools.",
+        "You plan for a Minecraft player bot. It stays alive and keeps its things at base.\nHealth 20/20, food 20/20 (0 food items).\nAbilities:\n- harvest: Chop logs.\n- craft_item: Craft tools.\n- flee: Run away.",
       currentGoal: null,
     });
 
@@ -175,5 +175,55 @@ describe("OpenAIPlanner", () => {
     ).enum;
     expect(stepSkill).toEqual(["harvest", "craft_item", null]);
     expect(ifThenSkill).toEqual(["harvest", "craft_item"]);
+  });
+});
+
+describe("OpenAI planner compatibility", () => {
+  const request = { situation: "Day", currentGoal: null };
+  const model = "gpt-6-luna";
+  it("prices cached, written and ordinary tokens on both sides of the full prompt threshold", () => {
+    const tokens = { inputTokens: 1000, cacheWriteTokens: 1000, cacheReadTokens: 270000, outputTokens: 1000 };
+    expect(estimateOpenAICostUsd(model, tokens)).toBe(0.003425);
+    expect(estimateOpenAICostUsd(model + "-2026-12-01", { ...tokens, inputTokens: 1001 })).toBe(0.0066002);
+    expect(estimateOpenAICostUsd(model, { inputTokens: 0, cacheReadTokens: 1, outputTokens: 0 })).toBe(1e-8);
+  });
+
+  it.each([
+    { message: { refusal: "declined" } },
+    { message: { content: "{}" }, finish_reason: "length" },
+    { message: { content: "{" } },
+    { message: { content: "{}" } },
+    { message: { content: null } },
+  ])("rejects unusable outputs and drains reported usage once", async choice => {
+    const planner = new OpenAIPlanner({ apiKey: "test", model,
+      fetch: async () => Response.json({ choices: [choice], usage: { prompt_tokens: 4, completion_tokens: 1 } }) });
+    await expect(planner.plan(request)).rejects.toThrow();
+    expect(planner.takeUsage()).toMatchObject({ calls: 1, costUsd: 0.0000009 });
+    expect(planner.takeUsage()).toBeNull();
+  });
+
+  it("defaults to Luna, respects provider overrides and omits effort on pinned mini", async () => {
+    const calls: { model: string; reasoning_effort?: string }[] = [];
+    const fetch: typeof globalThis.fetch = async (_, init) => {
+      calls.push(JSON.parse(String(init?.body)));
+      return Response.json({ choices: [{ message: { content: '{"notes":[],"dropNotes":[]}' } }] });
+    };
+    const ask = async () => new OpenAIPlanner({ apiKey: "test", fetch }).review({ notes: [], memories: [], feeling: "" });
+    try {
+      vi.stubEnv("FAMILIAR_OPENAI_MODEL", "");
+      vi.stubEnv("FAMILIAR_PLANNER_MODEL", "claude-sonnet-5-5");
+      vi.stubEnv("FAMILIAR_OPENAI_EFFORT", "max");
+      await ask();
+      vi.stubEnv("FAMILIAR_PLANNER_MODEL", model);
+      await ask();
+      vi.stubEnv("FAMILIAR_OPENAI_MODEL", "gpt-4.1-mini");
+      await ask();
+      vi.stubEnv("FAMILIAR_OPENAI_MODEL", model);
+      vi.stubEnv("FAMILIAR_OPENAI_EFFORT", "unsupported");
+      await ask();
+      expect(calls.map(c => [c.model, c.reasoning_effort])).toEqual([
+        [model, "xhigh"], [model, "xhigh"], ["gpt-4.1-mini", undefined], [model, "none"],
+      ]);
+    } finally { vi.unstubAllEnvs(); }
   });
 });

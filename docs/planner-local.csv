@@ -1,0 +1,4 @@
+seed,planner,start,final,firstMs,minHealth,deaths,errors,plans
+43201,echo,7,8,3308,20,0,0,1
+43202,echo,7,8,3824,20,0,0,1
+43203,echo,7,8,3252,20,0,0,1

@@ -79,6 +79,8 @@ export function bestPatchesForKinds(
     maxDistance?: number;
     sameSpace?: (key: string) => boolean;
     fromCellKey?: string | null;
+    /** Named searches can recognise related kinds and approach stationary sightings directly. */
+    match?: (kind: string) => boolean;
     limit?: number;
   } = {},
 ): RememberedPatch[] {
@@ -97,16 +99,20 @@ export function bestPatchesForKinds(
     if (!sameSpace(c.key)) continue;
     const harm = c.led?.harm ?? 0;
     if (harm >= FEARED_CELL) continue;
-    const dist = Math.hypot(c.spot.x - from.x, c.spot.y - from.y, c.spot.z - from.z);
-    if (dist < minDistance || dist > maxDistance) continue;
-
     const seen = map.seenIn(c.key, now);
     const matched: Record<string, number> = {};
     let total = 0;
+    let location: Spot | undefined;
+    let latest = -Infinity;
     for (const [k, count] of Object.entries(seen)) {
-      if (wanted.has(k) && count > 0) {
+      if ((wanted.has(k) || options.match?.(k)) && count > 0) {
         matched[k] = count;
         total += count;
+        const observation = c.seen[k];
+        if (options.match && observation?.spot && observation.at > latest) {
+          location = observation.spot;
+          latest = observation.at;
+        }
       }
     }
     // Include trust-weighted unverified secondhand testimony priors (`"find obsidian west eighty"`):
@@ -120,19 +126,22 @@ export function bestPatchesForKinds(
       }
     }
     if (total <= 0) continue;
+    const spot = location ?? c.spot;
+    const dist = Math.hypot(spot.x - from.x, spot.y - from.y, spot.z - from.z);
+    if (!Number.isFinite(dist) || dist < minDistance || dist > maxDistance) continue;
 
     let routeFactor = 1;
     const hasUnvisitedReport = c.visits === 0 && (c.reported?.some((r) => r.sign === "good" && r.verified !== false) ?? false);
     if (fromCellKey && map.cell(fromCellKey) && !hasUnvisitedReport) {
       const route = routeThrough(map, fromCellKey, c.key, 1);
-      if (!route && dist > 24) continue;
+      if (!route && dist > 24 && !location) continue;
       if (!route) routeFactor = 0.75;
     } else if (hasUnvisitedReport) {
       routeFactor = 0.85;
     }
 
     const score = Math.round(((total / (1 + dist / 16)) * (1 - harm) * routeFactor) * 1000) / 1000;
-    patches.push({ key: c.key, spot: { ...c.spot }, kinds: matched, score });
+    patches.push({ key: c.key, spot: { ...spot }, kinds: matched, score });
   }
 
   return patches.sort((a, b) => b.score - a.score).slice(0, limit);

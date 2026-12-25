@@ -60,6 +60,7 @@ const STUCK_SHOWN_MS = 1000;
 
 /** The journey under way. */
 interface Active {
+  wake?: () => void;
   journey: Planned;
   cancel: AbortController;
   pattern: PatternName | null;
@@ -100,7 +101,9 @@ export function createLocomotion(bot: Bot, options: LocomotionOptions = {}): Loc
   // (An area the body is in or the journey is bound for is not gone round: spots.ts.)
   const avoid = (pos: { x: number; y: number; z: number }) => spots.avoid(pos, Date.now(), active?.through ? "through" : active ? [bot.entity.position, active.journey.aim()] : []);
   const rules = options.rules ? options.rules(avoid) : createRules(bot, avoid);
-  const walk = createWalk(bot, log, () => Date.now());
+  // Wake the current walk only. The journey still decides whether this
+  // was the final destination, a waypoint or an unmet custom condition.
+  const walk = createWalk(bot, log, () => Date.now(), () => active?.wake?.());
   const sense = createStuckSense();
   // The same sense on a longer scale, kept across changes of pattern and from one journey to the next that follows at once (feel.ts, NOWHERE).
   const nowhere = createStuckSense(NOWHERE);
@@ -120,7 +123,7 @@ export function createLocomotion(bot: Bot, options: LocomotionOptions = {}): Loc
   const careful = () => drive.caution > CAREFUL_ABOVE;
   /** Uses the careful rules when caution is high or home is close, escalating to structure-safe `escape` if trapped (`noPath`). */
   function applyRules(run: Active | null = active): void {
-    const wantCareful = careful() || (options.home != null && bot.entity.position.distanceTo(options.home) <= CAREFUL_NEAR_HOME);
+    const wantCareful = run?.journey.walkOnly || careful() || (options.home != null && bot.entity.position.distanceTo(options.home) <= CAREFUL_NEAR_HOME);
     const mode: "normal" | "careful" | "escape" = run?.escalated ? "escape" : wantCareful ? "careful" : "normal";
     if (mode === activeRuleMode) return;
     activeRuleMode = mode;
@@ -296,7 +299,7 @@ export function createLocomotion(bot: Bot, options: LocomotionOptions = {}): Loc
           // Least-destructive locomotion escalation: if `careful` (walk-only) has no path (e.g. trapped in a pit/crater near camp),
           // retry once with structure-safe `escape` rules (pillar/staircase through natural terrain while protecting camp buildings).
           // (Found to be none, or not found in the time allowed: in open country a search for a way that is not there never runs out of places to look, it runs out of time.)
-          if (noRoute !== null && activeRuleMode === "careful" && !run.escalated) {
+          if (noRoute !== null && activeRuleMode === "careful" && !journey.walkOnly && !run.escalated) {
             run.escalated = true;
             log(`locomotion: no careful path (${noRoute}) — escalating to structure-safe escape rules`);
             applyRules(run);
@@ -337,7 +340,8 @@ export function createLocomotion(bot: Bot, options: LocomotionOptions = {}): Loc
           const gaveUp = await feel(run, signal);
           if (gaveUp) return report(run, "failed", gaveUp);
         }
-        await sleepFor(run.pattern === "walk" ? POLL_MS.walk : POLL_MS.steer, signal);
+        if (run.pattern === "walk") await sleepFor(POLL_MS.walk, signal, run);
+        else await sleepFor(POLL_MS.steer, signal);
       }
     } catch (error) {
       if (signal.aborted) return report(run, "interrupted");

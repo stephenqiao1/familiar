@@ -1,8 +1,7 @@
 import { Vec3 } from "vec3";
 import type { EncodableBot } from "./encodable-bot.js";
 import { isDangerousBlock } from "../safety.js";
-import { posId, scanBlocks } from "./scan-blocks.js";
-import { DEFAULT_LIMIT } from "./scan-mobs.js";
+import { posId } from "./scan-blocks.js";
 import type { Nearby } from "./state-data.js";
 
 const RADIUS = 8;
@@ -13,14 +12,21 @@ const FIRE = new Set(["lava", "fire", "soul_fire"]);
 /** Other blocks the bot knows hurt are listed this close. */
 const HURT_RADIUS = 3;
 
+export function hazardQueries(bot: EncodableBot, limit: number) {
+  return {
+    fire: { test: (name: string) => FIRE.has(name), radius: RADIUS, limit },
+    hurts: { test: (name: string) => !FIRE.has(name) && isDangerousBlock(name, bot), radius: HURT_RADIUS, limit },
+  };
+}
+
 /** Lava, fire, and drops of 3+ blocks within 8 blocks, and other blocks the bot knows hurt within 3; the nearest `limit`. */
-export function scanHazards(bot: EncodableBot, limit = DEFAULT_LIMIT): Nearby[] {
+export function scanHazards(bot: EncodableBot, limit: number, hits: { fire: Vec3[]; hurts: Vec3[] }): Nearby[] {
   const me = bot.entity.position;
-  const blocks = scanBlocks(bot, (name) => FIRE.has(name), RADIUS, limit).map((pos) => ({
+  const blocks = hits.fire.map((pos) => ({
     pos,
     type: bot.blockAt(pos)?.name === "lava" ? "lava" : "fire",
   }));
-  const hurts = scanBlocks(bot, (name) => !FIRE.has(name) && isDangerousBlock(name, bot), HURT_RADIUS, limit).map((pos) => ({ pos, type: bot.blockAt(pos)?.name ?? "unknown" }));
+  const hurts = hits.hurts.map((pos) => ({ pos, type: bot.blockAt(pos)?.name ?? "unknown" }));
   const hazards = [...blocks, ...hurts, ...drops(bot).map((pos) => ({ pos, type: "drop" }))];
   return hazards
     .map((h) => ({ id: posId(h.pos), type: h.type, dist: Math.round(h.pos.distanceTo(me)) }))

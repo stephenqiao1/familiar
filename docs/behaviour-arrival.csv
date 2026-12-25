@@ -1,0 +1,13 @@
+stage,seed,kind,initialHomeDistance,resetBeforeLogin,loss,heard,pointed,trustAtInvite,trusted,joint,underway,distractor,interrupted,directed,arrived,inRange,cooperation,approachMs,arrivalMs,heardOffer,priorTrust,finalTrust,balanceChange,heldMs,finalLogs,minHealth,deaths,errors,durationMs,first,firstMs,offered,received,settled,dropped,nearestMiss,delivered,receiptMs,workLogs,minLogs,workHarvest,sawTeacher,demonstrated,copied,discovered,funded,taughtHandoff,surplus,crafted,firstPlanksDuringTinker,planks
+echo,42301,trusted,1,1,arrival,1,1,0.93,1,1,0,0,1,1,0,1,0,262,,1,0.923,1,0,14161,8,20,0,0,14389,,,,,,,,,,,,,,,,,,,,,,
+echo,42301,broken,1,1,trust,1,1,0.01,0,0,0,0,0,0,0,0,0,,,1,0.006,0.1,0,13943,8,20,0,0,14360,,,,,,,,,,,,,,,,,,,,,,
+echo,42301,lesson,1,1,,,,,,,,,,,,,,,,,0.923,1,-1,14437,8,20,0,0,14553,harvest,905,1,1,1,0,,1,6678,8,8,2,1,1,1,0,1,1,1,1,0,3
+echo,42301,control,1,1,,,,,,,,,,,,,,,,,0.923,0.952,0,14425,8,20,0,0,14543,,,0,0,0,0,,0,,8,8,0,1,0,0,0,0,0,0,0,0,0
+echo,42302,trusted,1,1,arrival,1,1,0.93,1,1,0,0,1,1,0,1,0,492,,1,0.923,1,0,13939,8,20,0,0,14395,,,,,,,,,,,,,,,,,,,,,,
+echo,42302,broken,1,1,trust,1,1,0.02,0,0,0,0,0,0,0,0,0,,,1,0.006,0.101,0,13973,8,20,0,0,14352,,,,,,,,,,,,,,,,,,,,,,
+echo,42302,lesson,1,1,,,,,,,,,,,,,,,,,0.923,1,-1,14398,8,20,0,0,14543,harvest,710,1,1,1,0,,1,5857,8,8,1,1,1,1,0,1,1,1,1,0,3
+echo,42302,control,1,1,,,,,,,,,,,,,,,,,0.923,0.954,0,14404,8,20,0,0,14567,,,0,0,0,0,,0,,8,8,0,1,0,0,0,0,0,0,0,0,0
+echo,42303,trusted,1,1,completed,1,1,0.93,1,1,0,0,0,1,1,1,1,398,1677,1,0.923,1,0,13984,8,20,0,0,14354,,,,,,,,,,,,,,,,,,,,,,
+echo,42303,broken,1,1,trust,1,1,0.01,0,0,0,0,0,0,0,0,0,,,1,0.006,0.102,0,16035,8,20,0,0,16440,,,,,,,,,,,,,,,,,,,,,,
+echo,42303,lesson,1,1,,,,,,,,,,,,,,,,,0.923,1,-1,14511,8,20,0,0,14607,harvest,367,1,1,1,0,,1,7464,8,8,2,1,1,1,0,1,1,1,1,0,3
+echo,42303,control,1,1,,,,,,,,,,,,,,,,,0.923,0.954,0,14395,8,20,0,0,14544,,,0,0,0,0,,0,,8,8,0,1,0,0,0,0,0,0,0,0,0

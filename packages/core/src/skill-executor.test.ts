@@ -234,3 +234,21 @@ describe("createSkillExecutor", () => {
     });
   });
 });
+
+it("checks the live target again when stopping the old skill changes the world", async () => {
+  const old = pendingSkill("old").skill;
+  let target = "chest";
+  const run = old.run;
+  old.run = async (...args) => {
+    const result = await run(...args);
+    target = "gone";
+    return result;
+  };
+  const next = pendingSkill("open").skill;
+  next.canRun = (_, id) => id === target;
+  const { executor, types } = setup([old, next]);
+  await executor.start("old");
+  await executor.start("open", "chest");
+  expect(executor.current()).toBeNull();
+  expect(types()).toEqual(["old:started", "old:interrupted", "open:failed(cannot run)"]);
+});

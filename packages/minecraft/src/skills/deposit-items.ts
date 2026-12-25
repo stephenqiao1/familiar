@@ -1,3 +1,4 @@
+import { checkSpend, retain, retainReserve } from "../reserve.js";
 import type { Skill } from "@familiar/contracts";
 import { countByName } from "../encode/encode-self.js";
 import { posId } from "../encode/scan-blocks.js";
@@ -75,6 +76,7 @@ export const depositItems: Skill<MinecraftCtx> = {
         for (const item of toDeposit(ctx, target)) {
           if (signal.aborted) return withJourney({ status: "interrupted" }, walk);
           try {
+            checkSpend(bot, { [item.name]: item.count });
             await watched(bot, "move_item", {}, () => doMoveItem(window, item.type, item.count, "in"), signal);
             stored[item.name] = (stored[item.name] ?? 0) + item.count;
           } catch (error) {
@@ -98,7 +100,10 @@ export function toDeposit(ctx: MinecraftCtx, target?: string): Deposit[] {
 
   const specificItem = itemTargetOf(target);
   if (specificItem) {
-    const wantedKeep = Object.fromEntries(ctx.wants().map((w) => [w.item, w.count]));
+    const wantedKeep: Record<string, number> = {};
+    const counts = countByName(items);
+    for (const w of ctx.wants()) retain(counts, w, wantedKeep);
+    retainReserve(ctx.bot, counts, wantedKeep);
     return excessOver(
       items.filter((i) => i.name === specificItem),
       { [specificItem]: wantedKeep[specificItem] ?? 0 },

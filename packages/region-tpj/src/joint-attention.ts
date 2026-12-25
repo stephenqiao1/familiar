@@ -28,27 +28,32 @@ export function evaluateJointAttention(
   heard: readonly SocialUtterance[],
   strength: number,
   imitationGain = 1,
+  alreadyLooked?: (peer: string, target: string, pointedAt?: number) => boolean,
 ): { peers: PeerView[]; sharedTarget: string | null; gazeProposal: Proposal | null } {
   const sorted = [...rawPeers].sort((a, b) => a.dist - b.dist);
   let primaryShared: string | null = null;
   let gazeProposal: Proposal | null = null;
 
   const peers: PeerView[] = sorted.map((p) => {
-    const pointedBySpeech = heard.find((u) => u.speaker === p.name && u.pointingAt !== null)?.pointingAt ?? null;
-    const peerTarget = pointedBySpeech ?? p.lookingAt;
+    let point: SocialUtterance | undefined;
+    for (const u of heard) {
+      if (u.speaker === p.name && u.pointingAt !== null && (!point || u.at > point.at)) point = u;
+    }
+    const peerTarget = point?.pointingAt ?? p.lookingAt;
+    const followed = peerTarget && alreadyLooked?.(p.id, peerTarget, point?.at);
     const shared = myFocus !== null && peerTarget !== null && myFocus === peerTarget ? peerTarget : null;
     if (shared && primaryShared === null) primaryShared = shared;
 
     if (
       strength > 0 &&
-      gazeProposal === null &&
+      !followed && gazeProposal === null &&
       shared === null &&
       peerTarget !== null &&
       peerTarget !== "self" &&
       p.trust >= TRUSTED &&
       p.dist <= FOLLOW_GAZE_MAX_DIST
     ) {
-      const spoken = pointedBySpeech !== null;
+      const spoken = !!point;
       const urgency = Math.min(0.88, FOLLOW_GAZE_URGENCY * strength * imitationGain * (0.5 + 0.5 * p.trust) * (spoken ? 1.35 : 1));
       gazeProposal = {
         action: { skill: "look_at", target: peerTarget },

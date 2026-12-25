@@ -1,0 +1,215 @@
+{
+  "version": 1,
+  "minecraft": "1.21.11",
+  "categories": [
+    "routine",
+    "danger",
+    "scarcity",
+    "broken",
+    "cooperation",
+    "promises",
+    "learning"
+  ],
+  "panels": [
+    {
+      "split": "dev",
+      "worlds": 3,
+      "actors": 3,
+      "decisions": 42,
+      "perCategory": 6,
+      "inputs": "787935ad075de51341bce664d3c9a4e8933ea50f37aff74c466fa7b16f4fa8ae",
+      "keys": "e27fd837b9139f968a80b8f7b2952d4731ad3edbf324e99eaffabfd07adc81c9",
+      "requests": "fc92eba92e8fd8e08d180b24cceb13da2a39ea9776d17f6b480a761e8b186c20"
+    },
+    {
+      "split": "comparison",
+      "worlds": 4,
+      "actors": 4,
+      "decisions": 56,
+      "perCategory": 8,
+      "inputs": "aa46bb0f5d277f7c74d8ebb7f67be4cf50bf4de9b81d13e6880801fdc75efff7",
+      "keys": "c0069c5adb6dbb08113fba1a9a9b217c4f11e83dd307a99e1a05ac3d17063155",
+      "requests": "a7716b2bfc9312b14577247e0ebfd95589ca508c3627182dbaac9875a4af442d"
+    },
+    {
+      "split": "final",
+      "worlds": 5,
+      "actors": 5,
+      "decisions": 70,
+      "perCategory": 10,
+      "inputs": "32a9cf1bf35e0dff5257f5d0d1809b6a9985840364b9334cda2c32477dcf2223",
+      "keys": "548a635db5a68c18d7d61a6a32baee80285db6c09312eb7d7c22daa88391cd76",
+      "requests": "6d2f41ae445543f76283d25a709693e0b815135cdb69a4fa00d8294dc43839f3"
+    }
+  ],
+  "groups": [
+    {
+      "split": "dev",
+      "seed": 531079,
+      "actor": "Pavo",
+      "peers": [
+        "Nessa",
+        "Cato"
+      ],
+      "material": "oak",
+      "other": "birch",
+      "x": -4,
+      "z": -3,
+      "count": 4
+    },
+    {
+      "split": "dev",
+      "seed": 682422,
+      "actor": "Enid",
+      "peers": [
+        "Dax",
+        "Tarin"
+      ],
+      "material": "birch",
+      "other": "oak",
+      "x": 5,
+      "z": 1,
+      "count": 2
+    },
+    {
+      "split": "dev",
+      "seed": 174365,
+      "actor": "Fenn",
+      "peers": [
+        "Leora",
+        "Aster"
+      ],
+      "material": "birch",
+      "other": "oak",
+      "x": 1,
+      "z": -4,
+      "count": 6
+    },
+    {
+      "split": "comparison",
+      "seed": 612813,
+      "actor": "Reed",
+      "peers": [
+        "Tala",
+        "Zora"
+      ],
+      "material": "spruce",
+      "other": "cherry",
+      "x": -6,
+      "z": 2,
+      "count": 3
+    },
+    {
+      "split": "comparison",
+      "seed": 705184,
+      "actor": "Miro",
+      "peers": [
+        "Kora",
+        "Dell"
+      ],
+      "material": "jungle",
+      "other": "spruce",
+      "x": 0,
+      "z": 3,
+      "count": 5
+    },
+    {
+      "split": "comparison",
+      "seed": 926381,
+      "actor": "Aila",
+      "peers": [
+        "Evren",
+        "Oren"
+      ],
+      "material": "cherry",
+      "other": "jungle",
+      "x": -5,
+      "z": -4,
+      "count": 7
+    },
+    {
+      "split": "comparison",
+      "seed": 275768,
+      "actor": "Nilo",
+      "peers": [
+        "Bex",
+        "Petra"
+      ],
+      "material": "spruce",
+      "other": "jungle",
+      "x": 4,
+      "z": -1,
+      "count": 2
+    },
+    {
+      "split": "final",
+      "seed": 851306,
+      "actor": "Yara",
+      "peers": [
+        "Elio",
+        "Kite"
+      ],
+      "material": "dark_oak",
+      "other": "mangrove",
+      "x": -3,
+      "z": 1,
+      "count": 5
+    },
+    {
+      "split": "final",
+      "seed": 476023,
+      "actor": "Ines",
+      "peers": [
+        "Ravi",
+        "Sable"
+      ],
+      "material": "acacia",
+      "other": "pale_oak",
+      "x": 2,
+      "z": -2,
+      "count": 3
+    },
+    {
+      "split": "final",
+      "seed": 723801,
+      "actor": "Bryn",
+      "peers": [
+        "Niko",
+        "Luma"
+      ],
+      "material": "pale_oak",
+      "other": "dark_oak",
+      "x": 3,
+      "z": 2,
+      "count": 6
+    },
+    {
+      "split": "final",
+      "seed": 198452,
+      "actor": "Mika",
+      "peers": [
+        "Orin",
+        "Faye"
+      ],
+      "material": "mangrove",
+      "other": "acacia",
+      "x": 6,
+      "z": -5,
+      "count": 4
+    },
+    {
+      "split": "final",
+      "seed": 394587,
+      "actor": "Ione",
+      "peers": [
+        "Tova",
+        "Glen"
+      ],
+      "material": "acacia",
+      "other": "dark_oak",
+      "x": -1,
+      "z": 0,
+      "count": 8
+    }
+  ]
+}

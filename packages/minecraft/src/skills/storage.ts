@@ -3,6 +3,8 @@ import type { Bot } from "mineflayer";
 import { countByName } from "../encode/encode-self.js";
 import { posId } from "../encode/scan-blocks.js";
 import { isContainer } from "../encode/scan-useful-blocks.js";
+import { retain, retainReserve } from "../reserve.js";
+import { carriedFamilyCount } from "../resources.js";
 import { foodValue } from "../foods.js";
 import type { Block } from "../mc-types.js";
 import { blockOf } from "../primitives/aim.js";
@@ -43,7 +45,7 @@ export function itemTargetOf(target: string | undefined): string | null {
 
 /** What the goal wants that the bot doesn't carry yet. */
 export function stillWanted(wants: readonly ItemWant[], carried: Record<string, number>): ItemWant[] {
-  return wants.map((w) => ({ item: w.item, count: w.count - (carried[w.item] ?? 0) })).filter((w) => w.count > 0);
+  return wants.map((w) => ({ item: w.item, count: w.count - carriedFamilyCount(carried, w.item) })).filter((w) => w.count > 0);
 }
 
 /** The container block a target points at (pos:x,y,z, nearest:chest, ahead, ...), or null if the target is not one. */
@@ -172,10 +174,8 @@ export function deriveWorkingKit(ctx: MinecraftCtx): Record<string, number> {
   }
 
   // 4. Cortical task overlay: retain at least every item/count requested by `plan.wants` on top of the survival kit.
-  for (const w of ctx.wants()) {
-    retainAtLeast(w.item, w.count);
-  }
-
+  for (const w of ctx.wants()) retain(inv, w, keep);
+  retainReserve(bot, inv, keep);
   return keep;
 }
 

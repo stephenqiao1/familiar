@@ -1,0 +1,13 @@
+series,seed,first_s,held_s,logs,sticks,timber8,harvest8,pickups,gain,no_gain,unknown,plans,offers,products_seen,jev,openai,deaths
+before,31521,59.3,65.0,8,4,8,5,1,1,0,0,1,0,chest|crafting_table|wooden_axe|wooden_hoe|wooden_pickaxe|wooden_shovel|wooden_sword,409,10,0
+before,31522,54.4,71.3,9,16,7,9,6,3,3,0,3,0,chest|crafting_table|wooden_axe|wooden_hoe|wooden_pickaxe|wooden_shovel|wooden_sword,471,14,0
+before,31523,27.6,151.3,38,42,30,4,1,0,1,0,9,0,chest|crafting_table|wooden_axe|wooden_hoe|wooden_pickaxe|wooden_shovel|wooden_sword,344,15,0
+after,31521,86.6,93.3,8,10,0,0,3,2,1,0,4,0,,399,10,0
+after,31522,48.2,130.8,19,4,0,18,3,2,1,0,7,0,crafting_table|wooden_pickaxe|wooden_shovel,447,14,0
+after,31523,18.7,67.0,8,2,0,5,34,4,30,0,5,0,crafting_table|wooden_axe|wooden_hoe|wooden_pickaxe|wooden_shovel|wooden_sword,265,15,0
+revised,31521,36.1,143.8,10,4,0,1,5,2,3,0,1,0,,369,9,0
+revised,31522,28.5,151.5,8,4,0,0,9,3,6,0,0,0,,436,7,0
+revised,31523,52.8,59.0,2,2,0,1,3,2,1,0,3,0,,410,11,1
+repeat,31521,33.0,146.9,8,4,0,1,1,1,0,0,3,0,,500,10,0
+repeat,31522,39.4,140.6,8,4,1,1,17,10,7,0,1,0,crafting_table,467,9,0
+repeat,31523,52.8,3.1,8,3,0,49,6,2,3,1,1,0,wooden_axe|wooden_pickaxe|wooden_sword,364,7,0

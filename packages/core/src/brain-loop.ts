@@ -15,6 +15,8 @@ import { clamp01, createWorkspace, type WorkspaceStore } from "./workspace.js";
 export interface BrainLoopOptions {
   /** The brain: every region that may propose actions or write to the workspace. */
   regions: Region[];
+  /** Optionally delay one per-tick reader until local proposals can establish it is redundant. */
+  deferDecision?(ws: Workspace): { region: string; shadow?: string; marker?: string; skip(logs: readonly RegionLog[]): boolean } | null;
   /** Picks one proposal per tick. */
   arbiter: Arbiter;
   getState: () => State;
@@ -66,7 +68,7 @@ interface Background {
  * Runs one tick every `intervalMs`, or sooner on a significant change. A tick:
  *   1. reads the state into the workspace,
  *   2. starts any background region that is due (never waiting for it),
- *   3. runs every per-tick region at once,
+ *   3. checks foreground inputs in order, overlapping asynchronous work,
  *   4. lets the arbiter pick among their proposals and the background regions' latest ones,
  *   5. acts on the winner (or keeps going if there is none) and logs everything.
  * If the arbiter can tell the winner early (e.g. a full-urgency reflex), the action starts at
@@ -95,6 +97,10 @@ export function createBrainLoop(options: BrainLoopOptions): BrainLoop {
   }
 
   const perTick = regions.filter((r) => r.everyMs <= 0);
+  // Workspace views are live getters. Keep a private view and at most one
+  // successful input snapshot per region in this loop, never across bots.
+  const views = new Map(regions.map(r => [r, workspace.viewFor(r.name)]));
+  const previous = new Map<Region, readonly unknown[]>();
   const background = new Map<Region, Background>(
     regions.filter((r) => r.everyMs > 0).map((r) => [r, { running: null, lastStart: -Infinity, proposals: [] }]),
   );
@@ -123,7 +129,28 @@ export function createBrainLoop(options: BrainLoopOptions): BrainLoop {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const base = { region: region.name, layer: region.layer };
     try {
-      const run = Promise.resolve().then(() => region.run(workspace.viewFor(region.name), controller.signal));
+      const view = views.get(region)!;
+      let inputs: readonly unknown[] | null = null;
+      let inputError: string | undefined;
+      const run = Promise.resolve().then(() => {
+        // Never decide at tick start. A preceding region can wake this one
+        // by writing a signal, finishing a goal or clearing a pause.
+        if (region.inputs && region.everyMs <= 0) {
+          const before = previous.get(region);
+          try {
+            inputs = region.inputs(view);
+            if (inputs && before && inputs.length === before.length && inputs.every((v, i) => Object.is(v, before[i]))) {
+              return { proposals: [], trace: { skipped: "unchanged inputs" } };
+            }
+          } catch (error) {
+            // A broken selector must not silence the actual reader.
+            inputError = errorMessage(error);
+            inputs = null;
+          }
+          previous.delete(region);
+        }
+        return region.run(view, controller.signal);
+      });
       const timeout =
         region.timeoutMs === undefined
           ? []
@@ -137,7 +164,9 @@ export function createBrainLoop(options: BrainLoopOptions): BrainLoop {
             ];
       const output = await Promise.race([run, ...timeout]);
       const proposals = output.proposals.map((p) => ({ ...p, urgency: clamp01(p.urgency) }));
-      return { ...base, ms: performance.now() - started, proposals, ...(output.trace ? { trace: output.trace } : {}) };
+      if (inputs && !proposals.length && !previous.has(region)) previous.set(region, [...inputs]);
+      return { ...base, ms: performance.now() - started, proposals, ...(output.trace ? { trace: output.trace } : {}),
+        ...(inputError !== undefined ? { error: "inputs: " + inputError } : {}) };
     } catch (error) {
       return { ...base, ms: performance.now() - started, proposals: [], error: errorMessage(error) };
     } finally {
@@ -149,7 +178,7 @@ export function createBrainLoop(options: BrainLoopOptions): BrainLoop {
   function startDueBackground(): void {
     const now = performance.now();
     for (const [region, bg] of background) {
-      const due = now - bg.lastStart >= region.everyMs || region.dueNow?.(workspace.viewFor(region.name));
+      const due = now - bg.lastStart >= region.everyMs || region.dueNow?.(views.get(region)!);
       if (bg.running || !due) continue;
       bg.lastStart = now;
       bg.running = runRegion(region).then((log) => {
@@ -189,15 +218,30 @@ export function createBrainLoop(options: BrainLoopOptions): BrainLoop {
     };
 
     settleEarly();
-    await Promise.all(
-      perTick.map(async (region) => {
-        const log = await runRegion(region);
-        pending.delete(region);
-        logs.push(log);
-        candidates.push(...log.proposals.map((p) => candidate(region, p)));
-        settleEarly();
-      }),
-    );
+    const deferred = options.deferDecision?.(view);
+    const run = async (region: Region) => {
+      const log = await runRegion(region);
+      pending.delete(region);
+      logs.push(log);
+      candidates.push(...log.proposals.map((p) => candidate(region, p)));
+      settleEarly();
+      return log;
+    };
+    // Both modes must evaluate the same evidence before the reader can update
+    // signals or a short operation can end during a model request.
+    const later = deferred && perTick.find(r => r.name === deferred.region);
+    await Promise.all((later ? perTick.filter(r => r !== later) : perTick).map(run));
+    if (later && deferred) {
+      const eligible = !early && !logs.some(l => l.error) && deferred.skip(logs);
+      if (eligible && !deferred.shadow) {
+        previous.delete(later);
+        pending.delete(later);
+        logs.push({ region: later.name, layer: later.layer, ms: 0, proposals: [], trace: { skipped: "committed action", ...(deferred.marker && { [deferred.marker]: true }) } });
+      } else {
+        const reader = await run(later);
+        if (eligible && deferred.shadow && reader.trace) reader.trace[deferred.shadow] = true;
+      }
+    }
 
     // An arbiter with channels gives every winner at once; otherwise one winner, and the most urgent of those marked to run alongside.
     const chosen = arbiter.choose?.(candidates, view, early);
@@ -272,6 +316,7 @@ export function createBrainLoop(options: BrainLoopOptions): BrainLoop {
     workspace,
     start() {
       if (regular) return;
+      previous.clear();
       stopped = false;
       scheduleRegular();
       if (isSignificantChange) watch = setInterval(checkForChange, watchMs);

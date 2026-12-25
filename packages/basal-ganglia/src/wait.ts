@@ -38,6 +38,8 @@ export interface WaiterOptions {
   strength: number;
   /** Something is on the bot right now: nothing waits. Default: never. */
   pressing?(ws: Workspace): boolean;
+  /** Distinct descriptions of the same live operation need no tie-break. */
+  equivalent?(a: Candidate, b: Candidate): boolean;
 }
 
 export interface Waiter {
@@ -65,7 +67,7 @@ export function settleTie(top: Scored, second: Scored, ws: Workspace): { winner:
   return { winner: top, how: "higher score" };
 }
 
-export function createWaiter({ strength, pressing }: WaiterOptions): Waiter {
+export function createWaiter({ strength, pressing, equivalent }: WaiterOptions): Waiter {
   /** The near tie under way in each channel: between whom, since when, and who was given it once settled. */
   const episodes = new Map<string, { pair: string; since: number; settled?: { winner: string; how: How } }>();
   return {
@@ -74,7 +76,8 @@ export function createWaiter({ strength, pressing }: WaiterOptions): Waiter {
       const gap = two ? two[0].score - two[1].score : Infinity;
       const margin = WAIT.margin * strength;
       const bodyAsks = two?.some((s) => s.candidate.layer === 0 && s.candidate.urgency > WAIT.bodyAbove) ?? false;
-      if (!two || gap >= margin || sameAction(two[0].candidate, two[1].candidate) || bodyAsks || pressing?.(ws)) {
+      if (!two || gap >= margin || sameAction(two[0].candidate, two[1].candidate) || bodyAsks || pressing?.(ws) ||
+          equivalent?.(two[0].candidate, two[1].candidate)) {
         episodes.delete(channel);
         return { winner: result.winner, conflict: null };
       }

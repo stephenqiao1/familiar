@@ -5,6 +5,7 @@
 // throttles warnings (`WARN_COOLDOWN_MS = 4 s`) and callouts (`SPEECH_COOLDOWN_MS = 12 s`).
 
 import type { LanguageReading, MeaningFrame, Proposal, SpeechAct } from "@familiar/contracts";
+import { address, canAddress, CONTACT, createContactVoice, REPLY_TRUST } from "./contact.js";
 import type { GroundedLexicon } from "./lexicon.js";
 
 export const TURN_GAP_MIN_MS = 250;
@@ -35,6 +36,7 @@ export interface DisplacedSpeechPlan {
 }
 
 export interface BrocaInput {
+  contactWords?: "personal" | "social";
   now: number;
   strength: number;
   readerStrength?: number;
@@ -70,7 +72,7 @@ interface PendingSpeech {
   baseUrgency: number;
   reason: string;
   createdAt: number;
-  kind: "warn" | "reply" | "callout";
+  kind: "warn" | "reply" | "callout" | "contact";
   turnKey?: string;
   findId?: string;
   warnReferent?: string;
@@ -94,12 +96,6 @@ function cleanSpokenWords(words: readonly string[], maxWords: number): string[] 
     if (out.length >= maxWords) break;
   }
   return out;
-}
-
-function peerWord(speaker: string): string {
-  const clean = speaker.toLowerCase().replace(/[^a-z]/g, "");
-  if (clean.length >= 2 && clean.length <= 12) return clean;
-  return "friend";
 }
 
 function buildReply(
@@ -136,7 +132,7 @@ function buildReply(
     return { words, speechAct: "affirm" };
   }
   return {
-    words: cleanSpokenWords(["hello", peerWord(frame.speaker)], maxWords),
+    words: cleanSpokenWords(["hello", address(frame.speaker)], maxWords),
     speechAct: "greet",
   };
 }
@@ -163,7 +159,8 @@ function toOutput(
 /**
  * Stateful speech-production & conversational turn-taking controller (`createBroca`).
  */
-export function createBroca(): BrocaController {
+export function createBroca(random = Math.random): BrocaController {
+  const voice = createContactVoice(random);
   const answeredTurns = new Set<string>();
   const announcedFinds = new Set<string>();
   let pending: PendingSpeech | null = null;
@@ -173,6 +170,7 @@ export function createBroca(): BrocaController {
 
   /** `spoken` false: the words were never said (the wait ran out), so what they were to tell is still to be told. */
   const commitPending = (p: PendingSpeech, at: number, spoken = true) => {
+    if (spoken && p.kind === "contact" && p.utterance.targetPeer) voice.greeted(p.utterance.targetPeer);
     if (p.turnKey) answeredTurns.add(p.turnKey);
     if (p.findId && spoken) announcedFinds.add(p.findId);
     if (p.kind === "warn") {
@@ -200,6 +198,8 @@ export function createBroca(): BrocaController {
         }
       }
 
+      if (input.contactWords) voice.observe(peers.map(p => p.name), now);
+
       // Hard embodied earshot boundary & sleep gate: never emit public speech with no listener or while asleep.
       if (strength <= 0 || peersInEarshot <= 0 || asleep) {
         pending = null;
@@ -209,6 +209,15 @@ export function createBroca(): BrocaController {
       const inferredLastHeard =
         comprehended.length > 0 ? Math.max(...comprehended.map((f) => f.at)) : null;
       const lastHeardAt = input.lastHeardAt !== undefined ? input.lastHeardAt : inferredLastHeard;
+
+      // A waiting greeting is still only an intention. Reconsider it with
+      // current evidence after a new turn or a change in the audience.
+      if (pending?.kind === "contact") {
+        const listener = pending.utterance.targetPeer;
+        if (fleeing || input.threat || !input.contactWords ||
+            (lastHeardAt !== null && lastHeardAt >= pending.createdAt) ||
+            !peers.some(p => p.name === listener && canAddress(p))) pending = null;
+      }
 
       // Conversational turn-taking floor yield: never talk over a partner within 250 ms of their utterance.
       if (lastHeardAt !== null && now - lastHeardAt >= 0 && now - lastHeardAt < TURN_GAP_MIN_MS) {
@@ -264,6 +273,8 @@ export function createBroca(): BrocaController {
         const peerTrustByName = new Map(peers.map((p) => [p.name, p.trust]));
         for (let i = comprehended.length - 1; i >= 0; i--) {
           const f = comprehended[i]!;
+          // Contact is initiated once per encounter, never an automatic reply loop.
+          if (f.referent === CONTACT) continue;
           const age = now - f.at;
           if (age < TURN_GAP_MIN_MS || age > TURN_WINDOW_MS) continue;
           if (
@@ -284,7 +295,7 @@ export function createBroca(): BrocaController {
             if (recentlyWarnedSame || alreadyPerceivingThreat) continue;
           }
           const speakerTrust = peerTrustByName.get(f.speaker) ?? 0.5;
-          if (speakerTrust < 0.25) continue;
+          if (speakerTrust < REPLY_TRUST) continue;
           const turnKey = `${f.speaker}@${f.at}`;
           if (answeredTurns.has(turnKey)) continue;
 
@@ -383,6 +394,22 @@ export function createBroca(): BrocaController {
               createdAt: now,
               kind: "callout",
               findId: report.key,
+            };
+            return toOutput(pending, strength, readerStrength);
+          }
+        }
+        // Lowest priority, only on a new encounter. All ordinary speech,
+        // turn-taking, danger and motor selection gates still apply.
+        if (input.contactWords && !input.threat && readerStrength > 0) {
+          const peer = peers.find(p => canAddress(p) && voice.ready(p.name, now));
+          if (peer) {
+            const word = voice.word(lexicon, input.contactWords === "social");
+            pending = {
+              utterance: { text: `${word} ${address(peer.name)}`, speechAct: "greet", targetPeer: peer.name },
+              baseUrgency: 0.5,
+              reason: `greet ${peer.name} on meeting`,
+              createdAt: now,
+              kind: "contact",
             };
             return toOutput(pending, strength, readerStrength);
           }

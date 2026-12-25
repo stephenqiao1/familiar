@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { createChainSkill } from "@familiar/core";
 import type { Skill } from "@familiar/contracts";
 import { buildActionQuestion } from "./build-action-question.js";
 
@@ -43,4 +44,24 @@ describe("buildActionQuestion", () => {
     const q = buildActionQuestion(skills, { hungry: false }, "Safety first.");
     expect(q.prompt.startsWith("Safety first.\nWhich skill should the player do next?\n- idle")).toBe(true);
   });
+});
+
+it("shares a first-step check across routines only for the same target and decision", () => {
+  const calls: (string | undefined)[] = [];
+  const eat: Skill<Ctx> = {
+    ...skill("eat", () => true),
+    canRun(ctx, target) {
+      calls.push(target);
+      return ctx.hungry && target === "bread";
+    },
+  };
+  const routines = ["bread", "apple", "bread", "apple"].map((target, i) =>
+    createChainSkill({ name: String(i), description: target, steps: [{ primitive: "eat", target }] }, [eat]));
+  const ctx = { hungry: true };
+  expect(buildActionQuestion([eat, ...routines], ctx).options).toEqual(["0", "2"]);
+  expect(calls).toEqual([undefined, "bread", "apple"]);
+  ctx.hungry = false;
+  expect(routines[0]!.canRun(ctx)).toBe(false);
+  expect(buildActionQuestion(routines, ctx).options).toEqual([]);
+  expect(calls).toEqual([undefined, "bread", "apple", "bread", "bread", "apple"]);
 });

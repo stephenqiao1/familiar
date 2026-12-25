@@ -67,7 +67,7 @@ export function bestCarriedToolTier(items: readonly NamedItem[], kind: ToolKind)
 }
 
 /** Minimum pickaxe harvest tier needed when `block.canHarvest` is absent (e.g. in unit-test fake worlds), or -1 if hand-harvestable. */
-function minPickaxeTierByName(name: string): number {
+export function minPickaxeTierByName(name: string): number {
   if (DIAMOND_PICKAXE_BLOCKS.has(name)) return 3;
   if (IRON_PICKAXE_BLOCKS.has(name)) return 2;
   if (STONE_PICKAXE_BLOCKS.has(name)) return 1;

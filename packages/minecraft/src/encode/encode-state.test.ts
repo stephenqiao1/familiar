@@ -2,10 +2,11 @@ import type { Bot } from "mineflayer";
 import { describe, expect, expectTypeOf, it, vi } from "vitest";
 import { Vec3 } from "vec3";
 import type { EncodableBot, EncodableEntity, EncodableItem } from "./encodable-bot.js";
-import { encodeState, NEARBY_CAP } from "./encode-state.js";
+import { encodeObservation, encodeState, NEARBY_CAP } from "./encode-state.js";
+import { scanBlocks } from "./scan-blocks.js";
 import type { MinecraftStateData } from "./state-data.js";
 
-const NAMES = ["air", "stone", "lava", "fire", "water", "chest", "wheat", "bell", "cactus", "sand", "magma_block"];
+const NAMES = ["air", "stone", "lava", "fire", "water", "chest", "wheat", "bell", "cactus", "sand", "magma_block", "campfire", "red_bed", "oak_log", "oak_sign", "gravel"];
 const NOT_SOLID = new Set(["air", "lava", "fire", "water", "wheat"]);
 const base = { chest: new Vec3(10, 63, 0), bed: new Vec3(10, 63, 1) };
 
@@ -66,6 +67,53 @@ const dataOf = (bot: EncodableBot, current = null) =>
   encodeState(bot, 7, { base, current, deaths: 0 }).data as unknown as MinecraftStateData;
 
 describe("encodeState", () => {
+  it("shares one block scan across a crowd and refreshes lighting on the next observation", () => {
+    const bot = fakeBot({ blocks: { "0,63,-2": "campfire" } });
+    bot.time.isDay = false;
+    const read = bot.world.getBlockStateId;
+    let reads = 0;
+    bot.world.getBlockStateId = (p) => { reads++; return read(p); };
+    expect(dataOf(bot).time.blockLight).toBe(13);
+    const alone = reads;
+    expect(alone).toBeLessThan(20_000);
+    for (let i = 0; i < NEARBY_CAP; i++) bot.entities[i + 2] = mob(i + 2, "peer", "player", 0, -3);
+    reads = 0;
+    const scene = dataOf(bot);
+    expect(reads).toBe(alone);
+    expect(scene.nearby.players).toHaveLength(NEARBY_CAP);
+    expect(scene.nearby.players[0]?.light).toBe(14);
+    expect(scene.nearby.blocks[0]).toMatchObject({ type: "campfire", light: 15 });
+    const blockAt = bot.blockAt;
+    bot.blockAt = (p) => ({ ...blockAt(p)!, getProperties: () => ({ lit: false }) });
+    expect(dataOf(bot).time.blockLight).toBe(0);
+  });
+
+  it("keeps the nearest stone in scan order across many tied hits underground", () => {
+    const bot = fakeBot();
+    bot.entity.position = new Vec3(-0.5, 40.5, -0.5);
+    expect(scanBlocks(bot, (name) => name === "stone", 16, 3)).toEqual([
+      new Vec3(-1, 40, -1),
+      new Vec3(-1, 40, 0),
+      new Vec3(-1, 41, -1),
+    ]);
+  });
+
+  it("keeps raw beds and hazard quotas independent of the useful block limit", () => {
+    const bot = fakeBot({ blocks: { "0,63,0": "chest", "1,63,0": "red_bed", "2,63,0": "red_bed", "4,63,0": "cactus", "5,63,0": "lava" } });
+    const { state, beds } = encodeObservation(bot, 0, { base: { bed: null, chest: null }, current: null, deaths: 0, limit: 1 });
+    const { nearby } = state.data as unknown as MinecraftStateData;
+    expect(nearby.blocks.map((b) => b.type)).toEqual(["chest"]);
+    expect(nearby.hazards.map((b) => b.type)).toEqual(["lava"]);
+    expect(beds).toEqual([new Vec3(1, 63, 0), new Vec3(2, 63, 0)]);
+  });
+
+  it("keeps the nearest target in each visible peer's line of sight", () => {
+    const observer = { ...mob(2, "observer", "player", 0, -2), yaw: 0 };
+    const other = { ...mob(3, "other", "player", 4, -2), yaw: 0 };
+    const bot = fakeBot({ entities: [observer, other], blocks: { "0,63,-4": "chest", "0,63,-6": "bell", "4,63,-5": "bell" } });
+    expect(dataOf(bot).nearby.players.map((p) => p.lookingAt)).toEqual(["pos:0,63,-4", "pos:4,63,-5"]);
+  });
+
   it("encodes a zombie, a cow and lava nearby", () => {
     const bot = fakeBot({
       blocks: { "0,62,5": "lava" },

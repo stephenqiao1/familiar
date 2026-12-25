@@ -293,6 +293,13 @@ export function createMotorArea(options: MotorOptions): Area {
     layer,
     everyMs: 0,
     input: name,
+    inputs(ws, feedback) {
+      // A running plan checks live preconditions, retries and step deadlines.
+      // Even without a plan, follow() must see completions and unpausing.
+      const goal = feedback ? feedback.goal : ws.goal;
+      if (goal?.specs[goal.stepsDone]) return null;
+      return [goal, options.paused?.(ws), options.chains && ws.recentEvents.at(-1)];
+    },
     run({ ws, feedback }) {
       const goal = feedback ? feedback.goal : ws.goal;
       // Off, asleep, or nothing to work toward: it says nothing, so the goal passes straight through to the area below.

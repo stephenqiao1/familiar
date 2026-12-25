@@ -1,5 +1,6 @@
 import type { Bot } from "mineflayer";
 import { sleepFor } from "../abort.js";
+import { feetInWater } from "../body.js";
 import { postureCheck } from "../posture/check.js";
 import { holdKey } from "./keys.js";
 import { primitive } from "./primitive.js";
@@ -16,10 +17,23 @@ function comesDownAt(bot: Bot) {
 }
 
 /** Jumps once: presses jump, and always lets go. */
-export async function doJump(bot: Bot, signal: AbortSignal): Promise<void> {
+export function doJump(bot: Bot, signal: AbortSignal): Promise<void> {
+  return holdJump(bot, () => sleepFor(HOLD_MS, signal));
+}
+
+/** Keep swimming upwards until the feet are dry or another action takes over. */
+export function treadWater(bot: Bot, signal: AbortSignal): Promise<void> {
+  return holdJump(bot, async () => {
+    do {
+      await sleepFor(200, signal);
+    } while (feetInWater(bot));
+  });
+}
+
+async function holdJump(bot: Bot, wait: () => Promise<void>): Promise<void> {
   holdKey(bot, "jump", true);
   try {
-    await sleepFor(HOLD_MS, signal);
+    await wait();
   } finally {
     holdKey(bot, "jump", false);
   }
@@ -28,6 +42,7 @@ export async function doJump(bot: Bot, signal: AbortSignal): Promise<void> {
 /** Jumps once. */
 export const jump = primitive({
   name: "jump",
+  effects: { inventory: "none" },
   description: "Jump once.",
   parts: ["legs"],
   expects: [],

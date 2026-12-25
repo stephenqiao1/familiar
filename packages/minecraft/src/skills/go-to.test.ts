@@ -60,6 +60,23 @@ describe("goTo arrival precondition & isAlreadyAtGoToTarget", () => {
     expect(isAlreadyAtGoToTarget(ctx, "entity:11")).toBe(false);
   });
 
+  it("leaves an already reached follow goal off the menu even across a fractional block", () => {
+    const cow = entity(10, "cow", 2, 0, "animal");
+    const ctx = makeCtx(new Vec3(0.1, 63, 0.5), { entities: [cow] });
+    expect(goTo.canRun(ctx, "entity:10")).toBe(false);
+    expect(isAlreadyAtGoToTarget(ctx, "entity:10")).toBe(true);
+  });
+
+  it("recognizes the swimming controller's arrival tolerance only while afloat", () => {
+    const at = new Vec3(-169.7, 61.8, -2.6);
+    const water = makeCtx(at, { blocks: { "-170,61,-3": "water", "-170,62,-3": "water" } });
+    const target = "pos:-169,63,-2";
+    expect(goTo.canRun(water, target)).toBe(false);
+    expect(isAlreadyAtGoToTarget(water, target)).toBe(true);
+    expect(goTo.canRun(makeCtx(at), target)).toBe(true);
+    expect(goTo.canRun(water, "pos:-169,64,-2")).toBe(true);
+  });
+
   it("normalizes natural '<place> at x,y,z', 'discovery:<kind>', and 'nearest lit campfire' targets", () => {
     const base = { camp: new Vec3(0, 63, 1), chest: new Vec3(0, 63, 2), bed: new Vec3(-1, 63, -1) };
     expect(normalizeBasePlaceTarget(base, "base chest at 93,64,-178")).toBe("pos:93,64,-178");

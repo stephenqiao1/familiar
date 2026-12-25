@@ -3,6 +3,7 @@ import pathfinderPkg from "mineflayer-pathfinder";
 import type { goals } from "mineflayer-pathfinder";
 import type { Vec3 } from "vec3";
 import type { Entity } from "../mc-types.js";
+import { afloat } from "./swim.js";
 import type { AwayOptions, FollowOptions, GoToOptions, Journey, Place } from "./types.js";
 
 const { GoalFollow, GoalLookAtBlock, GoalNear } = pathfinderPkg.goals;
@@ -22,6 +23,26 @@ export interface Planned extends Journey {
 
 const stillThere = (bot: Bot, entity: Entity) => entity.isValid && bot.entities[entity.id] === entity;
 
+/** GoalNear and GoalFollow compare the blocks under the two positions. */
+function withinWalkRange(me: Vec3, at: Vec3, range: number): boolean {
+  return me.floored().distanceSquared(at.floored()) <= range * range;
+}
+
+function withinSteeringRange(me: Vec3, at: Vec3, range: number): boolean {
+  return Math.abs(at.y - me.y) <= 1.5 && Math.hypot(at.x - me.x, at.z - me.z) <= Math.max(range, 0.3);
+}
+
+/** Match the arrival checks used when travelling to a fixed point on foot or swimming. */
+export function withinPlaceRange(bot: Bot, at: Vec3, range: number): boolean {
+  const me = bot.entity.position;
+  return withinWalkRange(me, at, range) || (withinSteeringRange(me, at, range) && afloat(bot));
+}
+
+/** One-off follow journeys also finish on exact proximity. */
+export function withinFollowRange(me: Vec3, at: Vec3, range: number): boolean {
+  return me.distanceSquared(at) <= range * range || withinWalkRange(me, at, range);
+}
+
 /** Travel to within range of a place. */
 export function goToJourney(bot: Bot, place: Place, options: GoToOptions): Planned {
   const { range = 1, see = false, urgent = false, until } = options;
@@ -29,6 +50,7 @@ export function goToJourney(bot: Bot, place: Place, options: GoToOptions): Plann
   let via = [...(options.via ?? [])];
   return {
     kind: "goTo",
+    walkOnly: options.walkOnly ?? false,
     aim,
     goal() {
       const at = aim();
@@ -50,8 +72,7 @@ export function goToJourney(bot: Bot, place: Place, options: GoToOptions): Plann
       if (walked && !via[0]) return true;
       // Steering has no pathfinder to say so: close enough across the ground, and level with it.
       const at = aim();
-      const me = bot.entity.position;
-      return steering && at !== null && Math.hypot(at.x - me.x, at.z - me.z) <= Math.max(range, 0.3) && Math.abs(at.y - me.y) <= 1.5;
+      return steering && at !== null && withinSteeringRange(bot.entity.position, at, range);
     },
     dynamic: false,
     failsWithoutPath: true,

@@ -1,5 +1,7 @@
 # How the Brain Works
 
+The [live hybrid](hybrid-routing.md) runs local control and the background planner. The diagrams below include the optional `instinct` area, which is enabled by selecting Jev or scripted Echo. Local mode omits this area and its observation view.
+
 Familiar builds embodied agents whose decisions emerge from independent **regions** (brain parts) rather than scripted loops. Regions never call each other directly. Every region reads from and writes to one shared **workspace** (`Workspace`), and the **basal ganglia** (`Arbiter`) select which proposed actions drive the body and head each tick. Across time, the same architecture scales from individual homeostatic survival to campfire-centered parochial bonding, joint attention, grounded root-word speech, dyadic shared goals, and self-saved routines.
 
 ```
@@ -7,7 +9,7 @@ Workspace (state · views · goal & goals · signals · wants · damped · surpr
            needs · place · feeling · trouble · frontopolar · language · social · cortex · events)
    ▲ read/write            ▲ read/write          ▲ read/write
 Spinal cord and brainstem  Instinct (layer 1)    Prefrontal cortex (layer 2)
-(layer 0, every tick)      Jev, every tick       LLM, every 15 s in the background
+(layer 0, every tick)      Jev, when needed      Planner, on events or heartbeat
  Reflex: hard and soft     │ proposals           │ goals only, never proposals;
    rules                   │                     │ a goal can load responses (ifThen),
  Medulla: vital signs and  │                     │ hold back reflexes/abilities (holdBack)
@@ -34,15 +36,16 @@ Skill executor → skills → primitives (every movement) and locomotion (all tr
 ```
 
 Alongside `instinct` and `prefrontal` sit two additional cortical areas and two layer-1 cortical regions:
-- **Sensory area** (`sensory`, layer 0, every tick, no model): predicts what is in view from recent sight, hippocampal map regularities, and `goal.expect`, sharing `unexpected` when predictions fail.
-- **Motor area** (`motor`, layer 1, every tick, no model): executes checkable `goal.specs` steps by proposing each step's skill at cortical urgency, advancing `stepsDone` the tick `doneWhen` holds, and recording repeated ability chains as self-saved skills.
+- **Sensory area** (`sensory`, layer 0, while awake, no model): predicts what is in view from recent sight, hippocampal map regularities, and `goal.expect`, sharing `unexpected` when predictions fail.
+- **Motor area** (`motor`, layer 1, on active steps or changes, no model): executes checkable `goal.specs` steps by proposing each step's skill at cortical urgency, advancing `stepsDone` the tick `doneWhen` holds, and recording repeated ability chains as self-saved skills.
 - **Frontopolar cortex** (`frontopolar`, layer 1, every tick, no model): tracks paused branches on `ws.goals` (pruning satisfied set-aside goals and clearing stalled detours), keeps paused `watchFor` and non-startle `ifThen` cues armed, evaluates counterfactual `explore` alternatives, and arbitrates between deliberation and striatum habits (`deliberate`).
-- **Language areas** (`language`, layer 1, every tick, no model; [docs/learning/brain-regions/15-language-areas.md](learning/brain-regions/15-language-areas.md)): runs Wernicke comprehension (`MeaningFrame`s and displaced lexical reference), cross-situational `data/<bot>/lexicon.json` word grounding, Broca turn-taking `speak` proposals (`<= 24`-block earshot), and silent phonological-loop `innerSpeech` (`ws.language`, sharing `comprehension` and `inner_speech`).
+- **Language areas** (`language`, layer 1, on input or rehearsal, no model; [docs/learning/brain-regions/15-language-areas.md](learning/brain-regions/15-language-areas.md)): runs Wernicke comprehension (`MeaningFrame`s and displaced lexical reference), cross-situational `data/<bot>/lexicon.json` word grounding, Broca turn-taking `speak` proposals (`<= 24`-block earshot), and silent phonological-loop `innerSpeech` (`ws.language`, sharing `comprehension` and `inner_speech`).
 
-Every-tick regions execute in the exact order listed in `apps/run-bot/src/brain.ts`. Synchronous regions finish immediately inside the tick, so each region reads signals published earlier in the list on the *same* tick and signals published later in the list *one tick late*:
+The [loop](../packages/core/src/brain-loop.ts) checks foreground inputs in the order listed in [the Minecraft brain](../apps/run-bot/src/brain.ts). Each region sees earlier synchronous writes immediately. Later writes and asynchronous results become available after publication. The planner checks for a background wake before foreground work starts. See [scheduling and verification](region-scheduling.md).
 
 | Order | Region (`name`) | Layer | Cadence | Primary role |
 |---|---|---|---|---|
+| 0 | `obligation` | 1 | Hunger, outstanding stock, reserves or potential recipients | Proposes eating, acquiring missing supplies and delivering promised items |
 | 1 | `reflex` | 0 | Every tick | Hard life-saving reflexes (urgency `1`) and soft protective/defence reflexes |
 | 2 | `cerebellum` | 0 | Every tick | Forward models of movement duration, pace, and changes; shares `mismatch` |
 | 3 | `medulla` | 0 | Every tick | Shares the 4 vanilla vital signals (`air`, `hunger`, `hurt`, `sick`) and `urge`; proposes soft upkeep urges |
@@ -56,19 +59,19 @@ Every-tick regions execute in the exact order listed in `apps/run-bot/src/brain.
 | 11 | `hippocampus` | 0 | Every tick | Records episodic memories, updates 8-block topological `map` (`ws.place`, `unfamiliar`), runs rest consolidation and trajectory replay |
 | 12 | `amygdala` | 0 | Every tick | Rescorla–Wagner cue conditioning with per-area extinction (`safeHere`) and similarity generalisation; shares `fear`, `appeal`, `matters` |
 | 13 | `insula` | 0 | Every tick | Integrates bodily and affective signals into 6 named feelings, `comfort`, `mood`, and `uneasy` (`ws.feeling`) |
-| 14 | `oxytocin` | 0 | Every tick | Updates partner-specific `bonds.json` trust from co-presence, hearth synchrony, food sharing, and betrayal; shares `oxytocin` and `synchrony` |
-| 15 | `language` | 1 | Every tick | Wernicke comprehension, cross-situational `lexicon.json` grounding, Broca turn-taking `speak` proposals, and silent `innerSpeech` (`ws.language`; shares `comprehension`, `inner_speech`) |
-| 16 | `tpj` | 0 | Every tick | Tracks individual peers, reads `ws.language` alongside gaze/pointing for `joint_attention` (`sharedTarget`) and dyadic `jointGoal` (`ws.social`) |
-| 17 | `prefrontal-hold` | 2 | Every tick | Re-publishes standing `ws.goal` as downward cortical `feedback` and `goal.detail` as thalamic `ask` between background plans |
+| 14 | `oxytocin` | 0 | Peers, new events or ongoing decay | Updates partner-specific `bonds.json` trust from co-presence, hearth synchrony, food sharing, and betrayal; shares `oxytocin` and `synchrony` |
+| 15 | `language` | 1 | Conversation, writing, rehearsal or vocabulary changes | Wernicke comprehension, cross-situational `lexicon.json` grounding, Broca turn-taking `speak` proposals, and silent `innerSpeech` (`ws.language`; shares `comprehension`, `inner_speech`) |
+| 16 | `tpj` | 0 | Peers, speech, shared goals or hearth changes | Tracks individual peers, reads `ws.language` alongside gaze/pointing for `joint_attention` (`sharedTarget`) and dyadic `jointGoal` (`ws.social`) |
+| 17 | `prefrontal-hold` | 2 | Goal changes | Publishes standing `ws.goal` as downward cortical `feedback` and `goal.detail` as thalamic `ask` between background plans |
 | 18 | `thalamus` | 0 | Every tick | Builds channel-gated, character-budgeted `ws.view("instinct")`, `ws.view("prefrontal")`, and unbudgeted `ws.view("sensory")`; shares `burst` |
-| 19 | `sensory` | 0 | Every tick | Compares `ws.view("sensory")` against recent sight, cell regularities, and `goal.expect`; publishes `Surprise[]` and `unexpected` |
+| 19 | `sensory` | 0 | Awake or entering a pause | Compares `ws.view("sensory")` against recent sight, cell regularities, and `goal.expect`; publishes `Surprise[]` and `unexpected` |
 | 20 | `striatum` | 0 | Every tick | Proposes well-worn `habits.json` skills above `0.8` when nothing notable is happening, suppressing Jev calls via `habit` |
-| 21 | `motor` | 1 | Every tick | Proposes `goal.specs` skills, advances `doneWhen`, detects `stuck` steps, and chunks repeated ability sequences |
+| 21 | `motor` | 1 | Active step, goal change, skill event or pause transition | Proposes `goal.specs` skills, advances `doneWhen`, detects `stuck` steps, and chunks repeated ability sequences |
 | 22 | `cingulate` | 0 | Every tick | Deduplicates 10 trouble sources into `ws.trouble`, computes `control = trouble × stake × chance − cost`, `verdict`, `leave`, `changeable`, and `inward` |
 | 23 | `frontopolar` | 1 | Every tick | Manages paused `ws.goals` overrun/pruning, prospective `watchFor`/`ifThen` cues, counterfactual `explore`, and `deliberate` habit arbitration |
-| 24 | `instinct` | 1 | Every tick | Queries the decision engine (`jev` or `echo`) over `ws.view("instinct")` and `feedback`, proposing top action candidates |
+| 24 | `instinct` | 1 | Check gates each tick | Queries the decision engine (`jev` or `echo`) over `ws.view("instinct")` and `feedback`, proposing top action candidates |
 | 25 | `serotonin` | 0 | Every tick | Computes `patience` from weighted need outlook and `stress`, scaling persistence (`stay` bonus, give-up clock), planning horizon, and cost `restraint` |
-| 26 | `prefrontal` | 2 | Every 15 s | Queries the background planner (`claude` or `echo`) over `ws.view("prefrontal")`, checking steps, maintaining `notes.json`, and naming learned routines |
+| 26 | `prefrontal` | 2 | Wake event or 330 s heartbeat by default | Queries the background planner (`claude` or `echo`) over `ws.view("prefrontal")`, checking steps, maintaining `notes.json`, and naming learned routines |
 
 ---
 
@@ -78,7 +81,7 @@ All shared brain interfaces live in `packages/contracts/src/brain.ts`.
 
 | Word | Meaning |
 |---|---|
-| `Region` | Independent brain module with `name`, `layer` (speed rank; lower wins ties), `everyMs` (`0` = inside every tick; `> 0` = background cadence), optional `timeoutMs` and `dueNow(ws)`, and `run(ws, signal)`. |
+| `Region` | Independent brain module with `name`, `layer` (speed rank; lower wins ties), `everyMs` (`0` = inside every tick; `> 0` = background cadence), optional `inputs(ws)`, `timeoutMs` and background `dueNow(ws)`, and `run(ws, signal)`. |
 | `Proposal` | A region's action suggestion: `{ action, urgency, reason }`, with `urgency` in `[0, 1]`. |
 | `Candidate` | A `Proposal` tagged with `{ region, layer }` for basal-ganglia arbitration. |
 | `Workspace` | Shared memory (`ws`): holds `state`, `current`, `goal`, `goals`, `signals`, `wants`, `damped`, `surprises`, `attended`, `needs`, `place`, `feeling`, `trouble`, `frontopolar`, `language`, `social`, `cortex`, `recentEvents` (last 20 `SkillEvent`s), and reader `view(reader)` snapshots. |
@@ -706,7 +709,7 @@ Hard survival reflexes (`in_lava_or_fire`, `drowning`, `last_stand`, `buried`, `
   `control = clamp(trouble × stake × chance − cost, 0, 1)`
   - `stake`: `max(max_n(pressing_n × min(1, weight_n)), goal.priority, max(0, scorebook.expected))`, reduced up to `−20%` by negative `ws.feeling.mood` (`cingulate.mood`).
   - `chance`: `0.3 + 0.7 × max(conflict, 1 − min(1, runs / 5), unfamiliar)`, multiplied by `0.2×` when a hard reflex (`reflex >= 1`) or strong upkeep urge (`urge >= 0.5`) is already handling it.
-  - `cost`: `0.6 × (callsPerMin / callBudget)³ + 0.2 × max(0, 1 − 2·arousal) + 0.2 × max(0, 2·stress − 1)` (`instinct` call = `1`, `prefrontal` plan or review = `15`, default `callBudget = 200`/min).
+  - `cost`: `0.6 × (callsPerMin / callBudget)³ + 0.2 × max(0, 1 − 2·arousal) + 0.2 × max(0, 2·stress − 1)`. The planner spends 15 units per plan or review against a default budget of 200 units per minute. Routine instinct calls are excluded.
 - **Verdict (`verdictOf`):** `"carry on"` if `callsPerMin >= callBudget`; else `"try harder"` if `control >= 0.5` (`TRY_HARDER_AT`); else `"leave it"` if `leave >= 0.8` or (`trouble >= 0.4` for `15 s` with `control < 0.1`); else `"carry on"`.
 - **Foraging `leave` (`leave.ts`):** After `20 s` on a non-rest activity (excludes `asleep` and `parts.length == 0` `idle`), compares current progress rate (`reward + 0.5·steps + 0.02·blocks`/min) against the 10-minute background average; `> 30%` below background ramps `leave` to `1` (`80%` below) over `60 s`.
 - **Environmental volatility (`changeable.ts`):** Compares 2-minute vs 30-minute surprise rate across `dopamine` (`surprise`), `cerebellum` (`mismatch`), `sensory` (`unexpected`), and `amygdala` (`ws.surprises.harm`); rises above `1.5×` baseline (`+0.2`/min).
@@ -732,14 +735,14 @@ Hard survival reflexes (`in_lava_or_fire`, `drowning`, `last_stand`, `buried`, `
 
 ## The neocortex: one design for every deciding part
 
-Every cortical region implements one 5-port `Area` interface (`packages/neocortex/src/area.ts`) wired through `ws.cortex` (`areaRegions` in `area-region.ts`) along `LADDER = ["sensory", "instinct", "motor", "prefrontal"]`. Background areas (`everyMs > 0`) emit a companion `-hold` region (`prefrontal-hold`) that runs every tick with zero model calls to keep downward `feedback` (`ws.goal`) and thalamic `ask` (`goal.detail`) current.
+Every cortical region implements one 5-port `Area` interface (`packages/neocortex/src/area.ts`) wired through `ws.cortex` (`areaRegions` in `area-region.ts`) along `LADDER = ["sensory", "instinct", "motor", "prefrontal"]`. Background areas (`everyMs > 0`) emit a companion `-hold` region (`prefrontal-hold`) that checks the goal each tick and republishes changes without model calls to keep downward `feedback` (`ws.goal`) and thalamic `ask` (`goal.detail`) current.
 
 | Area | Layer & cadence | `input` | `feedback` in | `up` out | `action` out | `ask` out |
 |---|---|---|---|---|---|---|
-| `sensory` | `0`, every tick | `ws.view("sensory")` (whole) | `goal.expect` | `{ unexpected: Surprise[] }` | — | — |
+| `sensory` | `0`, awake or entering pause | `ws.view("sensory")` (whole) | `goal.expect` | `{ unexpected: Surprise[] }` | — | — |
 | `instinct` | `1`, every tick | `ws.view("instinct")` + `withNeeds(ws.needs)` | `{ goal, step? }` | — | Top Jev/Echo proposals | — |
-| `motor` | `1`, every tick | `ws.state` (full) | `goal`, `stepsDone` | `{ as, step, stuck? }` | Step skill at `<= 0.8` | — |
-| `prefrontal` | `2`, `15 s` (`prefrontal-hold` every tick) | `ws.view("prefrontal")` | — (top) | — | None (`ws.setGoal` only) | `goal.detail` |
+| `motor` | `1`, active step or input change | `ws.state` (full) | `goal`, `stepsDone` | `{ as, step, stuck? }` | Step skill at `<= 0.8` | — |
+| `prefrontal` | `2`, event or heartbeat (`prefrontal-hold` on goal change) | `ws.view("prefrontal")` | — (top) | — | None (`ws.setGoal` only) | `goal.detail` |
 
 ### Checkable steps, conditions, and hold-backs
 
@@ -894,8 +897,9 @@ Three every-tick, model-free regions (`packages/region-language/`, `packages/neu
 - **Channels:** A skill touching both `body` and `head` must win both contests or gets neither; `head`-only winners (`look_at`, `speak`) run concurrently via `executor.startAlongside` when `body` leaves `head` free; `parts: []` reflexes (`flinch`) bypass contests.
 - **Near-tie wait (`selection.wait`):** When top two distinct actions are within `0.05 × wait` (never for layer-0 `> 0.8` or when `threat >= 1`), keeps `ws.current`, shares `conflict` (`0..1`), requests `againInMs` (`<= 300 ms`), and settles remaining ties at `300 ms` (faster layer → already running → higher go total).
 - **Striatum habits (`packages/basal-ganglia/src/striatum.ts`, `packages/minecraft-brain/src/habits.ts`, `data/<bot>/habits.json`):**
-  - Non-`risky` choices ending `done` without `bad_surprise > 0.2` (and every `5 s` of trouble-free execution) close `15%` of the gap to `1`; failures/bad surprises halve strength; unused entries halve every `2 hr`.
-  - Above `0.8` with **nothing notable** — no `conflict`, no safety need pressing, `threat < 0.5`, `orienting < 0.5`, `cerebellum.mismatch × mismatch < 0.5`, `cingulate.readers.habit × trouble < 0.3`, `frontopolar.readers.habit × deliberate < 0.55`, predictions holding (`surprised() == 0`), and unchanged `top` drive (`selection.habit.blind: 1` ignores drive change) — `striatum` proposes the skill and sets `habit = 1` (pausing `instinct`, except for a `5 s` supervision probe where Jev disagreement cuts habit strength by `30%`).
+  - A matching successful finish closes 15% of the gap to full strength. The Minecraft loop also rewards each five seconds of continued work with positive progress. Failures and bad surprises halve strength. Disuse has a two-hour half-life. Switching the remembered aim starts new evidence for that skill. A different entity of the same remembered kind can still match.
+  - Above 0.8, the bot checks the current drive, safety, conflict, surprises, movement mismatch, trouble and the relative reliability of deliberation. It checks the plan, remaining work, recent failures and whether the resolved skill can run before pausing instinct. The executor checks again at launch. A supervision check is due every five seconds. Disagreement weakens the habit by 30%.
+  - Two near-tied descriptions of the same valid operation can go straight to the scored winner when the skill, physical subject, effect and item match. The [habit audit](habit-trials.md) counts independent launches and outcomes separately from continuing an existing action.
 - **Settings (`selection` in `bots.json`):** `bodyFirst` (`1`), `inHand` (`1`: a different `instinct` action that rivals the `motor` area's action in hand, urgency `u`, is scaled by `1 − 0.5 × selection.inHand × u`; term `in-hand`), `wait` (`1`), `channels` (`1`), `habits` (`1`), `habit: { blind: 0 }`.
 - **Checks:** `pnpm selection-check`, `pnpm replay-selection <logs>`; `BASAL GANGLIA` in `pnpm brain-report`.
 
@@ -921,7 +925,7 @@ Run all four core neuromodulator suites offline via `pnpm neuro-check`.
 
 | Goal | Where to edit |
 |---|---|
-| Tune bot temperament or toggle features | `bots.json` (validated in `apps/run-bot/src/bot-config.ts`; override file via `FAMILIAR_BOTS_FILE`). |
+| Tune bot temperament or toggle features | Use [character traits](character-traits.md) in `bots.json`. Explicit region fields take precedence at load time in `apps/run-bot/src/bot-config.ts`. Select another file with `FAMILIAR_BOTS_FILE`. |
 | Lesion regions at runtime | Pass `--regions reflex,medulla,instinct` on `pnpm start` (no code edit; `-hold` pairs follow their cortical `Area`). |
 | Change innate harmful blocks, bad foods, loose blocks, or threats | `bots.json`: `reflexes.innateHurts`, `medulla.innateBadFoods`, `posture.innateLoose`, `defence.innateThreats` (`"game"` or list), `defence.innateNeverFight`. |
 | Add a survival, protective, or defence reflex | Hard/soft survival: `packages/minecraft-brain/src/reflexes.ts` (`playerReflexes`, `LEANINGS` in `brainstem.ts`). Protective: `protective-reflexes.ts` + `ReflexSettings` + `REFLEX_SKILLS`. Defence mode: `chooseDefence` (`packages/region-brainstem/src/defence.ts`) + `size-up.ts` + `packages/minecraft-brain/src/defence.ts`. |
@@ -976,6 +980,7 @@ Run all four core neuromodulator suites offline via `pnpm neuro-check`.
 ### Running the bot (`apps/run-bot`)
 
 ```sh
+pnpm start -- --engine local --planner openai        # live hybrid (requires OPENAI_API_KEY)
 pnpm start -- --engine jev --planner claude          # full brain (requires TYPESAFE_API_KEY and ANTHROPIC_API_KEY in .env)
 pnpm start -- --regions reflex,instinct              # lesion run without prefrontal/subcortical extras
 pnpm start -- --engine jev --primitives              # include the 19 primitives on Jev's menu

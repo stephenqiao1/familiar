@@ -37,6 +37,7 @@ function stepTo(bot: Bot, dir: Direction) {
 /** Takes one step relative to where the bot faces. Needs no target to walk to. */
 export const step = primitive({
   name: "step",
+  effects: { inventory: "none" },
   description: "Step one block: dir:forward, dir:back, dir:left or dir:right of where the bot faces (default: forward).",
   parts: ["legs"],
   expects: ["moved"],

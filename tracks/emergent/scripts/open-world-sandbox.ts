@@ -67,11 +67,11 @@ await Promise.all(
 
 console.log(`\n=== Emergent Artifacts Summary ===`);
 for (const name of botNames) {
-  const skillsPath = `data/${name}/learned-skills.json`;
-  const lexPath = `data/${name}/lexicon.json`;
-  const bondsPath = `data/${name}/bonds.json`;
-  const chunks = existsSync(skillsPath) ? JSON.parse(readFileSync(skillsPath, "utf8")) : { skills: [] };
+  const skillsPath = `data/.emergent/${name}/learned-skills.json`;
+  const lexPath = `data/.emergent/${name}/lexicon.json`;
+  const bondsPath = `data/.emergent/${name}/bonds.json`;
+  const chunks = existsSync(skillsPath) ? JSON.parse(readFileSync(skillsPath, "utf8")) : [];
   const lex = existsSync(lexPath) ? Object.keys(JSON.parse(readFileSync(lexPath, "utf8"))) : [];
   const bonds = existsSync(bondsPath) ? Object.keys(JSON.parse(readFileSync(bondsPath, "utf8"))) : [];
-  console.log(`  ${name}: ${(chunks.skills ?? []).length} emergent skill chunks, ${lex.length} grounded words, ${bonds.length} social bonds`);
+  console.log(`  ${name}: ${chunks.length} emergent skill chunks, ${lex.length} grounded words, ${bonds.length} social bonds`);
 }

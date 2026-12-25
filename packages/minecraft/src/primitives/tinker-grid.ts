@@ -1,3 +1,5 @@
+import { checkSpend } from "../reserve.js";
+import { ingredientsOfGrid } from "../recipe-book.js";
 // Doorway helpers for physically placing items into the 2x2 inventory grid or an open 3x3
 // crafting_table window, syncing with the 1.21+ server to inspect output slot 0, and either
 // claiming a genuine discovery or returning all items to inventory with zero material loss.
@@ -88,6 +90,8 @@ export async function doProbeCraftingGrid(
   tableWindow: AnyWindow | null,
   claimIfValid = true,
 ): Promise<GridProbeOutcome> {
+  const costs = claimIfValid ? ingredientsOfGrid(grid) : null;
+  if (costs) checkSpend(bot, costs);
   // Support lightweight unit-test fake bots that simulate workbench probing directly.
   const sim = (bot as unknown as { _simulateGridProbe?: (size: 2 | 3, grid: readonly (string | null)[], claim: boolean) => Promise<GridProbeOutcome> })._simulateGridProbe;
   if (typeof sim === "function") {
@@ -100,6 +104,9 @@ export async function doProbeCraftingGrid(
   const gridCells = size * size;
   await syncWin(bot, win);
   await clearCraftingGrid(bot, win, gridCells);
+  // A pending placement or another inventory update may have consumed the
+  // surplus. Check the refreshed slots before moving anything in either grid.
+  if (costs) checkSpend(bot, costs, countWindowInventory(bot, tableWindow));
 
   // Group target cells by item name so each stack is picked up once and right-clicked across its cells.
   const cellsByItem = new Map<string, number[]>();

@@ -5,9 +5,9 @@ export type { Arbiter, AreaPorts, Attended, Feedback, Candidate, Expectation, Fe
 export type { DecisionEngine } from "./engine.js";
 export type { FirstSeen } from "./first-seen.js";
 export type { Explained, ExplainRequest, WayTry, NameRequest, Plan, Planner, PlannerUsage, PlanRequest, Review, ReviewRequest } from "./planner.js";
-export type { Choice, Noul, Question, Score } from "./question.js";
-export { definePlannedSkill } from "./skill.js";
-export type { BodyPart, Changes, Lack, PlannedSkillSpec, RunningSkill, Skill, SkillEffects, SkillResult } from "./skill.js";
+export { MAX_CHOICE_OPTIONS, type Choice, type Noul, type Question, type Score } from "./question.js";
+export { decisionChecks, definePlannedSkill, type SkillCheck } from "./skill.js";
+export type { BodyPart, Changes, Lack, PlannedSkillSpec, RunningSkill, Skill, SkillEffects, SkillResult, Work } from "./skill.js";
 export type { SkillEvent } from "./skill-event.js";
 export type { State } from "./state.js";
 export type { RegionLog, TickLog } from "./tick-log.js";

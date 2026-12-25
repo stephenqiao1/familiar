@@ -10,13 +10,8 @@ import {
   oxytocinProblem,
   patienceProblem,
   personalityProblem,
-  type DopaminePersonality,
-  type FocusSettings,
-  type NoradrenalineSettings,
-  type OxytocinSettings,
-  type PatienceSettings,
 } from "@familiar/neuromodulators";
-import { DEFAULT_POSTURE, postureProblem, type PostureSettings } from "@familiar/minecraft";
+import { DEFAULT_POSTURE, postureProblem } from "@familiar/minecraft";
 import {
   DEFAULT_DEFENCE,
   DEFAULT_LOCOMOTION,
@@ -26,81 +21,21 @@ import {
   locomotionProblem,
   medullaProblem,
   reflexesProblem,
-  type DefenceSettings,
-  type LocomotionSettings,
-  type MedullaSettings,
-  type ReflexSettings,
 } from "@familiar/minecraft-brain";
-import { DEFAULT_SELECTION, selectionProblem, type SelectionSettings } from "@familiar/basal-ganglia";
-import { DEFAULT_DRIVES, drivesProblem, type DriveSettings } from "@familiar/region-hypothalamus";
-import { DEFAULT_THALAMUS, thalamusProblem, type ThalamusSettings } from "@familiar/region-thalamus";
-import { cingulateProblem, DEFAULT_CINGULATE, type CingulateReaders, type CingulateSettings } from "@familiar/region-cingulate";
-import { DEFAULT_FRONTOPOLAR, frontopolarProblem, type FrontopolarReaders, type FrontopolarSettings } from "@familiar/region-frontopolar";
-import { DEFAULT_TPJ, tpjProblem, type TpjReaders, type TpjSettings } from "@familiar/region-tpj";
-import { DEFAULT_LANGUAGE, languageProblem, type LanguageReaders, type LanguageSettings } from "@familiar/region-language";
-import { DEFAULT_INSULA, insulaProblem, type InsulaSettings } from "@familiar/region-insula";
-import { cortexProblem, DEFAULT_CORTEX, type CortexSettings } from "@familiar/neocortex";
-import { cerebellumProblem, DEFAULT_CEREBELLUM, type CerebellumSettings } from "@familiar/region-cerebellum";
-import { amygdalaProblem, DEFAULT_AMYGDALA, type AmygdalaReaders, type AmygdalaSettings } from "@familiar/region-amygdala";
-import { arousalProblem, brainstemProblem, colliculusProblem, DEFAULT_AROUSAL, DEFAULT_BRAINSTEM, DEFAULT_COLLICULUS, type ArousalSettings, type BrainstemSettings, type ColliculusSettings } from "@familiar/region-brainstem";
+import { DEFAULT_SELECTION, selectionProblem } from "@familiar/basal-ganglia";
+import { DEFAULT_DRIVES, DRIVES_OFF, drivesProblem } from "@familiar/region-hypothalamus";
+import { DEFAULT_THALAMUS, thalamusProblem } from "@familiar/region-thalamus";
+import { cingulateProblem, DEFAULT_CINGULATE } from "@familiar/region-cingulate";
+import { DEFAULT_FRONTOPOLAR, frontopolarProblem } from "@familiar/region-frontopolar";
+import { DEFAULT_TPJ, tpjProblem } from "@familiar/region-tpj";
+import { DEFAULT_LANGUAGE, languageProblem } from "@familiar/region-language";
+import { DEFAULT_INSULA, insulaProblem } from "@familiar/region-insula";
+import { cortexProblem, DEFAULT_CORTEX } from "@familiar/neocortex";
+import { cerebellumProblem, DEFAULT_CEREBELLUM } from "@familiar/region-cerebellum";
+import { amygdalaProblem, DEFAULT_AMYGDALA } from "@familiar/region-amygdala";
+import { arousalProblem, brainstemProblem, colliculusProblem, DEFAULT_AROUSAL, DEFAULT_BRAINSTEM, DEFAULT_COLLICULUS } from "@familiar/region-brainstem";
 
-// Every bot's settings live in one file, keyed by bot name. A bot with no entry, or a setting
-// left out, gets the default. A bad value stops the bot at startup with a clear error.
-
-// FAMILIAR_BOTS_FILE names another file (the live checks use it to run one bot with other settings).
 const DEFAULT_BOTS_FILE = process.env.FAMILIAR_BOTS_FILE || "bots.json";
-
-export interface BotConfig {
-  /** Dopamine temperament. */
-  personality: DopaminePersonality;
-  /** Serotonin temperament. */
-  patience: PatienceSettings;
-  /** Noradrenaline temperament: alarm and search. */
-  noradrenaline: NoradrenalineSettings;
-  /** Acetylcholine temperament: focus. */
-  focus: FocusSettings;
-  /** Brainstem temperament: bravery, and the strength of each part that tunes the reflexes. */
-  brainstem: BrainstemSettings;
-  /** How strongly the brain's dials set how fast and how carefully the bot travels. */
-  locomotion: LocomotionSettings;
-  /** The protective reflexes: what the bot is born knowing hurts, and which reflexes are on. */
-  reflexes: ReflexSettings;
-  /** The medulla: what the bot is born knowing about food, and the strength of each upkeep urge. */
-  medulla: MedullaSettings;
-  /** Posture: what the bot is born knowing about loose blocks, and the strength of each part that keeps it steady. */
-  posture: PostureSettings;
-  /** The colliculus: what makes something striking, how easily the bot turns its head, and whether it knows only what it sees. */
-  colliculus: ColliculusSettings;
-  /** Arousal: how awake the bot rests, how it sleeps and wakes, and how far arousal reaches. */
-  arousal: ArousalSettings;
-  /** Defence: what the bot is born knowing about threats, and the strength of each part of the defence circuit. */
-  defence: DefenceSettings;
-  /** Drives: how the needs are read, look ahead, compete and wear the bot down, and how much each weighs. */
-  drives: DriveSettings;
-  /** The thalamus: what the deciding layers are told of the state. */
-  thalamus: ThalamusSettings;
-  /** The basal ganglia: how strongly the body's requests hold back the deciders, waiting on a near tie, channels, and habits. */
-  selection: SelectionSettings;
-  memory: MemorySettings;
-  /** The amygdala: how it learns what predicts harm and good, and how far each reader takes its word. */
-  amygdala: AmygdalaSettings;
-  /** The cerebellum: how it learns what each movement comes to, and how far each reader goes by it (0 = the fixed rule). */
-  cerebellum: CerebellumSettings;
-  /** The cortex: the motor area, conditions, graded hold-backs and the goal channel (0 = two areas that only pass the goal down). */
-  cortex: CortexSettings;
-  /** The insula: how the bot feels, and whether the deciding layers are told the feeling line, the numbers or both. */
-  insula: InsulaSettings;
-  /** The cingulate: how trouble is gathered and weighed, and the budget for thinking. */
-  cingulate: CingulateSettings;
-  /** The frontopolar cortex: paused-branch timekeeping, prospective cues, unchosen alternatives, and habit vs plan arbitration. */
-  frontopolar: FrontopolarSettings;
-  /** Parochial social bonding (oxytocin & synchronous hearth warmth). */
-  oxytocin: OxytocinSettings;
-  /** Temporoparietal junction (TPJ): Theory of Mind, joint attention, and dyadic joint goals. */
-  tpj: TpjSettings;
-  /** Broca's & Wernicke's language areas: comprehension, lexical grounding, inner speech, and turn-taking speech. */
-  language: LanguageSettings;
-}
 
 export interface MemorySettings {
   /** How long a weak memory takes to lose half its strength, in in-game days (20 minutes each). */
@@ -128,50 +63,119 @@ function memoryProblem(memory: MemorySettings): string | null {
   return null;
 }
 
+// Merge only the nested maps the old format merged. Lists are replacements,
+// including an intentionally empty list of inborn fears or known hazards.
+function section<T extends object>(defaults: T, validate: (value: T) => string | null, nested?: keyof T) {
+  return (input: object, where: string): T => {
+    const value = { ...defaults, ...input };
+    if (nested) value[nested] = { ...defaults[nested], ...value[nested] };
+    const error = validate(value);
+    if (error) throw new Error(where + error);
+    return value;
+  };
+}
+
+const sections = {
+  personality: section(DEFAULT_PERSONALITY, personalityProblem),
+  patience: section(DEFAULT_PATIENCE, patienceProblem),
+  noradrenaline: section(DEFAULT_NORADRENALINE, noradrenalineProblem),
+  focus: section(DEFAULT_FOCUS, focusProblem),
+  oxytocin: section(DEFAULT_OXYTOCIN, oxytocinProblem),
+  brainstem: section(DEFAULT_BRAINSTEM, brainstemProblem),
+  locomotion: section(DEFAULT_LOCOMOTION, locomotionProblem),
+  reflexes: section(DEFAULT_REFLEXES, reflexesProblem),
+  medulla: section(DEFAULT_MEDULLA, medullaProblem),
+  posture: section(DEFAULT_POSTURE, postureProblem),
+  colliculus: section(DEFAULT_COLLICULUS, colliculusProblem, "weights"),
+  defence: section(DEFAULT_DEFENCE, defenceProblem),
+  arousal: section(DEFAULT_AROUSAL, arousalProblem),
+  drives: section(DEFAULT_DRIVES, drivesProblem, "weights"),
+  thalamus: section(DEFAULT_THALAMUS, thalamusProblem, "limits"),
+  selection: section(DEFAULT_SELECTION, selectionProblem, "habit"),
+  memory: section(DEFAULT_MEMORY, memoryProblem),
+  amygdala: section(DEFAULT_AMYGDALA, amygdalaProblem, "readers"),
+  cerebellum: section(DEFAULT_CEREBELLUM, cerebellumProblem),
+  cortex: section(DEFAULT_CORTEX, cortexProblem),
+  insula: section(DEFAULT_INSULA, insulaProblem),
+  cingulate: section(DEFAULT_CINGULATE, cingulateProblem, "readers"),
+  frontopolar: section(DEFAULT_FRONTOPOLAR, frontopolarProblem, "readers"),
+  tpj: section(DEFAULT_TPJ, tpjProblem, "readers"),
+  language: section(DEFAULT_LANGUAGE, languageProblem, "readers"),
+};
+
+export type BotConfig = { [K in keyof typeof sections]: ReturnType<typeof sections[K]> };
+type Overrides = { [K in keyof BotConfig]?: Partial<BotConfig[K]> };
+
+// Traits are authoring shortcuts, never a second set of inputs to the brain.
+function fromTraits(raw: unknown, where: string): Overrides {
+  if (raw === undefined) return {};
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new Error(where + "traits must be an object");
+  const patch: Overrides = {};
+  for (const [name, value] of Object.entries(raw)) {
+    const invalid = (why: string): never => { throw new Error(where + "traits." + name + " " + why); };
+    function level(min = 0, max = 1): number {
+      if (typeof value !== "number" || !(value >= min && value <= max)) return invalid(`must be a number from ${min} to ${max}`);
+      return value;
+    }
+    function enabled(): boolean {
+      return typeof value === "boolean" ? value : invalid("must be true or false");
+    }
+    switch (name) {
+      case "bravery": patch.brainstem = { bravery: level() }; break;
+      case "sleepDepth": patch.arousal = { wakeThreshold: level() }; break;
+      case "patience": patch.patience = { resting: level(0.05, 0.95) }; break;
+      case "focus": patch.focus = { resting: level(0.05, 0.95) }; break;
+      case "curiosity": patch.personality = { noveltyBonus: level() }; break;
+      case "adaptiveNeeds":
+        patch.drives = enabled() ? DEFAULT_DRIVES : DRIVES_OFF;
+        break;
+      case "reflectivePlanning": {
+        const strength = enabled() ? 1 : 0;
+        patch.cortex = { worth: strength, check: strength, stack: strength, situation: strength };
+        break;
+      }
+      case "hazardKnowledge":
+        if (value === "basic") {
+          patch.reflexes = { innateHurts: ["lava", "fire", "soul_fire"] };
+          patch.medulla = { innateBadFoods: [] };
+          patch.posture = { innateLoose: [] };
+        } else if (value !== "standard") invalid("must be basic or standard");
+        break;
+      case "threatKnowledge":
+        if (value === "none") patch.defence = { innateThreats: [], innateNeverFight: [] };
+        else if (value !== "standard") invalid("must be none or standard");
+        break;
+      default: invalid("is unknown");
+    }
+  }
+  return patch;
+}
+
+/** Resolve one bot without mutating the supplied settings. Explicit region fields win. */
+export function resolveBotConfig(raw: unknown, where = ""): BotConfig {
+  const entry = { ...raw as Record<string, unknown> };
+  const traits = fromTraits(entry.traits, where);
+  function move(from: string, key: string, to: string, field: string) {
+    const { [key]: old, ...rest } = entry[from] as Record<string, unknown> ?? {};
+    if (old === undefined) return;
+    const current = entry[to] as Record<string, unknown> | undefined;
+    console.warn(`${where}${from}.${key} is now ${to}.${field}; the old name still works${current?.[field] !== undefined ? ", but " + to + "." + field + " is set too and wins" : ""}.`);
+    entry[from] = rest;
+    entry[to] = { [field]: old, ...current };
+  }
+  move("brainstem", "arousalGate", "arousal", "gate");
+  move("colliculus", "fieldOfView", "thalamus", "fieldOfView");
+  // The movement model owns its bounds, even for old files that specify them.
+  entry.cerebellum = { ...entry.cerebellum as object, bounds: DEFAULT_CEREBELLUM.bounds };
+  const keys = Object.keys(sections) as (keyof BotConfig)[];
+  return Object.fromEntries(keys.map(key => [
+    key, sections[key]({ ...traits[key], ...entry[key] as object }, where),
+  ])) as BotConfig;
+}
+
 export async function loadBotConfig(name: string, file = DEFAULT_BOTS_FILE): Promise<BotConfig> {
   const bots = await readBots(file);
-  const entry = bots[name] as
-    | { personality?: Partial<DopaminePersonality>; patience?: Partial<PatienceSettings>; noradrenaline?: Partial<NoradrenalineSettings>; focus?: Partial<FocusSettings>; oxytocin?: Partial<OxytocinSettings>; brainstem?: Partial<BrainstemSettings> & { arousalGate?: number }; locomotion?: Partial<LocomotionSettings>; reflexes?: Partial<ReflexSettings>; medulla?: Partial<MedullaSettings>; colliculus?: Partial<ColliculusSettings> & { fieldOfView?: number }; thalamus?: Partial<ThalamusSettings>; posture?: Partial<PostureSettings>; defence?: Partial<DefenceSettings>; arousal?: Partial<ArousalSettings>; drives?: Partial<DriveSettings>; selection?: Partial<SelectionSettings>; memory?: Partial<MemorySettings>; amygdala?: Partial<Omit<AmygdalaSettings, "readers">> & { readers?: Partial<AmygdalaReaders> }; cerebellum?: Partial<Omit<CerebellumSettings, "bounds">>; cortex?: Partial<CortexSettings>; insula?: Partial<InsulaSettings>; cingulate?: Partial<Omit<CingulateSettings, "readers">> & { readers?: Partial<CingulateReaders> }; frontopolar?: Partial<Omit<FrontopolarSettings, "readers">> & { readers?: Partial<FrontopolarReaders> }; tpj?: Partial<Omit<TpjSettings, "readers">> & { readers?: Partial<TpjReaders> }; language?: Partial<Omit<LanguageSettings, "readers">> & { readers?: Partial<LanguageReaders> } }
-    | undefined;
-  const personality = { ...DEFAULT_PERSONALITY, ...entry?.personality };
-  const patience = { ...DEFAULT_PATIENCE, ...entry?.patience };
-  const noradrenaline = { ...DEFAULT_NORADRENALINE, ...entry?.noradrenaline };
-  const focus = { ...DEFAULT_FOCUS, ...entry?.focus };
-  // The arousal gate used to be brainstem.arousalGate; it is arousal.gate now. The old name still loads.
-  const { arousalGate: oldGate, ...brainstemEntry } = entry?.brainstem ?? {};
-  if (oldGate !== undefined) console.warn(`${file}: bot "${name}": brainstem.arousalGate is now arousal.gate; the old name still works${entry?.arousal?.gate !== undefined ? ", but arousal.gate is set too and wins" : ""}.`);
-  const brainstem = { ...DEFAULT_BRAINSTEM, ...brainstemEntry };
-  const arousal = { ...DEFAULT_AROUSAL, ...(oldGate === undefined ? {} : { gate: oldGate }), ...entry?.arousal };
-  const locomotion = { ...DEFAULT_LOCOMOTION, ...entry?.locomotion };
-  const reflexes = { ...DEFAULT_REFLEXES, ...entry?.reflexes };
-  const medulla = { ...DEFAULT_MEDULLA, ...entry?.medulla };
-  const posture = { ...DEFAULT_POSTURE, ...entry?.posture };
-  // A bot may give only some of the weights; the rest keep their defaults.
-  // The field of view moved to the thalamus; the old place still works.
-  const { fieldOfView: oldFieldOfView, ...colliculusEntry } = entry?.colliculus ?? {};
-  if (oldFieldOfView !== undefined) console.warn(`${file}: bot "${name}": colliculus.fieldOfView is now thalamus.fieldOfView; the old name still works${entry?.thalamus?.fieldOfView !== undefined ? ", but thalamus.fieldOfView is set too and wins" : ""}.`);
-  const colliculus = { ...DEFAULT_COLLICULUS, ...colliculusEntry, weights: { ...DEFAULT_COLLICULUS.weights, ...entry?.colliculus?.weights } };
-  const thalamus = { ...DEFAULT_THALAMUS, ...(oldFieldOfView === undefined ? {} : { fieldOfView: oldFieldOfView }), ...entry?.thalamus, limits: { ...DEFAULT_THALAMUS.limits, ...entry?.thalamus?.limits } };
-  const defence = { ...DEFAULT_DEFENCE, ...entry?.defence };
-  // A bot may give only some of the weights; the rest keep their defaults.
-  const drives = { ...DEFAULT_DRIVES, ...entry?.drives, weights: { ...DEFAULT_DRIVES.weights, ...entry?.drives?.weights } };
-  const selection = { ...DEFAULT_SELECTION, ...entry?.selection, habit: { ...DEFAULT_SELECTION.habit, ...entry?.selection?.habit } };
-  const memory = { ...DEFAULT_MEMORY, ...entry?.memory };
-  const memoryIssue = memoryProblem(memory);
-  // A bot may give only some of the readers; the rest keep their defaults.
-  const amygdala = { ...DEFAULT_AMYGDALA, ...entry?.amygdala, readers: { ...DEFAULT_AMYGDALA.readers, ...entry?.amygdala?.readers } };
-  const cerebellum = { ...DEFAULT_CEREBELLUM, ...entry?.cerebellum, bounds: DEFAULT_CEREBELLUM.bounds };
-  const cortex = { ...DEFAULT_CORTEX, ...entry?.cortex };
-  const insula = { ...DEFAULT_INSULA, ...entry?.insula };
-  // A bot may give only some of the readers; the rest keep their defaults.
-  const cingulate = { ...DEFAULT_CINGULATE, ...entry?.cingulate, readers: { ...DEFAULT_CINGULATE.readers, ...entry?.cingulate?.readers } };
-  const frontopolar = { ...DEFAULT_FRONTOPOLAR, ...entry?.frontopolar, readers: { ...DEFAULT_FRONTOPOLAR.readers, ...entry?.frontopolar?.readers } };
-  const oxytocin = { ...DEFAULT_OXYTOCIN, ...entry?.oxytocin };
-  const tpj = { ...DEFAULT_TPJ, ...entry?.tpj, readers: { ...DEFAULT_TPJ.readers, ...entry?.tpj?.readers } };
-  const language = { ...DEFAULT_LANGUAGE, ...entry?.language, readers: { ...DEFAULT_LANGUAGE.readers, ...entry?.language?.readers } };
-  const problem = personalityProblem(personality) ?? patienceProblem(patience) ?? noradrenalineProblem(noradrenaline) ?? focusProblem(focus) ?? oxytocinProblem(oxytocin) ?? brainstemProblem(brainstem) ?? locomotionProblem(locomotion) ?? reflexesProblem(reflexes) ?? medullaProblem(medulla) ?? postureProblem(posture) ?? colliculusProblem(colliculus) ?? defenceProblem(defence) ?? arousalProblem(arousal) ?? drivesProblem(drives) ?? thalamusProblem(thalamus) ?? selectionProblem(selection) ?? memoryIssue ?? amygdalaProblem(amygdala) ?? cerebellumProblem(cerebellum) ?? cortexProblem(cortex) ?? insulaProblem(insula) ?? cingulateProblem(cingulate) ?? frontopolarProblem(frontopolar) ?? tpjProblem(tpj) ?? languageProblem(language);
-  if (problem) throw new Error(`${file}: bot "${name}": ${problem}`);
-  return { personality, patience, noradrenaline, focus, brainstem, locomotion, reflexes, medulla, posture, colliculus, defence, arousal, drives, thalamus, selection, memory, amygdala, cerebellum, cortex, insula, cingulate, frontopolar, oxytocin, tpj, language };
+  return resolveBotConfig(bots[name], `${file}: bot "${name}": `);
 }
 
 /** The file's bots by name; none if the file is missing. Throws if it exists but is not valid. */

@@ -121,17 +121,19 @@ export function createSkillExecutor<Ctx>(options: SkillExecutorOptions<Ctx>): Sk
         const skill = skills.get(name);
         if (!skill) return emit({ skill: name, target, type: "failed", reason: "unknown skill" });
 
-        let ok: boolean;
         try {
-          ok = skill.canRun(ctx, target);
+          if (!skill.canRun(ctx, target)) return emit({ skill: name, target, type: "failed", reason: "cannot run" });
+          // Stopping a skill can change the inventory, target or world. Check again
+          // after cleanup, with no asynchronous gap between validation and launch.
+          const stopOther = side && share(partsOf(skills.get(side.skill)), partsOf(skill));
+          if (running || stopOther) {
+            if (running) await stopRunning();
+            if (stopOther) await stopSide();
+            if (!skill.canRun(ctx, target)) return emit({ skill: name, target, type: "failed", reason: "cannot run" });
+          }
         } catch (error) {
           return emit({ skill: name, target, type: "failed", reason: errorMessage(error) });
         }
-        if (!ok) return emit({ skill: name, target, type: "failed", reason: "cannot run" });
-
-        await stopRunning();
-        // The main skill always wins: whatever runs alongside gives way if it needs the same parts.
-        if (side && share(partsOf(skills.get(side.skill)), partsOf(skill))) await stopSide();
         launch(skill, target);
       });
     },
@@ -142,10 +144,13 @@ export function createSkillExecutor<Ctx>(options: SkillExecutorOptions<Ctx>): Sk
         if (running && share(partsOf(skill), partsOf(skills.get(running.skill)))) return;
         try {
           if (!skill.canRun(ctx, target)) return;
+          if (side) {
+            await stopSide();
+            if (!skill.canRun(ctx, target)) return;
+          }
         } catch {
           return;
         }
-        await stopSide();
         launch(skill, target, true);
       });
     },

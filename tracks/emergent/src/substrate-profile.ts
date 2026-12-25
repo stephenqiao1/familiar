@@ -48,5 +48,6 @@ export function createEmergentLoopOverrides(): TrackLoopOverrides {
   return {
     skills: emergentSkills(),
     stagedLunarFusion: false,
+    emergent: true,
   };
 }

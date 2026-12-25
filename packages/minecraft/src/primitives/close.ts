@@ -6,6 +6,7 @@ export { doClose };
 /** Closes whatever is open. */
 export const close = primitive({
   name: "close",
+  effects: { inventory: "none" },
   description: "Close the container that is open.",
   parts: ["hands"],
   expects: ["closed"],

@@ -33,6 +33,8 @@ export interface LocomotionStatus {
 export type Place = Vec3 | (() => Vec3 | null);
 
 export interface GoToOptions {
+  /** Do not dig or build even when the pathfinder fails to find a walkable route. */
+  walkOnly?: boolean;
   /** Close enough, in blocks. Default: 1. */
   range?: number;
   /** End where the block at the place can be seen and reached (for opening a container). */
@@ -109,6 +111,7 @@ export interface Locomotion {
 
 /** What a journey is heading for, in the forms the patterns need. */
 export interface Journey {
+  walkOnly?: boolean;
   kind: "goTo" | "follow" | "awayFrom";
   /** Where to head right now, or null to stand still. */
   aim(): Vec3 | null;

@@ -16,13 +16,11 @@ import {
 } from "./encode/scan-useful-blocks.js";
 import { neighbour } from "./facing.js";
 import type { Block, Entity } from "./mc-types.js";
+import { compatibleItem, resourceName } from "./resources.js";
 import type { Target } from "./target.js";
 
 const BLOCK_FAMILY_ALIASES = new Set([
   "log",
-  "logs",
-  "tree",
-  "wood",
   "ore",
   "stone",
   "bed",
@@ -34,25 +32,30 @@ const BLOCK_FAMILY_ALIASES = new Set([
   "crop",
   "crops",
   "planks",
-  "plank",
   "door",
   "slab",
   "workstation",
 ]);
 
+/** Logs drop themselves. Leave uncertain yields such as stone to cobblestone open. */
+export function canSupplyDrop(aim: Target | null, item: string): boolean | undefined {
+  if (aim?.kind !== "nearest") return undefined;
+  const block = resourceName(aim.name);
+  if (compatibleItem(block, item) || matchesBlockFamily(item, block)) return true;
+  if (block === "log" || isTreeLog(block) || item === "log" || isTreeLog(item)) return false;
+  return undefined;
+}
+
 /** True when `query` is a semantic block-family alias shared across cortical conditions and skill targets. */
 export function isBlockFamilyQuery(query: string): boolean {
-  return BLOCK_FAMILY_ALIASES.has(query);
+  return BLOCK_FAMILY_ALIASES.has(resourceName(query));
 }
 
 /** Matches either an exact block name (`"spruce_log"`) or a semantic block family (`"log"`, `"tree"`, `"ore"`, `"bed"`, etc.). */
 export function matchesBlockFamily(blockName: string, query: string): boolean {
   if (blockName === query) return true;
-  switch (query) {
+  switch (resourceName(query)) {
     case "log":
-    case "logs":
-    case "tree":
-    case "wood":
       return isTreeLog(blockName);
     case "ore":
       return isOre(blockName);
@@ -72,7 +75,6 @@ export function matchesBlockFamily(blockName: string, query: string): boolean {
     case "crops":
       return isRipeCrop(blockName);
     case "planks":
-    case "plank":
       return blockName.endsWith("_planks");
     case "door":
       return blockName.endsWith("_door");
@@ -128,7 +130,6 @@ export type ResolvedTarget =
   /** An item by name (it need not be carried). */
   | { kind: "item"; name: string };
 
-const NEAREST_BLOCK_RANGE = USEFUL_BLOCK_RADIUS;
 const NEAREST_ENTITY_RANGE = 24;
 const TOUCH_RANGE = 2.5;
 /** How far the bot's arm reaches, in blocks. */
@@ -141,9 +142,13 @@ export const REACH = 4;
  * may have opened, or the body may stand somewhere better).
  */
 const OUT_OF_REACH = { ms: 180_000, around: 3 };
-const outOfReach = new WeakMap<Bot, { at: Vec3; until: number }[]>();
+type Blocked = { at: Vec3; from: Vec3; dimension: string; block: string | undefined; until: number };
+const outOfReach = new WeakMap<Bot, Blocked[]>();
 export function markOutOfReach(bot: Bot, at: Vec3, now = Date.now()): void {
-  outOfReach.set(bot, [...(outOfReach.get(bot) ?? []).filter((o) => o.until > now), { at: at.clone(), until: now + OUT_OF_REACH.ms }]);
+  const recent = (outOfReach.get(bot) ?? []).filter(o => o.until > now && !o.at.equals(at)).slice(-31);
+  recent.push({ at: at.clone(), from: bot.entity.position.clone(), dimension: bot.game?.dimension,
+    block: bot.blockAt(at)?.name, until: now + OUT_OF_REACH.ms });
+  outOfReach.set(bot, recent);
 }
 /** A try at getting to a thing that has gone on this long and was cut off without arriving counts as not getting there. */
 const LONG_TRY_MS = 20_000;
@@ -152,7 +157,9 @@ export function noteWalkTo(bot: Bot, at: Vec3, status: string, began: number, no
   if (status === "failed" || (status !== "done" && now - began >= LONG_TRY_MS)) markOutOfReach(bot, at, now);
 }
 export function isOutOfReach(bot: Bot, at: Vec3, now = Date.now()): boolean {
-  return (outOfReach.get(bot) ?? []).some((o) => o.until > now && o.at.distanceTo(at) <= OUT_OF_REACH.around);
+  return (outOfReach.get(bot) ?? []).some(o => o.until > now && o.dimension === bot.game?.dimension &&
+    o.at.distanceTo(at) <= OUT_OF_REACH.around && o.from.distanceTo(bot.entity.position) < 4 &&
+    bot.blockAt(o.at)?.name === o.block);
 }
 
 /** Finds what a target points at right now, or null if it isn't there (or isn't loaded, or is out of reach). */
@@ -164,9 +171,9 @@ export function resolveTarget(bot: Bot, target: Target): ResolvedTarget | null {
         const match = (name: string) => matchesBlockFamily(name, target.name);
         const candidates =
           Array.isArray(bot.registry.blocksArray) && typeof bot.world?.getBlockStateId === "function"
-            ? scanBlocks(bot, match, NEAREST_BLOCK_RANGE, 64)
-            : (bot.findBlocks?.({ point: me, matching: (b) => match(b.name), maxDistance: NEAREST_BLOCK_RANGE * 2, count: 64 }) ?? [])
-                .filter((p) => p.distanceTo(me) <= NEAREST_BLOCK_RANGE)
+            ? scanBlocks(bot, match, USEFUL_BLOCK_RADIUS, 64)
+            : (bot.findBlocks?.({ point: me, matching: (b) => match(b.name), maxDistance: USEFUL_BLOCK_RADIUS * 2, count: 64 }) ?? [])
+                .filter((p) => p.distanceTo(me) <= USEFUL_BLOCK_RADIUS)
                 .sort((a, b) => a.distanceTo(me) - b.distanceTo(me));
         const pos = candidates.find((p) => !isOutOfReach(bot, p) && (p.distanceTo(me) <= TOUCH_RANGE || clearLine(bot, p.offset(0.5, 0.5, 0.5))));
         const block = pos && bot.blockAt(pos);

@@ -147,3 +147,80 @@ describe("journeys on the map", () => {
     expect(plain.wayTo(from, to)).toBeNull();
   });
 });
+
+describe("search destinations", () => {
+  const from = new Vec3(0, 63, 0);
+  const make = (map = createMap()) => createMapRoutes({ map, dimension: () => "overworld", replay: 1, waypoints: 1 });
+  it("keeps a known block position after moving and reloading, without mixing species or dimensions", () => {
+    const map = createMap();
+    const reader = createCellReader();
+    map.at(reader.cellOf(fakeState(at(16, 63, 0, {}, { blocks: [
+      { id: "pos:24,64,0", type: "birch_log", dist: 8, seen: true },
+      { id: "pos:25,64,0", type: "oak_log", dist: 9, seen: false },
+    ] })))!, 100);
+    map.at(reader.cellOf(fakeState(at(20, 63, 0)))!, 200);
+    const saved = createMap({ saved: map.entries() });
+    const routes = make(saved);
+    expect(routes.whereToLook(from, "log", null, 300)).toMatchObject({ x: 24, y: 64, remembered: true });
+    expect(routes.whereToLook(from, "oak_log", null, 300)?.remembered).toBe(false);
+    expect(routes.whereToLook(from, "birch_log", { home: from, reach: 22 }, 300)?.remembered).not.toBe(true);
+    const away = createMapRoutes({ map: saved, dimension: () => "end", replay: 1, waypoints: 1 });
+    expect(away.whereToLook(from, "log", null, 300)?.remembered).toBe(false);
+    expect(routes.whereToLook(from, "log", null, 86_400_000)?.remembered).toBe(false);
+  });
+
+  it("retires a mined block from every observing cell while keeping the rest of the trunk", () => {
+    const map = createMap(), routes = make(map);
+    const lower = new Vec3(23, 63, 0), upper = new Vec3(23, 64, 0);
+    for (const x of [12, 18, 27]) {
+      const observer = new Vec3(x, 63, 0);
+      map.at(createCellReader().cellOf(fakeState(at(x, 63, 0)))!, 100);
+      routes.discovered(observer, "oak_log", x === 27 ? upper : lower, 100);
+    }
+    routes.depleted("oak_log", lower);
+    expect(routes.whereToLook(from, "log", null, 200)).toMatchObject({ remembered: true, x: 23, y: 64 });
+    routes.depleted("oak_log", upper);
+    expect(routes.whereToLook(from, "log", null, 200)?.remembered).toBe(false);
+  });
+
+  it("suppresses a failed leg until fresh evidence or expiry", () => {
+    const map = createMap();
+    const r = make(map);
+    map.at(createCellReader().cellOf(fakeState(at(20, 63, 0)))!, 1);
+    const atBlock = new Vec3(24, 63, 0);
+    r.discovered(new Vec3(20, 63, 0), "oak_log", atBlock, 2);
+    r.missed(atBlock, "log", 3);
+    expect(r.whereToLook(from, "log", null, 4)?.remembered).toBe(false);
+    expect(r.whereToLook(from, "log", null, 60_004)?.remembered).toBe(true);
+    r.missed(atBlock, "log", 60_005);
+    r.discovered(new Vec3(20, 63, 0), "oak_log", atBlock, 60_006);
+    expect(r.whereToLook(from, "log", null, 60_007)?.remembered).toBe(true);
+  });
+
+  it("ranks expected yield over effort only when choosing an actual leg", () => {
+    let surveys = 0;
+    const r = createMapRoutes({ map: createMap(), dimension: () => "overworld", replay: 1, waypoints: 1,
+      survey(end) {
+        surveys++;
+        return { cost: end.x > 0 ? 4 : 1, yieldFactor: end.z > 0 ? 2 : 1 };
+      },
+    });
+    expect(r.whereToLook(from, "log", null, 0, true)).not.toBeNull();
+    expect(surveys).toBe(0);
+    const choice = r.whereToLook(from, "log")!;
+    expect(choice.x).toBeLessThanOrEqual(0);
+    expect(choice.z).toBeGreaterThan(0);
+  });
+});
+
+it("includes the trip home when searching around a productive patch and respects misses", () => {
+  const r = createMapRoutes({ map: createMap(), dimension: () => "overworld", waypoints: 1, replay: 1 });
+  const from = new Vec3(13, 63, 0), leash = { home: new Vec3(0, 63, 0), reach: 96 };
+  const before = r.whereToLook(from, "oak_log", leash);
+  r.depleted("spruce_log", from);
+  expect(r.whereToLook(from, "oak_log", leash)).toEqual(before);
+  const end = r.whereToLook(from, "log", leash)!;
+  expect(end).toMatchObject({ remembered: false, x: -11, z: 0 });
+  r.missed(end, "log");
+  expect(r.whereToLook(from, "log", leash)).not.toEqual(end);
+});

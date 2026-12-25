@@ -14,7 +14,7 @@
 // notes (memories, storage). A recorded state was already cut to the attention budget by the
 // encoder of its day, so the thalamus's own cut by count has nothing to do here: that the two
 // cuts agree is shown by the encoder's busy-world test.
-import { readFileSync } from "node:fs";
+import { readReplay } from "./read-replay.ts";
 import type { State } from "@familiar/contracts";
 import { createWorkspace } from "@familiar/core";
 import { SCHEMA_VERSION } from "@familiar/minecraft";
@@ -85,7 +85,7 @@ if (!files.length) {
 let failed = false;
 console.log("run | field of view | ticks | view same as the old filter | Jev's targets same as recorded | planner's state lines same as recorded");
 for (const file of files) {
-  const ticks = readFileSync(file, "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line) as Recorded).filter((t) => t.regions && t.state)
+  const ticks = readReplay<Recorded>(file).filter((t) => t.regions && t.state)
     // A run recorded under an older schema is read as today's: what was added since is optional.
     .map((t) => ({ ...t, state: { ...t.state, schemaVersion: SCHEMA_VERSION } }));
   const [off, on] = [replay(ticks, 0), replay(ticks, 1)];

@@ -25,6 +25,8 @@ export interface SkillResult {
 export interface SkillEffects {
   /** Whether the skill can add items to, remove items from, both, or never change `self.inventory`. */
   inventory?: "none" | "add" | "remove" | "both";
+  /** Can this target supply the requested item? Return undefined for uncertain outputs or drops. */
+  canSupply?(item: string, target?: string): boolean | undefined;
   /** Whether the skill moves the agent's position (needed to satisfy `within ...` or walk away from `sees ...`). */
   movesAgent?: boolean;
   /** Whether the skill modifies the external world / entities (false for purely passive skills like `idle`). */
@@ -41,7 +43,25 @@ export interface Lack {
   have: number;
 }
 
+/** A skill's resolved intent. Keep a live reference to a moving subject, never reselect
+ * the nearest one to decide what a running skill is working on. */
+export interface Work {
+  subject: string;
+  effect: string;
+  /** Inventory outcome shared by discovery, recovery and production. */
+  item?: string;
+  distance(): number;
+  valid(): boolean;
+  /** Can perform the next operation here, without walking. */
+  ready?: boolean;
+  /** This operation can fulfil a live promise to another character. */
+  commitment?: boolean;
+  cancelIfInvalid?: boolean;
+}
+
 export interface Skill<Ctx> {
+  /** Describe the current choice without starting it. */
+  work?(ctx: Ctx, target?: string): Work | null;
   name: string;
   /** One line. Later used to build Jev's option list. */
   description: string;
@@ -57,6 +77,8 @@ export interface Skill<Ctx> {
   parts?: BodyPart[];
   /** May run for many seconds (most primitives are over in about one). */
   long?: boolean;
+  /** If an explicit target fails canRun, omit this proposal instead of picking a different target automatically. */
+  strictTarget?: boolean;
   /** Declarative effect contract used by planners to reject unachievable `doneWhen` predicates. */
   effects?: SkillEffects;
   /**
@@ -75,6 +97,8 @@ export interface Skill<Ctx> {
    * Empty or left out: nothing it can name.
    */
   lacks?: (ctx: Ctx, target: string | undefined) => Lack[];
+  /** Inputs consumed by the next verifiable project phase, before deducting inventory. */
+  materials?(ctx: Ctx, target: string | undefined): readonly { item: string; count: number }[];
   /**
    * True for a skill that works on things it has to find in the world (what grows, what roams):
    * when it cannot start with no target given, there is nothing of its kind in reach, and going
@@ -86,9 +110,40 @@ export interface Skill<Ctx> {
    * cannot start. It is left off the menu of whoever chooses on impulse, tick by tick.
    */
   deliberate?: boolean;
-  canRun(ctx: Ctx, target?: string): boolean;
+  /** Learned chains carry their actual success condition, independent of the name chosen for them. */
+  routine?: {
+    outcome?: string;
+    length: number;
+    steps?: readonly { primitive: string; target?: string }[];
+    /** Resolve effects from the skills bound at runtime, keeping learned steps serializable. */
+    effectsAt?(index: number): SkillEffects | undefined;
+  };
+  /** Chains may share checks of their first step during a decision. */
+  canRun(ctx: Ctx, target?: string, check?: SkillCheck<Ctx>): boolean;
   /** Must stop promptly when `signal` aborts. */
   run(ctx: Ctx, target: string | undefined, signal: AbortSignal): Promise<SkillResult>;
+}
+
+export type SkillCheck<Ctx> = (skill: Skill<Ctx>, target?: string) => boolean;
+
+/** Share pure checks for a synchronous batch of proposals. Never pass this to the executor. */
+export function decisionChecks<Ctx>(ctx: Ctx): SkillCheck<Ctx> {
+  const results = new Map<Skill<Ctx>, Map<string | undefined, boolean>>();
+  const check: SkillCheck<Ctx> = (skill, target) => {
+    let targets = results.get(skill);
+    if (!targets) {
+      // The loop queues region reads together. Expire before any later async response.
+      if (!results.size) queueMicrotask(() => results.clear());
+      targets = new Map();
+      results.set(skill, targets);
+    }
+    const previous = targets.get(target);
+    if (previous !== undefined) return previous;
+    const ok = skill.canRun(ctx, target, check);
+    targets.set(target, ok);
+    return ok;
+  };
+  return check;
 }
 
 /** The skill an executor is running right now. */

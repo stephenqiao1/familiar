@@ -1,5 +1,5 @@
+import { canSpend } from "../reserve.js";
 import type { Skill } from "@familiar/contracts";
-import type { Bot } from "mineflayer";
 import { badFoods, foodsByValue } from "../foods.js";
 import { doEquip } from "../primitives/equip.js";
 import { doUseItem } from "../primitives/use-item.js";
@@ -29,7 +29,7 @@ function nextFood(ctx: MinecraftCtx) {
   }
   const nonSeedMeal = candidates.find((item) => {
     const reserve = ctx.capitalReserve?.(item.name) ?? 0;
-    return (totals.get(item.name) ?? item.count) > reserve;
+    return (totals.get(item.name) ?? item.count) > reserve && canSpend(bot, { [item.name]: 1 });
   });
   if (nonSeedMeal) return nonSeedMeal;
   if (bot.food <= STARVING) {

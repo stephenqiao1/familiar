@@ -1,3 +1,5 @@
+export const MAX_CHOICE_OPTIONS = 255;
+
 /** Pick one of up to 255 options. */
 export interface Choice {
   kind: "choice";

@@ -4,6 +4,7 @@
 
 import type { LanguageReading, MeaningFrame, Proposal, Region, Workspace } from "@familiar/contracts";
 import { createBroca, type BrocaPeer, type DisplacedSpeechPlan } from "./broca.js";
+import { canAddress } from "./contact.js";
 import { createInnerSpeech, INNER_SPEECH_SIGNAL } from "./inner-speech.js";
 import { createGroundedLexicon, type GroundedLexicon } from "./lexicon.js";
 import { DEFAULT_LANGUAGE, type LanguageSettings } from "./settings.js";
@@ -43,7 +44,10 @@ export interface LanguageInput {
 
 export interface LanguageRegionOptions {
   read(ws: Workspace): LanguageInput | null;
+  /** Minimal input for rehearsal alone, or null when the social scene needs reading. */
+  quiet?(ws: Workspace): LanguageInput | null;
   lexicon?: GroundedLexicon;
+  contactWords?: "personal" | "social";
   settings?: LanguageSettings;
   /** Optional summary of downstream workspace readers for research logs. */
   readBy?(ws: Workspace): Record<string, unknown>;
@@ -142,6 +146,12 @@ export function createLanguageRegion(options: LanguageRegionOptions): Region {
     name,
     layer,
     everyMs: 0,
+    inputs(ws) {
+      // Rehearsal continues alone, including the fading phrase after a goal
+      // or conversation ends. The first quiet tick also clears pending speech.
+      if (ws.goal || ws.frontopolar?.watchFor.length || ws.language?.innerSpeech || !options.quiet?.(ws)) return null;
+      return [lexicon.groundedCount(), lexicon.maxWords()];
+    },
     run(ws) {
       const active =
         settings.wernicke > 0 ||
@@ -153,7 +163,7 @@ export function createLanguageRegion(options: LanguageRegionOptions): Region {
         return { proposals: [] };
       }
 
-      const input = options.read(ws);
+      const input = options.quiet?.(ws) ?? options.read(ws);
       if (!input) {
         ws.setLanguage(null);
         return { proposals: [] };
@@ -169,6 +179,7 @@ export function createLanguageRegion(options: LanguageRegionOptions): Region {
         settings.wernicke > 0
           ? wernicke.comprehend({
               utterances: input.utterances,
+              contactPeers: options.contactWords ? peers.filter(canAddress).map(p => p.name) : undefined,
               perceived,
               lexicon,
               now,
@@ -219,6 +230,7 @@ export function createLanguageRegion(options: LanguageRegionOptions): Region {
           ? broca.formulate({
               now,
               strength: settings.broca,
+              contactWords: options.contactWords,
               readerStrength: settings.readers.broca,
               peersInEarshot,
               peers,

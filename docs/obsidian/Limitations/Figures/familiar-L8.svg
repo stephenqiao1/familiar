@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="476" viewBox="0 0 800 476" font-family="Arial, Helvetica, sans-serif" role="img"><title>The smaller prompt had more uncached input</title><desc>Both got cache reads on 18 of 24 requests. Phase 2 cost 15.4% more.</desc>
+<rect x="0" y="0" width="800" height="476" rx="18" fill="#fcfaf4" stroke="none" stroke-width="2"/>
+<rect x="28" y="24" width="14" height="14" rx="3" fill="#ac4123" stroke="none" stroke-width="2"/>
+<text x="54" y="37" text-anchor="start" fill="#ac4123" font-size="17" font-weight="700">LIMITATIONS   /   08</text>
+<text x="768" y="37" text-anchor="end" fill="#486170" font-size="16" font-weight="700">MATCHED REQUESTS</text>
+<text x="30" y="84" text-anchor="start" fill="#173342" font-size="34" font-weight="700">The smaller prompt had more uncached input</text>
+<path d="M30 106L770 106" fill="none" stroke="#ccd5ce" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<rect x="0" y="413" width="800" height="63" rx="14" fill="#173342" stroke="none" stroke-width="2"/>
+<rect x="0" y="413" width="800" height="18" rx="0" fill="#173342" stroke="none" stroke-width="2"/>
+<circle cx="33" cy="445" r="6" fill="#ffc294" stroke="none" stroke-width="2"/>
+<text x="54" y="452" text-anchor="start" fill="#ffffff" font-size="21" font-weight="700">Both got cache reads on 18 of 24 requests. Phase 2 cost 15.4% more.</text>
+<rect x="163" y="133" width="22" height="22" rx="4" fill="#08715f" stroke="none" stroke-width="2"/>
+<text x="195" y="152" text-anchor="start" fill="#173342" font-size="20" font-weight="700">Cached tokens</text>
+<rect x="433" y="133" width="22" height="22" rx="4" fill="#ac4123" stroke="none" stroke-width="2"/>
+<text x="465" y="152" text-anchor="start" fill="#173342" font-size="20" font-weight="700">Uncached tokens</text>
+<text x="34" y="217" text-anchor="start" fill="#173342" font-size="22" font-weight="700">Earlier</text>
+<rect x="151" y="182" width="349" height="56" rx="0" fill="#08715f" stroke="none" stroke-width="2"/>
+<text x="325.5" y="217" text-anchor="middle" fill="#ffffff" font-size="22" font-weight="700">53,248</text>
+<rect x="500" y="182" width="162" height="56" rx="0" fill="#ac4123" stroke="none" stroke-width="2"/>
+<text x="581.0" y="217" text-anchor="middle" fill="#ffffff" font-size="22" font-weight="700">24,788</text>
+<text x="674" y="217" text-anchor="start" fill="#173342" font-size="20" font-weight="700">78,036</text>
+<text x="34" y="308" text-anchor="start" fill="#173342" font-size="22" font-weight="700">Phase 2</text>
+<rect x="151" y="273" width="226" height="56" rx="0" fill="#08715f" stroke="none" stroke-width="2"/>
+<text x="264.0" y="308" text-anchor="middle" fill="#ffffff" font-size="22" font-weight="700">34,560</text>
+<rect x="377" y="273" width="241" height="56" rx="0" fill="#ac4123" stroke="none" stroke-width="2"/>
+<text x="497.5" y="308" text-anchor="middle" fill="#ffffff" font-size="22" font-weight="700">36,740</text>
+<text x="630" y="308" text-anchor="start" fill="#173342" font-size="20" font-weight="700">71,300</text>
+<text x="402" y="381" text-anchor="middle" fill="#486170" font-size="20" font-weight="400">Total input tokens across 24 requests per layout</text>
+</svg>

@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="476" viewBox="0 0 800 476" font-family="Arial, Helvetica, sans-serif" role="img"><title>One shortage can lead to two choices</title><desc>Removing the fast vote changed the winner in a controlled case.</desc>
+<rect x="0" y="0" width="800" height="476" rx="18" fill="#fcfaf4" stroke="none" stroke-width="2"/>
+<rect x="28" y="24" width="14" height="14" rx="3" fill="#ac4123" stroke="none" stroke-width="2"/>
+<text x="54" y="37" text-anchor="start" fill="#ac4123" font-size="17" font-weight="700">LIMITATIONS   /   02</text>
+<text x="768" y="37" text-anchor="end" fill="#486170" font-size="16" font-weight="700">CONTROLLED TEST</text>
+<text x="30" y="84" text-anchor="start" fill="#173342" font-size="34" font-weight="700">One shortage can lead to two choices</text>
+<path d="M30 106L770 106" fill="none" stroke="#ccd5ce" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<rect x="0" y="413" width="800" height="63" rx="14" fill="#173342" stroke="none" stroke-width="2"/>
+<rect x="0" y="413" width="800" height="18" rx="0" fill="#173342" stroke="none" stroke-width="2"/>
+<circle cx="33" cy="445" r="6" fill="#ffc294" stroke="none" stroke-width="2"/>
+<text x="54" y="452" text-anchor="start" fill="#ffffff" font-size="21" font-weight="700">Removing the fast vote changed the winner in a controlled case.</text>
+<rect x="189.0" y="120.5" width="422" height="73" rx="12" fill="#ffffff" stroke="#ccd5ce" stroke-width="2"/>
+<text x="400" y="154" text-anchor="middle" fill="#173342" font-size="23" font-weight="700">Same log shortage</text>
+<text x="400" y="180" text-anchor="middle" fill="#173342" font-size="19" font-weight="400">Only the fast vote changes</text>
+<path d="M400 201L210 244" fill="none" stroke="#08715f" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M210 244L217.9 236.3" fill="none" stroke="#08715f" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M210 244L220.4 247.5" fill="none" stroke="#08715f" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<rect x="51.0" y="258.5" width="318" height="91" rx="12" fill="#d7efe5" stroke="none" stroke-width="2"/>
+<text x="210" y="301" text-anchor="middle" fill="#08715f" font-size="23" font-weight="700">Fast vote included</text>
+<text x="210" y="327" text-anchor="middle" fill="#08715f" font-size="19" font-weight="400">Travel wins</text>
+<path d="M400 201L590 244" fill="none" stroke="#ac4123" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M590 244L579.6 247.5" fill="none" stroke="#ac4123" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M590 244L582.1 236.3" fill="none" stroke="#ac4123" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<rect x="431.0" y="258.5" width="318" height="91" rx="12" fill="#ffe5d5" stroke="none" stroke-width="2"/>
+<text x="590" y="301" text-anchor="middle" fill="#ac4123" font-size="23" font-weight="700">Fast vote removed</text>
+<text x="590" y="327" text-anchor="middle" fill="#ac4123" font-size="19" font-weight="400">Harvest wins</text>
+<text x="400" y="385" text-anchor="middle" fill="#486170" font-size="20" font-weight="400">Both paths can gather wood. Only one preserved this travel choice.</text>
+</svg>

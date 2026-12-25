@@ -39,15 +39,8 @@ export function stressOnOutlook(needs: readonly Pick<NeedReading, "level" | "ran
   return [{ name: "stress", level: Math.max(0, stress - counted), weight }];
 }
 
-/** The mark of "this skill relieves that need" in a scorebook feature (see reliefOf). */
-const RELIEVES = / ⇒ ([\w-]+)/;
-
-/**
- * Which needs the bot has learned something relieves: any skill, anywhere, expected to pay for
- * that need. Read off the scorebook; looked up again only when the scorebook has grown or a
- * second has passed, so asking every tick costs nothing.
- */
-export function createReliefIndex(scorebook: { entries(): { feature: string; expected: number }[] }, everyMs = 1000): { has(need: string): boolean } {
+/** Preserve the one-second sampling interval for learned relief. */
+export function createReliefIndex(scorebook: { relievedNeeds(): Set<string> }, everyMs = 1000): { has(need: string): boolean } {
   let known = new Set<string>();
   let readAt = -Infinity;
   return {
@@ -55,7 +48,7 @@ export function createReliefIndex(scorebook: { entries(): { feature: string; exp
       const now = Date.now();
       if (now - readAt >= everyMs) {
         readAt = now;
-        known = new Set(scorebook.entries().filter((e) => e.expected > 0).flatMap((e) => RELIEVES.exec(e.feature)?.[1] ?? []));
+        known = scorebook.relievedNeeds();
       }
       return known.has(need);
     },

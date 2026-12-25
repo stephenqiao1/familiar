@@ -1,0 +1,7 @@
+seed,planner,start,final,firstMs,minHealth,deaths,errors,plans,jev,jevModel,jevIn,jevOut,jevMissing,openai,plannerModel,plannerIn,cached,plannerOut,plannerMissing,usd,durationMs,extra,written,planCalls,firstPlanMs,retries,failedRetries,stillPoor,settings,matched,plannerUsd
+43201,gpt-4.1-mini,7,10,3439,20,0,0,1,51,jev-1.14.0,72917,14152,0,2,gpt-4.1-mini-2025-04-14,7253,2944,443,0,0.00578931,25013,0,0,2,7322,1,0,0,true,true,0.002726800
+43201,gpt-6-luna,7,9,3077,20,0,0,1,50,jev-1.14.0,73595,14509,0,2,gpt-6-luna,7247,3267,520,0,0.00388101,25316,1,3974,2,6547,1,0,0,true,true,0.000790020
+43202,gpt-6-luna,7,8,3860,20,0,0,1,51,jev-1.14.0,69102,13227,0,2,gpt-6-luna,7247,7241,525,0,0.00323779,25212,1,0,2,7162,1,0,0,true,true,0.000335510
+43202,gpt-4.1-mini,7,8,3203,20,0,0,2,53,jev-1.14.0,60093,8002,0,6,gpt-4.1-mini-2025-04-14,18982,15360,1225,1,0.00746871,25012,0,0,6,6309,2,0,2,true,false,0.003820400
+43203,gpt-4.1-mini,7,8,3814,20,0,0,2,25,jev-1.14.0,27746,3680,0,4,gpt-4.1-mini-2025-04-14,15117,13568,1347,0,0.00529693,25214,0,0,4,8926,2,0,2,true,true,0.004131600
+43203,gpt-6-luna,7,8,3920,20,0,0,2,42,jev-1.14.0,52116,9436,0,3,gpt-6-luna,11401,9801,573,0,0.00277316,25113,0,1591,3,3920,1,0,0,true,true,0.000584285

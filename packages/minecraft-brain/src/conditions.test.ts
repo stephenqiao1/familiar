@@ -23,11 +23,26 @@ const chest = { id: "pos:3,64,0", type: "chest", dist: 3 };
 const zombie = { id: "entity:7", type: "zombie", dist: 6, hostile: true, reachable: true };
 
 describe("the player's conditions", () => {
+  it("reads trailing modifiers on inventory quantities without inventing an item or an alternative", () => {
+    const data = { self: { inventory: { iron_axe: 1, oak_log: 8, stick: 4 } } };
+    expect(holds("carrying 1 iron_axe already and carrying 6 log", data)).toBe(true);
+    expect(holds("carrying 4 stick or more", data)).toBe(true);
+    expect(holds("carrying 5 stick or more", data)).toBe(false);
+    expect(holds("carrying 5 stick or more and carrying 6 log", data)).toBe(false);
+  });
+
   it("carrying at least so many of an item", () => {
     expect(holds("carrying 3 bread", { self: { inventory: { bread: 3 } } })).toBe(true);
     expect(holds("carrying 3 bread", { self: { inventory: { bread: 2 } } })).toBe(false);
     expect(holds("carrying at least 1 stone sword", { self: { inventory: { stone_sword: 1 } } })).toBe(true);
     expect(holds("carrying 1 bread", { self: { inventory: {} } })).toBe(false);
+  });
+
+  it("checks each quantity when the planner abbreviates a list of items", () => {
+    const both = "carrying at least 20 oak_log and 45 spruce_log";
+    expect(holds(both, { self: { inventory: { oak_log: 20, spruce_log: 45 } } })).toBe(true);
+    expect(holds(both, { self: { inventory: { oak_log: 50, spruce_log: 44 } } })).toBe(false);
+    expect(holds("carrying 3 oak_log or 4 birch_log", { self: { inventory: { birch_log: 4 } } })).toBe(true);
   });
 
   it("within a distance of a kind of thing in view", () => {
@@ -158,4 +173,15 @@ describe("the player's conditions", () => {
       }),
     ).toBe(true);
   });
+});
+
+it("uses the same resource family for seeing and carrying, without guessing species or drops", () => {
+  const over = { self: { inventory: { oak_log: 3, birch_log: 5, oak_planks: 12 } },
+    nearby: { blocks: [{ id: "pos:1,63,0", type: "birch_log", dist: 1 }] } };
+  expect(holds("sees tree_log", over)).toBe(true);
+  expect(holds("sees oak_log", over)).toBe(false);
+  expect(holds("carrying 8 tree_log", over)).toBe(true);
+  expect(holds("carrying 9 tree_log", over)).toBe(false);
+  expect(holds("carrying 4 oak_log", over)).toBe(false);
+  expect(holds("carrying 1 iron_log", over)).toBe(false);
 });

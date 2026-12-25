@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="476" viewBox="0 0 800 476" font-family="Arial, Helvetica, sans-serif" role="img"><title>Which bots missed a food response deadline?</title><desc>Each bar counts late characters as a share of that group’s character runs.</desc>
+<rect x="0" y="0" width="800" height="476" rx="18" fill="#fcfaf4" stroke="none" stroke-width="2"/>
+<rect x="28" y="24" width="14" height="14" rx="3" fill="#ac4123" stroke="none" stroke-width="2"/>
+<text x="54" y="37" text-anchor="start" fill="#ac4123" font-size="17" font-weight="700">LIMITATIONS   /   09</text>
+<text x="768" y="37" text-anchor="end" fill="#486170" font-size="16" font-weight="700">FOOD DEADLINE • 1.5 s</text>
+<text x="30" y="84" text-anchor="start" fill="#173342" font-size="33" font-weight="700">Which bots missed a food response deadline?</text>
+<path d="M30 106L770 106" fill="none" stroke="#ccd5ce" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<rect x="0" y="413" width="800" height="63" rx="14" fill="#173342" stroke="none" stroke-width="2"/>
+<rect x="0" y="413" width="800" height="18" rx="0" fill="#173342" stroke="none" stroke-width="2"/>
+<circle cx="33" cy="445" r="6" fill="#ffc294" stroke="none" stroke-width="2"/>
+<text x="54" y="452" text-anchor="start" fill="#ffffff" font-size="20" font-weight="700">Each bar counts late characters as a share of that group’s character runs.</text>
+<text x="30" y="153" text-anchor="start" fill="#173342" font-size="20" font-weight="700">Paid · 3</text>
+<rect x="219" y="134" width="345" height="24" rx="4" fill="#dbe3e2" stroke="none" stroke-width="2"/>
+<text x="644" y="153" text-anchor="end" fill="#173342" font-size="20" font-weight="700">0/36</text>
+<text x="765" y="153" text-anchor="end" fill="#08715f" font-size="22" font-weight="700">0.0%</text>
+<text x="30" y="206" text-anchor="start" fill="#173342" font-size="20" font-weight="700">Paid · 10</text>
+<rect x="219" y="187" width="345" height="24" rx="4" fill="#dbe3e2" stroke="none" stroke-width="2"/>
+<rect x="219" y="187" width="2.88" height="24" rx="2" fill="#08715f" stroke="none" stroke-width="2"/>
+<text x="644" y="206" text-anchor="end" fill="#173342" font-size="20" font-weight="700">1/120</text>
+<text x="765" y="206" text-anchor="end" fill="#08715f" font-size="22" font-weight="700">0.8%</text>
+<text x="30" y="259" text-anchor="start" fill="#173342" font-size="20" font-weight="700">Paid · 25</text>
+<rect x="219" y="240" width="345" height="24" rx="4" fill="#dbe3e2" stroke="none" stroke-width="2"/>
+<rect x="219" y="240" width="9.2" height="24" rx="2" fill="#08715f" stroke="none" stroke-width="2"/>
+<text x="644" y="259" text-anchor="end" fill="#173342" font-size="20" font-weight="700">8/300</text>
+<text x="765" y="259" text-anchor="end" fill="#08715f" font-size="22" font-weight="700">2.7%</text>
+<text x="30" y="330" text-anchor="start" fill="#173342" font-size="20" font-weight="700">Local · 50 dense</text>
+<rect x="219" y="311" width="345" height="24" rx="4" fill="#dbe3e2" stroke="none" stroke-width="2"/>
+<rect x="219" y="311" width="313.38" height="24" rx="2" fill="#ac4123" stroke="none" stroke-width="2"/>
+<text x="644" y="330" text-anchor="end" fill="#173342" font-size="20" font-weight="700">545/600</text>
+<text x="765" y="330" text-anchor="end" fill="#ac4123" font-size="22" font-weight="700">90.8%</text>
+<text x="30" y="383" text-anchor="start" fill="#173342" font-size="20" font-weight="700">Local · 50 camps</text>
+<rect x="219" y="364" width="345" height="24" rx="4" fill="#dbe3e2" stroke="none" stroke-width="2"/>
+<rect x="219" y="364" width="167.32" height="24" rx="2" fill="#ac4123" stroke="none" stroke-width="2"/>
+<text x="644" y="383" text-anchor="end" fill="#173342" font-size="20" font-weight="700">97/200</text>
+<text x="765" y="383" text-anchor="end" fill="#ac4123" font-size="22" font-weight="700">48.5%</text>
+<path d="M30 286L770 286" fill="none" stroke="#ccd5ce" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+</svg>

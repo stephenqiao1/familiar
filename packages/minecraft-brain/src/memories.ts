@@ -1,5 +1,5 @@
 import type { State } from "@familiar/contracts";
-import type { MemoryTrigger, Place } from "@familiar/memory";
+import type { MemoryStore, MemoryTrigger, Place } from "@familiar/memory";
 import { NOVELTY_SIGNAL, REWARD_SIGNAL } from "@familiar/neuromodulators";
 import type { MinecraftStateData } from "@familiar/minecraft";
 import { noticedIn } from "./cues.js";
@@ -169,7 +169,15 @@ export function goalDone(): MemoryTrigger {
   };
 }
 
-// TODO(memory): a "social" trigger (a meaningful exchange with another player) once social features exist.
+/** Episodic evidence only. The bond store owns trust and outstanding debts. */
+export function rememberSocial(memory: MemoryStore, state: State, actor: string, act: string, recipient: string, good: boolean, now = state.timestamp) {
+  const place = placeOf(state);
+  if (!place) return;
+  memory.record({
+    kind: "social", place, involved: [actor, recipient], summary: `${actor} ${act} ${recipient}`,
+    outcome: good ? { feeling: "good", value: 0.5 } : { feeling: "bad", value: -0.5 },
+  }, now, 0.5);
+}
 
 /**
  * A block type has just become known to hurt (it hurt on two separate occasions). Heavy damage

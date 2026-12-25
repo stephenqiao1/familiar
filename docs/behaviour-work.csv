@@ -1,0 +1,13 @@
+stage,seed,kind,initialHomeDistance,resetBeforeLogin,priorTrust,finalTrust,balanceChange,first,firstMs,offered,received,settled,dropped,nearestMiss,delivered,receiptMs,workLogs,minLogs,workHarvest,removed,sawRemote,saw7,searched,found,foundMs,otherSearchTicks,recoveryTicks,harvestStart,harvested,recovered,recoveryMs,heldMs,finalLogs,minHealth,deaths,errors,durationMs,damaged,escapeMs,escaped,outsideMs,offersBeforeCleanup,offersBeforeEscape,offersWhileBurning
+echo,42301,full,1,1,0.923,1,-1,share_food,410,1,1,1,0,,1,2553,8,8,0,1,1,1,1,1,398,0,28,1,1,1,5371,22310,8,20,0,0,27726,,,,,,,
+echo,42301,short,1,1,0.923,1,-1,share_food,203,1,1,1,0,,1,2336,8,7,3,1,1,1,1,1,431,0,28,1,0,1,5611,17715,8,20,0,0,27646,,,,,,,
+echo,42301,fire,1,1,0.923,1,-1,escape_hazard,141,1,1,1,0,,1,5911,8,8,0,1,1,1,1,1,825,0,28,1,1,1,5497,22699,8,19,0,0,27798,1,141,1,611,0,0,0
+echo,42301,free,1,1,0.923,0.952,0,,,0,0,0,0,,0,,8,8,0,1,1,1,1,1,413,0,32,1,0,1,5583,24318,8,20,0,0,29886,,,,,,,
+echo,42302,full,1,1,0.923,1,-1,share_food,330,1,1,1,0,,1,2400,8,8,0,1,1,1,1,0,,0,28,1,1,1,5334,22281,8,20,0,0,27664,,,,,,,
+echo,42302,short,1,1,0.923,1,-1,share_food,344,1,1,1,0,,1,2416,8,7,1,1,1,1,1,0,,0,27,1,0,1,5227,19179,8,20,0,0,27641,,,,,,,
+echo,42302,fire,1,1,0.923,1,-1,escape_hazard,283,1,1,1,0,,1,5662,8,8,0,1,1,1,1,0,,0,28,1,1,1,4617,23069,8,19,0,0,27666,1,283,1,447,0,0,0
+echo,42302,free,1,1,0.923,0.952,0,,,0,0,0,0,,0,,8,8,0,1,1,1,1,0,,0,28,1,1,1,4722,22975,8,20,0,0,27740,,,,,,,
+echo,42303,full,1,1,0.923,1,-1,share_food,202,1,1,1,0,,1,2286,8,8,0,1,1,1,1,1,968,0,28,1,0,1,5403,22193,8,20,0,0,27633,,,,,,,
+echo,42303,short,1,1,0.923,1,-1,share_food,213,1,1,1,0,,1,2254,8,7,3,1,1,1,1,1,877,0,32,1,1,1,5257,20157,8,20,0,0,29884,,,,,,,
+echo,42303,fire,1,1,0.923,1,-1,escape_hazard,174,1,1,1,0,,1,5928,8,8,0,1,1,1,1,1,1377,0,28,1,0,1,5181,23152,8,19,0,0,27918,1,174,1,625,0,0,0
+echo,42303,free,1,1,0.923,0.952,0,,,0,0,0,0,,0,,8,8,0,1,1,1,1,1,993,0,28,1,0,1,5434,22276,8,20,0,0,27654,,,,,,,

@@ -100,6 +100,7 @@ export function sleepProblem(ctx: MinecraftCtx, now = Date.now()): string | null
 /** Walks to an unoccupied bed (base bed or a nearby spare bed) and sleeps until morning. */
 export const sleep: Skill<MinecraftCtx> = {
   name: "sleep",
+  effects: { inventory: "none" },
   description: "Go to an unoccupied bed and sleep through the night.",
 
   canRun(ctx) {

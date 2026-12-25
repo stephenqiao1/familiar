@@ -65,6 +65,9 @@ export function createSensoryArea(options: SensoryOptions): Area {
     layer,
     everyMs: 0,
     input: name,
+    // Clear surprise once on entry to sleep. Awake, even a missing
+    // object can become surprising as time passes.
+    inputs: (ws) => strength <= 0 || options.paused?.(ws) ? [] : null,
     run({ ws, view, feedback }) {
       const things = strength > 0 && !options.paused?.(ws) ? options.thingsOf(view) : null;
       if (!things) {

@@ -255,7 +255,7 @@ const scenes: Record<string, () => Promise<Row>> = {
       return {
         ticks: routine,
         ok: habitTicks(last) > 0 && asked(last) < asked(first) && (before === 0 || usedAfter === 0),
-        note: `Jev calls a minute: ${asked(first)} in the first, ${asked(last)} in the last; the action came from a habit on ${habitTicks(routine)} of ${routine.length} ticks (${habitTicks(last)} of ${last.length} in the last minute); strongest habit ${counts.habit ? `${counts.habit.skill} ${counts.habit.strength} after ${counts.habit.wins} wins` : "none"}; calls saved ${counts.saved ?? 0}, wrong ${counts.wrong ?? 0}, broken ${counts.broken ?? 0}. Then a husk appeared: the habit was ${before ? "in use" : "NOT in use"} just before; after it, used on ${usedAfter} ticks, Jev asked on ${askedAfter}${why ? ` (${why})` : ""}`,
+        note: `Jev calls a minute: ${asked(first)} in the first, ${asked(last)} in the last; the action came from a habit on ${habitTicks(routine)} of ${routine.length} ticks (${habitTicks(last)} of ${last.length} in the last minute); strongest habit ${counts.habit ? `${counts.habit.skill} ${counts.habit.strength} after ${counts.habit.wins} wins` : "none"}; requested pauses ${counts.saved ?? 0}, wrong ${counts.wrong ?? 0}, broken ${counts.broken ?? 0}. Then a husk appeared: the habit was ${before ? "in use" : "NOT in use"} just before; after it, used on ${usedAfter} ticks, Jev asked on ${askedAfter}${why ? ` (${why})` : ""}`,
       };
     });
     return row(`7+8 habit (${MINUTES} minutes of routine, then a husk appears)`, runs, runs.map((r) => r.note).join(" || "));

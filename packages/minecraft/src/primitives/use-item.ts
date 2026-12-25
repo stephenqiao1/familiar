@@ -1,4 +1,5 @@
 import type { Bot } from "mineflayer";
+import { checkSpend } from "../reserve.js";
 import { sleepFor } from "../abort.js";
 import { primitive } from "./primitive.js";
 
@@ -15,6 +16,7 @@ export async function doUseItem(bot: Bot, signal: AbortSignal, limitMs = USE_LIM
   const mark = () => `${bot.heldItem?.name ?? ""}×${bot.heldItem?.count ?? 0}/${bot.food}`;
   const before = mark();
   const started = Date.now();
+  if (bot.heldItem && bot.food > 6 && bot.registry.foodsByName?.[bot.heldItem.name]) checkSpend(bot, { [bot.heldItem.name]: 1 });
   bot.activateItem();
   try {
     while (Date.now() - started < limitMs) {

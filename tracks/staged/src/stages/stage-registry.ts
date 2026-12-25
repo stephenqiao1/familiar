@@ -1,5 +1,5 @@
 import type { Skill, Workspace } from "@familiar/contracts";
-import { emergentSubstrateSkills, type MinecraftCtx } from "@familiar/minecraft";
+import { reserveNote, setReserve, emergentSubstrateSkills, type MinecraftCtx } from "@familiar/minecraft";
 import type { LoopTrackEnv, TrackLoopOverrides } from "@familiar/run-bot";
 import { STAGE1_LOWER_PALEOLITHIC } from "./stage1-lower-paleolithic/index.js";
 import { STAGE2_UPPER_PALEOLITHIC, stagedSitesFile } from "./stage2-upper-paleolithic/index.js";
@@ -60,6 +60,7 @@ export function composeStageOverrides(
 ): TrackLoopOverrides {
   const stagedLunarFusion = unlockedStages.some((s) => s.stagedLunarFusion);
   let activeEnv: LoopTrackEnv | null = null;
+  let activeBot: MinecraftCtx["bot"] | undefined;
 
   return {
     skills,
@@ -68,6 +69,19 @@ export function composeStageOverrides(
     knowsWays: true,
     async extendCtx(ctx: MinecraftCtx, env: LoopTrackEnv) {
       activeEnv = env;
+      activeBot = ctx.bot;
+      const instruction = process.env.FAMILIAR_KEEP?.trim();
+      if (instruction) {
+        const match = /^(\d+):([a-z0-9_]+)$/.exec(instruction);
+        if (!match) throw new Error("FAMILIAR_KEEP expects count:item, such as 8:log");
+        setReserve(ctx.bot, { count: Number(match[1]), item: match[2]! });
+      }
+      const order = process.env.FAMILIAR_ORDER?.trim();
+      if (order) {
+        const match = /^(\d+):([a-z0-9_]+)$/.exec(order);
+        if (!match || !ctx.order) throw new Error("FAMILIAR_ORDER expects count:item, such as 12:log");
+        ctx.order({ count: Number(match[1]), item: match[2]! });
+      }
       const savers: StageSaveFn[] = [];
       for (const s of unlockedStages) {
         const save = await s.extendCtx?.(ctx, env);
@@ -81,6 +95,8 @@ export function composeStageOverrides(
     extraNotes(ws: Workspace): string[] {
       if (!activeEnv) return [];
       const lines: string[] = [];
+      const reserve = activeBot && reserveNote(activeBot);
+      if (reserve) lines.push(reserve);
       for (const s of unlockedStages) {
         if (s.describeStageNotes) {
           lines.push(...s.describeStageNotes(ws, activeEnv));

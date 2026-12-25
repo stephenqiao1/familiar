@@ -18,6 +18,7 @@ export async function doLookAt(bot: Bot, point: Vec3, snap = true): Promise<void
  */
 export const lookAt = primitive({
   name: "look_at",
+  effects: { inventory: "none" },
   description: "Turn to face a target (entity:<id>, pos:x,y,z, nearest:<name>, player:<name>, dir:<direction>).",
   parts: ["head"],
   expects: [],

@@ -15,7 +15,7 @@ function mockFetch(answers: Record<string, unknown>, status = 200) {
     const raw = Buffer.from(init?.body as Uint8Array | string);
     const text = headers.get("content-encoding") === "zstd" ? zstdDecompressSync(raw).toString() : raw.toString();
     calls.push({ url: String(input), body: JSON.parse(text), headers });
-    const payload = status === 200 ? { model: "jev-latest", answers, usage: { input_tokens: 10, output_tokens: 1 } } : { error: "boom" };
+    const payload = status === 200 ? { model: "jev-resolved", answers, usage: { input_tokens: 10, output_tokens: 1 } } : { error: "boom" };
     return new Response(JSON.stringify(payload), { status, headers: { "content-type": "application/json" } });
   });
   return { fetch: fetch as unknown as typeof globalThis.fetch, calls, spy: fetch };
@@ -144,7 +144,7 @@ describe("JevEngine", () => {
     const engine = engineWith(mockFetch({ q: { type: "noul", noul: 0 } }).fetch);
     expect(engine.lastTiming()).toBeNull();
     await engine.decide(state, [{ kind: "noul", id: "q", statement: "s" }]);
-    expect(engine.lastTiming()).toEqual({ totalMs: expect.any(Number) });
+    expect(engine.lastTiming()).toEqual({ totalMs: expect.any(Number), usage: { model: "jev-resolved", inputTokens: 10, outputTokens: 1 } });
   });
 
   it("cancels the HTTP request when the caller's AbortSignal fires", async () => {

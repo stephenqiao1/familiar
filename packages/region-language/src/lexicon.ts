@@ -90,7 +90,7 @@ export interface GroundedLexiconEntry {
 export interface GroundedLexicon {
   record(words: readonly string[], referentKind: string | null, now: number, learnStrength?: number): void;
   resolve(word: string, minConfidence?: number): { referent: string; confidence: number } | null;
-  wordFor(referentKind: string): string;
+  wordFor(referentKind: string, minUses?: number): string;
   groundedCount(): number;
   maxWords(): number;
   entries(): Record<string, GroundedLexiconEntry>;
@@ -300,12 +300,12 @@ export function createGroundedLexicon(saved: Record<string, GroundedLexiconEntry
       return null;
     },
 
-    wordFor(referentKind) {
+    wordFor(referentKind, minUses = 2) {
       const cleanKind = referentKind.trim().toLowerCase().replace(/^minecraft:/, "");
       let best: GroundedLexiconEntry | null = null;
       for (const entry of map.values()) {
         const conf = entry.confidence ?? 1;
-        if (entry.referent === cleanKind && conf >= 0.5 && entry.uses >= 2) {
+        if (entry.referent === cleanKind && conf >= 0.5 && entry.uses >= minUses) {
           if (
             !best ||
             conf > (best.confidence ?? 1) ||

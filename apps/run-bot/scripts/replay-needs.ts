@@ -6,7 +6,7 @@
 //   pnpm replay-needs logs/player-....jsonl [more logs]
 // Only runs that started with nothing learned can be replayed (the live checks do: they clear
 // data/<bot> first). What is not replayed: Jev, the reflexes, and anything that needs the body.
-import { readFileSync } from "node:fs";
+import { readReplay } from "./read-replay.ts";
 import type { Region, RegionOutput, SkillEvent, State } from "@familiar/contracts";
 import { createWorkspace } from "@familiar/core";
 import { asleep, needsNow, playerNeeds } from "@familiar/minecraft-brain";
@@ -85,7 +85,7 @@ const FIELDS = ["rewards", "cues", "proposals", "alarm", "outlook"] as const;
 let failed = false;
 console.log("run | ticks | rewards paid | wants | " + FIELDS.map((f) => `${f} same`).join(" | ") + " | with and without the hypothalamus");
 for (const file of files) {
-  const ticks = readFileSync(file, "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line) as Recorded).filter((t) => t.regions && t.state);
+  const ticks = readReplay<Recorded>(file).filter((t) => t.regions && t.state);
   const recorded = ticks.map((t) => said(t.regions));
   const [withIt, without] = [replay(ticks, true), replay(ticks, false)];
   const same = (field: (typeof FIELDS)[number]) => recorded.filter((r, i) => JSON.stringify(r[field]) === JSON.stringify(withIt[i]![field])).length;

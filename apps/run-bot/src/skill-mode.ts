@@ -4,10 +4,11 @@ import { createGut, createLocomotion, createPain, homeOf, minecraftSkills, setKn
 import type { ServerArgs } from "./args.js";
 import { loadBotConfig } from "./bot-config.js";
 import { formatChanges, formatSkillEvent } from "./format-skill-event.js";
-import { joinWithBase } from "./join.js";
+import { historyKey, joinWithBase } from "./join.js";
 import { badFoodsFile, chestsFile, hurtsFile, learnedSkillsFile, loadChests, loadHurts, loadLearnedSkills, loadSurfaces, saveChests, surfacesFile } from "./memory-store.js";
 
 export interface SkillRun {
+  emergent?: boolean;
   server: ServerArgs;
   skill: string;
   target?: string;
@@ -23,36 +24,37 @@ export interface SkillRun {
 }
 
 /** Runs one skill through the executor (no decision loop), prints every event, then logs out. */
-export async function runSkill({ server, skill, target, interruptAfterMs, lingerMs, wants = [], skills: customSkills, extendCtx }: SkillRun): Promise<void> {
+export async function runSkill({ server, emergent, skill, target, interruptAfterMs, lingerMs, wants = [], skills: customSkills, extendCtx }: SkillRun): Promise<void> {
+  const store = historyKey(server.name, emergent);
   const baseSkillSet = customSkills ?? minecraftSkills;
   const { reflexes, medulla, posture: postureSettings } = await loadBotConfig(server.name);
   // A learned skill is a chain of anything the bot can already do, less what only reflexes may use.
   const chainable = baseSkillSet.filter((s) => !s.reflexOnly);
-  const learned = await loadLearnedSkills(learnedSkillsFile(server.name), chainable.map((s) => s.name), baseSkillSet.filter((s) => s.reflexOnly).map((s) => s.name));
+  const learned = await loadLearnedSkills(learnedSkillsFile(store), chainable.map((s) => s.name), baseSkillSet.filter((s) => s.reflexOnly).map((s) => s.name));
   const skills = [...baseSkillSet, ...learned.skills.map((s) => createChainSkill(s, chainable, tidyBody, CHAIN_RUN))];
   if (!skills.some((s) => s.name === skill)) {
     throw new Error(`Unknown skill "${skill}". Run "pnpm start -- skills" to list them.`);
   }
-  const { bot, base } = await joinWithBase(server);
-  const chests = await loadChests(chestsFile(server.name));
+  const { bot, base } = await joinWithBase(server, store);
+  const chests = await loadChests(chestsFile(store));
   bot.on("error", (error) => console.error(`Bot error: ${error.message}`));
 
   const neverHurts = (name: string) => name === "chest" || name.endsWith("_bed") || name === "crafting_table";
   const pain = createPain({
     innate: reflexes.innateHurts,
-    learned: await loadHurts(hurtsFile(server.name)),
+    learned: await loadHurts(hurtsFile(store)),
     neverLearn: neverHurts,
     learnHurts: reflexes.learnHurts,
     sensitise: reflexes.sensitise,
   });
-  const gut = createGut({ innate: medulla.innateBadFoods, learned: await loadHurts(badFoodsFile(server.name)), learnBadFoods: medulla.learnBadFoods });
+  const gut = createGut({ innate: medulla.innateBadFoods, learned: await loadHurts(badFoodsFile(store)), learnBadFoods: medulla.learnBadFoods });
   setKnownHurts(bot, pain.knows);
   setKnownBadFoods(bot, gut.knowsBad);
   const locomotion = createLocomotion(bot, { home: homeOf(base), log: (msg) => console.log(`  ${msg}`) });
   const bodyEvents = trackBodyEvents(bot, () => locomotion.status().moving);
   setUpPosture(bot, {
     settings: postureSettings,
-    learned: await loadSurfaces(surfacesFile(server.name)),
+    learned: await loadSurfaces(surfacesFile(store)),
     locomotion,
     lastBang: () => bodyEvents.loud().at(-1)?.at ?? null,
     log: (msg) => console.log(`  ${msg}`),
@@ -88,7 +90,7 @@ export async function runSkill({ server, skill, target, interruptAfterMs, linger
   clearTimeout(timer);
   process.off("SIGINT", onSigint);
   bot.off("end", onEnd);
-  await saveChests(chests, chestsFile(server.name));
+  await saveChests(chests, chestsFile(store));
   if (lingerMs) await new Promise((resolve) => setTimeout(resolve, lingerMs));
   bot.quit();
   process.exitCode = last.type === "failed" ? 1 : 0;

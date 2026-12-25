@@ -13,6 +13,7 @@ const DESCRIPTION_LENGTH = 140;
 export interface LearnedStore {
   /** The skills in use (not retired). */
   skills(): LearnedSkill[];
+  activeCount(): number;
   /** Everything for the file: in use and retired. */
   entries(): LearnedSkill[];
   /** Every name that is taken: the bot's own abilities and every learned skill, retired or not. */
@@ -30,8 +31,10 @@ export const wordOf = (given: string) => given.trim().toLowerCase().replace(/[^a
 
 export function createLearnedStore(options: { saved?: { skills: LearnedSkill[]; retired: LearnedSkill[] }; builtIn: readonly string[]; onLearn?(skill: LearnedSkill): void; onRetire?(skill: LearnedSkill): void }): LearnedStore {
   const all: LearnedSkill[] = [...(options.saved?.skills ?? []), ...(options.saved?.retired ?? [])].map((s) => ({ ...s }));
+  let active = all.filter((s) => !s.retired).length;
   const taken = () => [...options.builtIn, ...all.map((s) => s.name)];
   return {
+    activeCount: () => active,
     skills: () => all.filter((s) => !s.retired).map((s) => ({ ...s })),
     entries: () => all.map((s) => ({ ...s })),
     taken,
@@ -48,6 +51,7 @@ export function createLearnedStore(options: { saved?: { skills: LearnedSkill[]; 
       const description = (given?.description ?? "").trim().replace(/\s+/g, " ").slice(0, DESCRIPTION_LENGTH) || `A routine that worked: ${told}.`;
       const skill: LearnedSkill = { name, description, steps: chain.links.map((l) => ({ primitive: l.skill, ...(l.target === undefined ? {} : { target: l.target }) })), doneWhen: chain.doneWhen };
       all.push(skill);
+      active++;
       options.onLearn?.({ ...skill });
       return { ...skill };
     },
@@ -61,6 +65,7 @@ export function createLearnedStore(options: { saved?: { skills: LearnedSkill[]; 
       skill.fails = (skill.fails ?? 0) + 1;
       if (skill.fails < RETIRE_AFTER) return false;
       skill.retired = true;
+      active--;
       options.onRetire?.({ ...skill });
       return true;
     },

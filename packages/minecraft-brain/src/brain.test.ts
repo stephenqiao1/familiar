@@ -155,7 +155,7 @@ describe("describeSituation", () => {
     const ws = workspace(d);
     const view = ws.viewFor("prefrontal");
     const text = describeSituation(view, [], { chests, baseChest: "pos:1,2,3" });
-    expect(text).toContain("Tools carried: stone_sword (in storage: wooden_pickaxe, wooden_axe, wooden_shovel — use take_items to equip).");
+    expect(text).toContain("Tools carried: stone_sword (in storage: wooden_pickaxe, wooden_axe, wooden_shovel).");
 
     const words = needWordsFor(view.state);
     expect(words("food_bar")).toBe("stomach food bar");

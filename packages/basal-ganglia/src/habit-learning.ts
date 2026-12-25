@@ -1,4 +1,4 @@
-import type { Candidate, Workspace } from "@familiar/contracts";
+import type { Candidate, SkillEvent, Workspace } from "@familiar/contracts";
 import { HABIT, type Habits } from "./habits.js";
 import { skillOf } from "./term.js";
 
@@ -43,31 +43,39 @@ interface Tracking {
  */
 export function createHabitLearning({ habits, strength, situationOf, aimOf, topDrive, canHabit = () => true, progressing, badSurprise, own, say }: HabitLearningOptions) {
   let tracking: Tracking | null = null;
-  let seenUntil = -Infinity;
+  let lastEvent: SkillEvent | undefined;
   const win = (t: Tracking, ws: Workspace, now: number) => habits.won(t.situation, t.skill, { aim: t.aim, urgency: t.urgency ?? habits.get(t.situation, t.skill, now)?.urgency ?? 0, drive: topDrive(ws) }, now, strength);
   return {
     /** Learns from how the choice under way ended, from how long it has gone well, and from a bad surprise while it ran. */
     learn(ws: Workspace, now: number): void {
-      for (const event of ws.recentEvents) {
-        if (event.timestamp <= seenUntil || event.alongside || event.type === "started") continue;
-        if (!tracking || event.skill !== tracking.skill || event.timestamp < tracking.startedAt) continue;
+      // Event timestamps can tie when the executor switches targets.
+      const events = ws.recentEvents;
+      const first = lastEvent ? events.lastIndexOf(lastEvent) + 1 : 0;
+      lastEvent = events.at(-1);
+      for (let i = first; i < events.length; i++) {
+        const event = events[i]!;
+        if (!tracking || event.alongside || event.type === "started" || event.timestamp < tracking.startedAt) continue;
+        if (event.skill !== tracking.skill || event.target !== tracking.target) continue;
         if (event.type === "done" && !tracking.bad) win(tracking, ws, now);
         if (event.type === "failed" && habits.fell(tracking.situation, tracking.skill, HABIT.fall, now)) say(`habit ${tracking.skill} weakened: the skill failed (${event.reason ?? "no reason"})`);
         tracking = null;
       }
-      seenUntil = Math.max(seenUntil, ...ws.recentEvents.map((e) => e.timestamp));
-      if (tracking && !tracking.bad && (!progressing || progressing(ws))) {
-        tracking.progressed = true;
+      // A vote can lose the race to execution. Progress elsewhere cannot
+      // reinforce a choice that never took the body.
+      if (!tracking || ws.current?.skill !== tracking.skill || ws.current.target !== tracking.target) {
+        tracking = null;
+        return;
       }
-      // Still the choice, with progress and nothing gone wrong: that is a win as well, every few seconds.
-      if (tracking && !tracking.bad && tracking.progressed && now - tracking.creditedAt >= STILL_GOING_MS) {
+      if (!tracking.bad && badSurprise?.(ws)) {
+        tracking.bad = true;
+        if (habits.fell(tracking.situation, tracking.skill, HABIT.fall, now)) say(`habit ${tracking.skill} weakened: a bad surprise`);
+      }
+      if (tracking.bad) return;
+      if (!progressing || progressing(ws)) tracking.progressed = true;
+      if (tracking.progressed && now - tracking.creditedAt >= STILL_GOING_MS) {
         win(tracking, ws, now);
         tracking.creditedAt = now;
         tracking.progressed = false;
-      }
-      if (tracking && !tracking.bad && badSurprise?.(ws)) {
-        tracking.bad = true;
-        if (habits.fell(tracking.situation, tracking.skill, HABIT.fall, now)) say(`habit ${tracking.skill} weakened: a bad surprise`);
       }
     },
     /** Whose choice has the body now: a decider's or a habit's is followed to its end; a reflex's or non-habitable skill's is not. */

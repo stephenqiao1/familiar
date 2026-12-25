@@ -60,6 +60,21 @@ describe("isSignificantChange: the body", () => {
     expect(isSignificantChange(state({ air: 7 }), state({ air: 6 }))).toBe(true);
   });
 
+  it("coalesces repeated distant noise without masking louder, closer or identified events", () => {
+    const sound = { type: "sound", dist: 7, loudness: 0.4, bearing: { side: "behind" as const, angle: 180 }, position: { x: 0, y: 63, z: 7 } };
+    const first = state({}, [sound]);
+    const more = state({}, [sound, sound]);
+    expect(isSignificantChange(state(), first, true)).toBe(true);
+    expect(isSignificantChange(first, more)).toBe(true);
+    expect(isSignificantChange(first, more, true)).toBe(false);
+    expect(isSignificantChange(first, state({}, [sound, { ...sound, loudness: 0.9 }]), true)).toBe(true);
+    const close = { ...sound, dist: 1 };
+    expect(isSignificantChange(state({}, [sound, close]), state({}, [sound, { ...sound, type: "shot" }]), true)).toBe(true);
+    expect(isSignificantChange(first, state({}, [{ ...sound, type: "shot" }]), true)).toBe(true);
+    expect(isSignificantChange(first, state({}, [{ ...sound, dist: 1 }]), true)).toBe(true);
+    expect(isSignificantChange(first, state({ onFire: true }, [sound]), true)).toBe(true);
+  });
+
   it("is true when something new is heard, or something in view suddenly changes", () => {
     const behind = { side: "behind" as const, angle: 180 };
     const bang = { type: "explosion", dist: 9, loudness: 0.8, bearing: behind, position: { x: 0, y: 63, z: 9 } };

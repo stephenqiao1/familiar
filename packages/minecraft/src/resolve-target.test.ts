@@ -128,6 +128,19 @@ describe("nearest targets respect sight and touch boundaries", () => {
 });
 
 describe("places that could not be got to", () => {
+  it("reconsiders a failed route from a different approach or after the obstacle changes", () => {
+    const { bot, state } = fakeBot({ blocks: { "1,64,0": "oak_log" } });
+    const pos = new Vec3(1, 64, 0);
+    markOutOfReach(bot, pos);
+    expect(isOutOfReach(bot, pos)).toBe(true);
+    bot.entity.position.x += 5;
+    expect(isOutOfReach(bot, pos)).toBe(false);
+    bot.entity.position.x -= 5;
+    const original = state.blockAt;
+    state.blockAt = p => ({ ...original(p), name: "air" });
+    expect(isOutOfReach(bot, pos)).toBe(false);
+  });
+
   it("the nearest of a kind is the nearest not known to be out of reach, for a while", () => {
     const { bot } = fakeBot({ blocks: { "1,64,0": "oak_log", "8,64,0": "oak_log" } });
     expect(resolve(bot, "nearest:oak_log")).toMatchObject({ kind: "block", block: { position: new Vec3(1, 64, 0) } });

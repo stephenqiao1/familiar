@@ -12,6 +12,12 @@ This track is reserved for **pure, non-scripted civilizational emergence** on fr
 3. **Zero Prescribed Cultural Conventions**: Agents perceive `moonPhase` (`0..7`), sign text, weather, and terrain as raw sensory observations, with `stagedLunarFusion: false` (no built-in preference for full-moon gatherings or preset trade valuations).
 4. **Zero Scripted Act Calls**: Open-world runs (`scripts/open-world-sandbox.ts`) only spawn autonomous `run-bot` processes and never invoke `skill.run(...)` externally.
 
+## Personal experience and contact words
+
+Emergent runs and single-skill checks read and write `data/.emergent/<name>/`. The staged and legacy paths under `data/<name>/` stay intact. Older histories there may contain staged knowledge, so there is no automatic migration. Use separate working directories or fresh names for independent communities.
+
+A character can invent a greeting sound and learn alternatives from nearby speech. A new encounter gives it a chance to use the preferred form through ordinary speech selection. No word is assigned to a group. `FAMILIAR_PRIVATE_WORDS=1` selects the [Task 28 comparison control](../../docs/contact-trials.md), which keeps the speaker's own sound. Meeting times and locations remain open research questions.
+
 ## Future Research Roadmap (After `tracks/staged` Is Built)
 
 1. **World Causal Transition Learning**: Learn `(primitive, heldItem, targetBlock/Entity) -> delayed state transition` (e.g. `use_on` hoe + dirt near water -> hydrated farmland; seeds + farmland -> ripe crop; wheat + two cows -> calf).

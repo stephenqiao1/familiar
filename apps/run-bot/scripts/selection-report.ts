@@ -22,9 +22,8 @@ export interface SelectionTick {
 
 const STRIATUM = "striatum";
 /** Whether the action on a tick was the habit the striatum was acting on. */
-export function byHabit(t: SelectionTick): boolean {
-  const trace = t.regions.find((r) => r.region === STRIATUM)?.trace as { use?: boolean; habit?: { skill: string } } | undefined;
-  return trace?.use === true && t.winner?.action.skill === trace.habit?.skill;
+export function byHabit(t: { winner: { region: string; action: object } | null }): boolean {
+  return t.winner?.region === STRIATUM && "skill" in t.winner.action;
 }
 const tally = (keys: string[]) => [...keys.reduce((m, k) => m.set(k, (m.get(k) ?? 0) + 1), new Map<string, number>())].sort((a, b) => b[1] - a[1]);
 const list = (pairs: [string, number][]) => pairs.map(([k, n]) => `${k} ×${n}`).join(", ") || "none";
@@ -56,7 +55,7 @@ export function selectionReport(ticks: SelectionTick[]): string[] {
     for (const [channel, c] of now) if (c.state === "waiting" && !open.has(channel)) open.set(channel, { ms: c.ms });
   }
   const striatum = ticks.flatMap((t) => t.regions.filter((r) => r.region === STRIATUM).map((r) => r.trace ?? {})).at(-1) as { used?: number; saved?: number; broken?: number; wrong?: number; asked?: number } | undefined;
-  // A habit acted: the striatum proposed it and that action went ahead (whether its own candidate or the standing choice for the same skill carried it).
+  // A winning tick can continue a running skill. See habit-audit for independent starts.
   const habitTicks = ticks.filter(byHabit).length;
   const worst = Math.max(0, ...chosen.map((t) => t.selection!.worstMs ?? 0));
   const longest = Math.max(0, ...waits.map((w) => w.ms));
@@ -67,7 +66,7 @@ export function selectionReport(ticks: SelectionTick[]): string[] {
     `  a decider went ahead over a request of the body: ${over.length} ticks; the body went ahead over a more urgent decider: ${under.length} ticks`,
     `  near ties: ${waits.length} (${list(tally(waits.map((w) => w.how)))}); ${chosen.filter((t) => (t.selection!.conflicts ?? []).some((c) => c.state === "waiting")).length} ticks spent waiting, the longest wait ${longest} ms${longest > 300 + 150 ? " (!! well over 300 ms)" : ""}`,
     `  whole-body skills that won one channel and lost another: ${chosen.filter((t) => t.selection!.dropped?.length).length} ticks; a look that took over the body: ${chosen.filter((t) => t.selection!.promoted).length} ticks`,
-    `  habits: the action came from a habit on ${habitTicks} of ${ticks.length} ticks (${pct(habitTicks, ticks.length)})${striatum?.used === undefined ? "" : `; Jev calls saved ${striatum.saved ?? 0}, asked ${striatum.asked ?? 0} times, wrong habits ${striatum.wrong ?? 0}, broken ${striatum.broken ?? 0}`}`,
+    `  habits: striatum won on ${habitTicks} of ${ticks.length} ticks (${pct(habitTicks, ticks.length)})${striatum?.used === undefined ? "" : `; requested pauses ${striatum.saved ?? 0}, asked ${striatum.asked ?? 0} times, wrong habits ${striatum.wrong ?? 0}, broken ${striatum.broken ?? 0}`}`,
     `  terms that changed who won: ${list(tally(chosen.flatMap((t) => t.selection!.decidedBy ?? [])))}`,
     `  SLOWEST CHOICE: ${worst.toFixed(3)} ms${worst > 1 ? " (!! over the 1 ms limit)" : ""}`,
   ];

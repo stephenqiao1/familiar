@@ -38,6 +38,10 @@ const ALL_PARTS: BodyPart[] = ["head", "legs", "hands"];
 
 /** How a chain is run beyond its steps: how each target is aimed, and how long the body is given to catch up between steps. */
 export interface ChainRun<Ctx> {
+  /** Capture the original task once. Recheck it before starting each later step. */
+  continuation?(ctx: Ctx, steps: readonly ChainStep[]): () => boolean;
+  /** Track the resolved action only while its primitive is actually running. */
+  onStep?(step: ChainStep, index: number): () => void;
   /** Turns a step's written target into the one to use now (the game says how). Default: as written. */
   aim?(ctx: Ctx, target: string | undefined): string | undefined;
   /**
@@ -61,6 +65,7 @@ const pause = (ms: number, signal: AbortSignal) => new Promise<void>((resolve) =
  */
 export async function runChain<Ctx>(steps: readonly ChainStep[], primitives: readonly Skill<Ctx>[], ctx: Ctx, signal: AbortSignal, how: ChainRun<Ctx> = {}): Promise<ChainResult> {
   const { aim, settleMs = 0 } = how;
+  const stillWanted = how.continuation?.(ctx, steps);
   const done: StepResult[] = [];
   const stop = (result: SkillResult, step: ChainStep, index: number): ChainResult => {
     done.push({ ...step, ...result });
@@ -77,9 +82,19 @@ export async function runChain<Ctx>(steps: readonly ChainStep[], primitives: rea
     let result: SkillResult;
     try {
       // Between steps the body may need a moment: a step that cannot run yet is tried again for a little while.
-      for (let waited = 0; index > 0 && waited < settleMs && !signal.aborted && !skill.canRun(ctx, step.target); waited += SETTLE_EVERY_MS) await pause(SETTLE_EVERY_MS, signal);
+      for (let waited = 0; index > 0 && waited < settleMs && !signal.aborted && !skill.canRun(ctx, step.target); waited += SETTLE_EVERY_MS) {
+        if (stillWanted && !stillWanted()) break;
+        await pause(SETTLE_EVERY_MS, signal);
+      }
       if (signal.aborted) return stop({ status: "interrupted" }, step, index);
-      result = skill.canRun(ctx, step.target) ? await skill.run(ctx, step.target, signal) : { status: "failed", reason: "cannot run" };
+      if (index > 0 && stillWanted && !stillWanted()) return stop({ status: "interrupted", reason: "task changed" }, step, index);
+      if (!skill.canRun(ctx, step.target)) return stop({ status: "failed", reason: "cannot run" }, step, index);
+      const finish = how.onStep?.(step, index);
+      try {
+        result = await skill.run(ctx, step.target, signal);
+      } finally {
+        finish?.();
+      }
     } catch (error) {
       result = { status: "failed", reason: error instanceof Error ? error.message : String(error) };
     }
@@ -102,10 +117,16 @@ export function createChainSkill<Ctx>(learned: LearnedSkill, primitives: readonl
   return {
     name: learned.name,
     description: learned.description,
+    routine: { outcome: learned.doneWhen, length: learned.steps.length, steps: learned.steps, effectsAt: index => used[index]?.effects },
     parts,
+    ...(used.length && used.every((s) => s?.demanding) ? { demanding: true } : {}),
     ...(used.some((s) => s?.risky) ? { risky: true } : {}),
     ...(used.some((s) => s?.long) ? { long: true } : {}),
-    canRun: (ctx) => first !== undefined && (used[0]?.canRun(ctx, aim ? aim(ctx, first.target) : first.target) ?? false),
+    canRun(ctx, _target, check) {
+      if (!first || !used[0]) return false;
+      const target = aim ? aim(ctx, first.target) : first.target;
+      return check ? check(used[0], target) : used[0].canRun(ctx, target);
+    },
     async run(ctx, _target, signal) {
       try {
         const { status, reason, stoppedAt, steps } = await runChain(learned.steps, primitives, ctx, signal, how);

@@ -8,6 +8,7 @@ const ALREADY_HOME = 6;
 /** Walks back to within 2 blocks of home (base chest, camp, or bed). */
 export const returnToBase: Skill<MinecraftCtx> = {
   name: "return_to_base",
+  effects: { inventory: "none" },
   description: "Walk back to the base.",
   parts: ["legs", "hands"],
 

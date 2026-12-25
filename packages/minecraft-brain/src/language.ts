@@ -352,8 +352,21 @@ export function playerLanguage(
   bonds?: BondStore,
   selfName?: string,
   extras: PlayerLanguageExtras = {},
-): Pick<LanguageRegionOptions, "read"> {
+): Pick<LanguageRegionOptions, "read" | "quiet"> {
+  // No referents, reputation reports or warnings need assembling without
+  // speech, writing or listeners. Still settle the last outgoing utterance.
+  const alone: LanguageInput = {
+    utterances: [],
+    ...(extras.lastSpokeAt ? { didSpeak(sinceMs: number) {
+      const t = extras.lastSpokeAt!();
+      return t >= sinceMs ? t : false;
+    } } : {}),
+  };
   return {
+    quiet(ws) {
+      const nearby = minecraftDataOf(ws.state)?.nearby;
+      return nearby && !nearby.players.length && !nearby.spoken?.length && !nearby.signs?.length ? alone : null;
+    },
     read(ws: Workspace): LanguageInput | null {
       const d = minecraftDataOf(ws.state);
       if (!d) return null;
@@ -485,14 +498,7 @@ export function playerLanguage(
         surplusFood,
         spottedWatch,
         ...(displacedReport.length ? { displacedReport } : {}),
-        ...(extras.lastSpokeAt
-          ? {
-              didSpeak: (sinceMs: number) => {
-                const t = extras.lastSpokeAt!();
-                return t >= sinceMs ? t : false;
-              },
-            }
-          : {}),
+        ...(alone.didSpeak ? { didSpeak: alone.didSpeak } : {}),
       };
     },
   };

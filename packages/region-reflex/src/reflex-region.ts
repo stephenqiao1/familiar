@@ -1,4 +1,4 @@
-import type { FiredReflex, Proposal, ReflexRule, Region, Workspace } from "@familiar/contracts";
+import type { FiredReflex, ReflexRule, Region } from "@familiar/contracts";
 import { fireRules, SOFT_CAP, type RuleGain } from "@familiar/core";
 
 export { fireRules, SOFT_CAP, type FiredReflex, type ReflexRule };

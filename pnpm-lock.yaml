@@ -338,6 +338,9 @@ importers:
       '@familiar/engine-claude':
         specifier: workspace:*
         version: link:../engine-claude
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
 
   packages/memory:
     dependencies:

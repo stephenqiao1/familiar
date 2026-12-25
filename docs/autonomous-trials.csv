@@ -1,0 +1,7 @@
+seed,terrain,build,wave,seconds_observed,ticks,deaths,first_eight_s,seconds_at_least_eight,drops_below_eight,recoveries,mined_logs,picked_up_logs,used_logs,crafted_planks,peak_logs,final_logs,unknown_log_search_below_eight_s,routine_starts,routine_interruptions,routine_restarts,awake_p95_ms,jev_sent,jev_ok,jev_ok_json_bytes,jev_usage_reports,jev_input_measured_or_est,openai_sent,openai_ok,planner_input,planner_cached,planner_output,planner_usd,total_est_usd
+31471,forest,earlier,1,597.53,1376,0,40.9,558.7,0,0,55,50,0,0,50,50,19.7,26,26,19,321.4,1376,1376,4560204,0,1979774,22,21,79612,52480,5917,0.025568,0.108719
+31471,forest,updated,2,597.61,1369,0,518.8,81.0,0,0,40,34,0,0,34,34,332.2,17,16,12,334.9,1369,1369,4346031,1369,1841187,28,28,107992,75264,7576,0.0327392,0.110069
+31472,plains,earlier,2,505.73,1174,0,25.1,307.9,1,1,69,61,53,0,44,8,0,22,13,9,326.1,1175,1175,3397166,1175,1509599,19,19,78346,57600,4593,0.0214072,0.08481
+31472,plains,updated,1,597.42,1285,0,27.3,18.2,1,0,33,33,1,112,8,4,0,21,19,10,314.4,1285,1285,4644894,0,2016541,20,20,86196,57984,7160,0.0285392,0.113234
+31473,windswept_forest,earlier,1,597.32,1371,0,223.4,376.1,0,0,20,20,0,0,20,20,28.0,15,13,0,320.8,1367,1366,4779902,0,2075154,18,18,77636,52608,6665,0.025936,0.113092
+31473,windswept_forest,updated,2,597.64,1408,0,,0,0,0,6,4,0,0,4,4,305.7,5,5,0,334.4,1408,1408,4493186,1408,1961535,19,19,80079,55936,6726,0.0260124,0.108397

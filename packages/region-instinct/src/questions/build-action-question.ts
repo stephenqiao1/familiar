@@ -1,4 +1,4 @@
-import type { Choice, Skill } from "@familiar/contracts";
+import { decisionChecks, type Choice, type Skill } from "@familiar/contracts";
 
 export const ACTION_QUESTION_ID = "next_action";
 
@@ -10,15 +10,16 @@ export const ACTION_QUESTION_ID = "next_action";
  * as the one in progress: many skills cannot be started again while they run (sleeping while
  * asleep), and leaving one off the menu would force a switch away from it.
  */
-export function buildActionQuestion<Ctx>(skills: Skill<Ctx>[], ctx: Ctx, context?: string, running?: string): Choice {
-  const runnable = skills.filter((skill) => {
+export function buildActionQuestion<Ctx>(skills: Skill<Ctx>[], ctx: Ctx, context?: string, running?: string, check = decisionChecks(ctx), select?: (ready: Skill<Ctx>[]) => Skill<Ctx>[]): Choice {
+  const ready = skills.filter((skill) => {
     if (skill.name === running) return true;
     try {
-      return skill.canRun(ctx);
+      return check(skill);
     } catch {
       return false;
     }
   });
+  const runnable = select ? select(ready) : ready;
   const menu = runnable.map((s) => `- ${s.name}: ${s.description}${s.name === running ? " (in progress: choose it to keep going)" : ""}`).join("\n");
   return {
     kind: "choice",

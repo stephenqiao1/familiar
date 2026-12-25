@@ -1,6 +1,6 @@
 // First, and before the posture imports: `stance.ts` defines a primitive (sneak) while this file is still loading, and that needs the list.
 import { SPECS } from "./specs.js";
-import type { BodyPart, Changes, Skill, SkillResult } from "@familiar/contracts";
+import type { BodyPart, Changes, Skill, SkillEffects, SkillResult } from "@familiar/contracts";
 import { sleepFor } from "../abort.js";
 import type { Entity } from "../mc-types.js";
 import { resolveTarget } from "../resolve-target.js";
@@ -22,6 +22,7 @@ export interface PrimitiveSpec {
   parts: BodyPart[];
   /** What changes when it works, e.g. ["targetBlock=air"] for "the target block becomes air". */
   expects: Expectation;
+  effects?: SkillEffects;
   /** May run for many seconds. Default: over in about one. */
   long?: boolean;
   risky?: boolean;
@@ -58,6 +59,7 @@ export function primitive(spec: PrimitiveSpec): Skill<MinecraftCtx> {
     name,
     description,
     primitive: true,
+    ...(spec.effects && { effects: spec.effects }),
     parts,
     ...(long ? { long } : {}),
     ...(risky ? { risky } : {}),

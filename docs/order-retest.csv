@@ -1,0 +1,17 @@
+seed,build,biome,platform,snapshot,logs,seconds,firstPickup,trigger,phase,competing,deliverySeconds,recipientBread,dropped,senderBread,promise,receipts,resumedStart,allOffers,staleStarts,mined,damage,deaths,completed,deliveryVotes,deliveryStarts,offers,resumed,harvestStarts,retargets,noGainRetargets,rejectedRetargets,failedReplacements,interruptedReplacements
+38201,alias,plains,1,e856308eab0f2bbc,12,39.283,10.633,2,pickup,1,15.017,1,1,7,kept,1,1,1,0,12,0.0,0,1,2,1,1,1,3,0,0,0,0,0
+38205,alias,birch_forest,1,2e79111e246e42f5,12,55.198,23.786,4,approach,3,14.482,1,1,7,kept,1,1,1,0,12,0.0,0,1,4,1,1,1,3,0,0,0,0,0
+38206,alias,plains,0,b41ce145045b1b0e,12,38.178,11.021,8,approach,1,13.317,1,1,7,kept,1,0,1,0,12,0.0,0,1,1,0,0,0,4,0,0,0,0,0
+38207,alias,forest,0,99f81743750bf454,12,69.757,22.459,3,dig,0,21.284,1,1,7,kept,1,1,1,0,12,0.0,0,1,2,1,1,1,5,0,0,0,0,0
+38201,attention,plains,1,e856308eab0f2bbc,12,44.613,11.59,2,pickup,1,14.894,1,1,7,kept,1,1,1,0,12,0.0,0,1,2,1,1,1,3,0,0,0,0,0
+38202,attention,forest,1,69bcc2e8025a4855,12,35.413,10.715,7,pickup,0,9.566,1,1,7,kept,1,1,1,0,12,0.0,0,1,3,1,1,1,3,0,0,0,0,0
+38203,attention,desert,0,6f3caba42a0591cd,12,46.93,10.541,3,pickup,0,6.37,1,1,7,kept,1,1,1,0,12,0.0,0,1,4,1,1,1,3,0,0,0,0,0
+38204,attention,savanna,0,dc372e32dd4bf43c,12,37.637,10.088,6,pickup,0,8.293,1,1,7,kept,1,1,1,0,12,0.0,0,1,2,1,1,1,4,0,0,1,0,0
+38205,attention,birch_forest,1,2e79111e246e42f5,12,39.135,10.593,4,approach,1,7.636,1,1,7,kept,1,1,1,0,12,0.0,0,1,2,1,1,1,3,0,0,0,0,0
+38206,attention,plains,0,b41ce145045b1b0e,12,47.1,9.837,7,pickup,1,7.141,1,1,7,kept,1,1,1,0,12,0.0,0,1,2,1,1,1,5,0,0,0,0,0
+38207,attention,forest,0,99f81743750bf454,12,52.288,11.485,1,dig,3,36.762,1,1,7,kept,1,1,1,0,12,0.0,0,1,4,1,1,1,5,0,0,0,0,0
+38208,attention,badlands,0,de5f662883dfe608,4,98.81,9.988,,,0,,0,0,8,absent,0,0,0,0,4,0.0,0,0,0,0,0,0,1,0,0,0,0,0
+38208,attention-early,badlands,0,de5f662883dfe608,12,62.878,11.993,4,approach,3,9.535,1,1,7,kept,1,1,1,0,12,0.0,0,1,5,1,1,1,4,0,0,0,0,0
+38202,transition,forest,1,69bcc2e8025a4855,12,37.712,12.087,8,approach,2,13.079,1,1,7,kept,1,0,1,0,12,0.0,0,1,2,0,0,0,3,0,0,0,0,0
+38204,transition,savanna,0,dc372e32dd4bf43c,12,33.698,13.85,5,pickup,0,6.406,1,1,7,kept,1,1,1,0,12,0.0,0,1,3,1,1,1,3,0,0,0,0,0
+38205,transition,birch_forest,1,2e79111e246e42f5,12,34.556,11.58,3,pickup,2,17.797,1,1,7,kept,1,1,1,0,12,0.0,0,1,5,1,1,1,3,0,0,0,0,0

@@ -45,11 +45,15 @@ const EMPTY_STATE: State = { schemaVersion: 0, tick: -1, timestamp: 0, data: {} 
 export const USUAL_PRIORITY = 0.5;
 
 export interface WorkspaceOptions {
+  /** Reconcile domain requirements before admission and as facts change. Keep identity when unchanged. */
+  reconcileGoal?(goal: Goal, ws: Workspace): Goal;
   /**
    * The goal channel: asked each time a goal is offered while another stands. A reason (in words)
    * keeps the standing goal; null lets the offered one replace it. Default: every offer replaces.
    */
   goalGate?(offered: Goal, standing: Goal, ws: Workspace): string | null;
+  /** A verified objective can end even if the plan still lists steps. */
+  satisfied?(goal: Goal, ws: Workspace): boolean;
   /**
    * The goal stack: where a goal that won the channel goes (see `Placing` in the basal ganglia's
    * goal channel), when the standing goal is over so the one under it comes back, how many goals
@@ -72,6 +76,13 @@ export function goalFrom(offer: GoalOffer, region: string, now: number): Goal {
   return { text, reason, ...copies, priority: clamp01(priority), protected: offer.protected ?? false, doneWhen, stepsDone, stepDoneAt, setBy: region, setAt: now };
 }
 
+/** Keep the finished steps for review. Retire their cues, resource requests and vetoes together. */
+function retireInstructions(goal: Goal): Goal {
+  if (!goal.steps.length || goal.stepsDone < goal.steps.length || goal.protected) return goal;
+  if (!goal.wants.length && !goal.watchFor.length && !goal.ifThen.length && !goal.holdBack.length && !goal.detail.length) return goal;
+  return { ...goal, wants: [], watchFor: [], ifThen: [], holdBack: [], detail: [] };
+}
+
 export function createWorkspace(options: WorkspaceOptions = {}): WorkspaceStore {
   let state = EMPTY_STATE;
   let current: RunningSkill | null = null;
@@ -81,6 +92,7 @@ export function createWorkspace(options: WorkspaceOptions = {}): WorkspaceStore 
   let goalEvents: GoalEvent[] = [];
   /** The workspace as the tidying sees it (made once the store is). */
   let tidier!: Workspace;
+  const reconcile = (g: Goal) => retireInstructions(options.reconcileGoal?.(g, tidier) ?? g);
   const noted = (what: GoalEvent["what"], g: Goal, why: string) => void goalEvents.push({ what, goal: g.text, stepsDone: g.stepsDone, steps: g.steps.length, why });
   /** The goal set aside last comes back as it was. */
   const resume = (why: string) => {
@@ -89,22 +101,32 @@ export function createWorkspace(options: WorkspaceOptions = {}): WorkspaceStore 
     if (!back) return (goal = null);
     const { asideAt: _asideAt, ...asItWas } = back;
     noted("resumed", back, why);
-    return (goal = asItWas);
+    return (goal = reconcile(asItWas));
   };
   /** Each tick: a goal set aside too long is dropped, and a standing goal that is over gives way to the one under it. */
   const tidy = () => {
     const stack = options.goalStack;
-    if (!stack || !aside.length) return;
-    const now = state.timestamp;
-    if (now > 0) for (const g of aside) g.asideAt ??= now;
-    for (const old of aside.filter((g) => now - (g.asideAt ?? now) > stack.asideMostMs)) noted("dropped", old, `set aside for over ${Math.round(stack.asideMostMs / 60_000)} minutes`);
-    aside = aside.filter((g) => now - (g.asideAt ?? now) <= stack.asideMostMs);
-    if (goal && aside.length && stack.finished(goal, tidier)) resume("the goal above is finished");
+    if (stack && aside.length) {
+      const now = state.timestamp;
+      if (now > 0) for (const g of aside) g.asideAt ??= now;
+      for (const old of aside.filter(g => now - (g.asideAt ?? now) > stack.asideMostMs)) noted("dropped", old, `set aside for over ${Math.round(stack.asideMostMs / 60_000)} minutes`);
+      aside = aside.filter(g => now - (g.asideAt ?? now) <= stack.asideMostMs);
+    }
+    if (goal && options.reconcileGoal) goal = reconcile(goal);
+    while (goal && (options.satisfied?.(goal, tidier) || (aside.length && stack?.finished(goal, tidier)))) {
+      if (!aside.length) noted("dropped", goal, "objective satisfied");
+      resume("the goal above is finished");
+    }
   };
   const clock = () => (state.timestamp > 0 ? state.timestamp : Date.now());
   const signals: Record<string, Signal> = {};
-  let wants: Record<string, number> = {};
-  let damped: Record<string, number> = {};
+  // Readers can retain their view while another region publishes later in
+  // the same tick. Share a snapshot only until the next publication.
+  let signalView: Workspace["signals"] | undefined;
+  const weights = (next: Record<string, number>) =>
+    Object.freeze(Object.fromEntries(Object.entries(next).map(([k, v]) => [k, clamp01(v)])));
+  let wants = weights({});
+  let damped = weights({});
   const surprises: Record<string, FeltSurprise> = {};
   let surpriseSeq = 0;
   const events: SkillEvent[] = [];
@@ -144,13 +166,13 @@ export function createWorkspace(options: WorkspaceOptions = {}): WorkspaceStore 
           return goal ? [goal, ...aside] : [];
         },
         get signals() {
-          return { ...signals };
+          return signalView ??= Object.freeze({ ...signals });
         },
         get wants() {
-          return { ...wants };
+          return wants;
         },
         get damped() {
-          return { ...damped };
+          return damped;
         },
         get surprises() {
           return { ...surprises };
@@ -186,7 +208,10 @@ export function createWorkspace(options: WorkspaceOptions = {}): WorkspaceStore 
           return [...events];
         },
         setGoal(offer) {
-          const offered = goalFrom(offer, region, clock());
+          const original = goalFrom(offer, region, clock());
+          const offered = reconcile(original);
+          if (offered.stepsDone > original.stepsDone && offered.stepsDone === offered.steps.length)
+            return "no outstanding requirements";
           const kept = goal && options.goalGate ? options.goalGate(offered, goal, ws) : null;
           if (kept !== null) return kept;
           const placing = goal && options.goalStack ? options.goalStack.place({ ...offered, ...(offer.under ? { under: true } : {}) }, goal, aside) : "replace";
@@ -201,19 +226,20 @@ export function createWorkspace(options: WorkspaceOptions = {}): WorkspaceStore 
           goal = offered;
         },
         finishStep() {
-          if (goal && goal.stepsDone < goal.steps.length) goal = { ...goal, stepsDone: goal.stepsDone + 1, stepDoneAt: clock() };
+          if (goal && goal.stepsDone < goal.steps.length) goal = reconcile({ ...goal, stepsDone: goal.stepsDone + 1, stepDoneAt: clock() });
         },
         clearGoal() {
           resume("the goal above was given up");
         },
         setSignal(name, value) {
           signals[name] = { value: clamp01(value), source: region, at: Date.now() };
+          signalView = undefined;
         },
         setWants(next) {
-          wants = Object.fromEntries(Object.entries(next).map(([k, v]) => [k, clamp01(v)]));
+          wants = weights(next);
         },
         setDamped(next) {
-          damped = Object.fromEntries(Object.entries(next).map(([k, v]) => [k, clamp01(v)]));
+          damped = weights(next);
         },
         setSurprise(name, value) {
           if (!Number.isFinite(value)) return;

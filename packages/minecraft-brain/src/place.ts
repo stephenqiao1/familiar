@@ -1,6 +1,6 @@
 import type { State } from "@familiar/contracts";
 import type { CellNow } from "@familiar/memory";
-import type { MinecraftStateData } from "@familiar/minecraft";
+import { parseTarget, type MinecraftStateData } from "@familiar/minecraft";
 import { isPerceived, minecraftDataOf } from "./read-state.js";
 
 // What a map cell is for a Minecraft player, and what ends an area. The hippocampus's map
@@ -73,8 +73,15 @@ export function createCellReader(size = CELL_BLOCKS): CellReader {
       if (!data) return null;
       const { self } = data;
       const seen: Record<string, number> = {};
-      for (const { kind } of thingsCounted(data)) seen[kind] = (seen[kind] ?? 0) + 1;
-      return { key: cellKey(self.dimension, self.position, size), spot: { ...self.position }, setting: self.skyLight >= OPEN_SKY_LIGHT && !self.enclosed ? "open" : "covered", seen, band: dayOrNight(data.time), changes: changesIn(data).map((c) => `${c.kind}:${c.what}`) };
+      const locations: NonNullable<CellNow["locations"]> = {};
+      for (const { kind, id } of thingsCounted(data)) {
+        seen[kind] = (seen[kind] ?? 0) + 1;
+        if (!locations[kind] && id?.startsWith("pos:")) {
+          const pos = parseTarget(id);
+          if (pos?.kind === "pos") locations[kind] = { x: pos.x, y: pos.y, z: pos.z };
+        }
+      }
+      return { key: cellKey(self.dimension, self.position, size), spot: { ...self.position }, setting: self.skyLight >= OPEN_SKY_LIGHT && !self.enclosed ? "open" : "covered", seen, locations, band: dayOrNight(data.time), changes: changesIn(data).map((c) => `${c.kind}:${c.what}`) };
     },
     barrier(before, after) {
       const [a, b] = [minecraftDataOf(before), minecraftDataOf(after)];

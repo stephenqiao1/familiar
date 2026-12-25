@@ -2,7 +2,7 @@ import { definePlannedSkill, type Skill } from "@familiar/contracts";
 import type { Bot } from "mineflayer";
 import type { Vec3 } from "vec3";
 import { sleepFor } from "../abort.js";
-import { countByName } from "../encode/encode-self.js";
+import { spendableInventory } from "../reserve.js";
 import { isTreeLog } from "../encode/scan-useful-blocks.js";
 import type { Block } from "../mc-types.js";
 import { findPlacementSpot } from "../placement.js";
@@ -61,7 +61,7 @@ function previewTinkerState(bot: Bot, book: RecipeBook): {
   prepStickGrid: (string | null)[] | null;
   prepTableGrid: (string | null)[] | null;
 } {
-  const inv = { ...countByName(bot.inventory.items()) };
+  const inv = { ...spendableInventory(bot) };
   const nearTable = nearestTablePos(bot) !== null;
   const canPlace = findPlacementSpot(bot, false) !== null;
   const prepPlankGrids: (string | null)[][] = [];
@@ -119,7 +119,7 @@ function previewTinkerState(bot: Bot, book: RecipeBook): {
 }
 
 function nextHypothesesNow(bot: Bot, book: RecipeBook): TinkerHypothesis[] {
-  const realInv = countByName(bot.inventory.items());
+  const realInv = spendableInventory(bot);
   const nearTable = nearestTablePos(bot) !== null || (carriedCount(bot, "crafting_table") >= 1 && findPlacementSpot(bot, false) !== null);
   const direct = generateTinkerHypotheses(realInv, book, nearTable, 4);
   if (direct.length > 0) return direct;
@@ -166,7 +166,7 @@ export const tinker: Skill<MinecraftCtx> = definePlannedSkill<MinecraftCtx, Tink
       for (let step = 0; step < MAX_PROBES_PER_RUN && discovered.length < MAX_DISCOVERIES_PER_RUN; step++) {
         if (signal.aborted) return { status: "interrupted", changes: { discovered, tried } };
 
-        const realInv = countByName(bot.inventory.items());
+        const realInv = spendableInventory(bot);
         const nearPos = nearestTablePos(bot);
         const hasImmediateTable = nearPos !== null;
         let hyps = generateTinkerHypotheses(realInv, book, hasImmediateTable, 2);
@@ -201,7 +201,7 @@ export const tinker: Skill<MinecraftCtx> = definePlannedSkill<MinecraftCtx, Tink
             }
           }
 
-          const updatedInv = countByName(bot.inventory.items());
+          const updatedInv = spendableInventory(bot);
           hyps = generateTinkerHypotheses(updatedInv, book, nearestTablePos(bot) !== null, 2);
           if (hyps.length === 0) break;
         }
@@ -254,7 +254,7 @@ export const tinker: Skill<MinecraftCtx> = definePlannedSkill<MinecraftCtx, Tink
             // While the 3x3 window is open, run up to 3 consecutive 3x3 probes without reopening!
             for (let sub = 0; sub < 3 && step + sub < MAX_PROBES_PER_RUN && discovered.length < MAX_DISCOVERIES_PER_RUN; sub++) {
               if (signal.aborted) break;
-              const liveInv = countWindowInventory(bot, win);
+              const liveInv = spendableInventory(bot, countWindowInventory(bot, win));
               const next3 = sub === 0 ? hyp : generateTinkerHypotheses(liveInv, book, true, 1).find((h) => h.size === 3);
               if (!next3) break;
               if (sub > 0) step++;

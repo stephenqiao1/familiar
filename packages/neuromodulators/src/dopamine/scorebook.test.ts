@@ -192,3 +192,42 @@ describe("createScorebook", () => {
     expect(Number.isFinite(healed.get("day", "forage").expected)).toBe(true);
   });
 });
+
+it("counts only finished runs and rebuilds the same totals and targets after reload", () => {
+  const entry = { feature: "eat", expected: 0, benefit: 1, cost: 1 };
+  const book = createScorebook([
+    { ...entry, runs: 20 }, { ...entry, runs: 2.8 },
+    { ...entry, feature: "idle", runs: NaN }, { ...entry, feature: "old" },
+  ]);
+  expect(book.totalRuns()).toBe(3);
+  const aim = chest("pos:2,3,4");
+  book.cutShort("take", aim);
+  const snapshot = book.things();
+  book.learn(DAY, "take", 1, 0.1, aim);
+  expect(book.things()).toBe(snapshot);
+  book.record(DAY, "take", false, aim);
+  book.record(DAY, "eat", true);
+  book.cutShort("store", { ...aim, kind: "barrel" });
+  const restored = createScorebook(book.entries());
+  for (const current of [book, restored]) {
+    expect(current.totalRuns()).toBe(5);
+    expect(current.totalRuns()).toBe(current.entries().reduce((sum, e) => sum + e.runs, 0));
+    expect(current.things()).toEqual([{ ...aim, kind: "barrel" }]);
+  }
+});
+
+it("keeps a need until its last positive relief adjustment disappears", () => {
+  const book = createScorebook();
+  const verify = () => {
+    const positive = new Set(book.entries().filter((e) => e.expected > 0).flatMap((e) => / ⇒ ([\w-]+)/.exec(e.feature)?.[1] ?? []));
+    expect(book.relievedNeeds()).toEqual(positive);
+    expect(createScorebook(book.entries()).relievedNeeds()).toEqual(positive);
+  };
+  for (const skill of ["eat ⇒ hunger", "cook ⇒ hunger", "sleep ⇒ rest", "eat ⇒ (effort)"]) book.learn(DAY, skill, 1, 0.1);
+  verify();
+  book.learn(DAY, "eat ⇒ hunger", -5, 0.1);
+  verify();
+  book.learn(DAY, "cook ⇒ hunger", -5, 0.1);
+  verify();
+  expect(book.relievedNeeds()).toEqual(new Set(["rest"]));
+});

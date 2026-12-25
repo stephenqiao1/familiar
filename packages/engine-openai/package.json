@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@familiar/contracts": "workspace:*",
-    "@familiar/engine-claude": "workspace:*"
+    "@familiar/engine-claude": "workspace:*",
+    "zod": "^4.6.7"
   }
 }

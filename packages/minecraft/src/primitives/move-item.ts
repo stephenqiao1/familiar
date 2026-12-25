@@ -1,3 +1,6 @@
+import { compatibleItem } from "../resources.js";
+import { parseTarget } from "../target.js";
+import { checkSpend } from "../reserve.js";
 import type { Bot } from "mineflayer";
 import { resolve } from "./aim.js";
 import { openContainerOf, type OpenContainer } from "./windows.js";
@@ -30,6 +33,15 @@ function planOf(bot: Bot, target: string | undefined): { type: number; count: nu
 /** With a container open, puts all of a named item in, or takes all of it out. */
 export const moveItem = primitive({
   name: "move_item",
+  effects: {
+    inventory: "both",
+    canSupply(item, target) {
+      const aim = parseTarget(target ?? "held");
+      if (aim?.kind === "held") return false;
+      if (aim?.kind !== "item") return undefined;
+      return aim.way !== "in" && compatibleItem(aim.name, item);
+    },
+  },
   description: "With a container open, move an item: item:<name>:in, item:<name>:out, or held (puts the held item in).",
   parts: ["hands"],
   // Something is gained (taken out) or lost (put in); which one depends on the way.
@@ -46,6 +58,7 @@ export const moveItem = primitive({
     if (!container) return { status: "failed", reason: "no container is open" };
     if (!plan) return { status: "failed", reason: `nothing to move for "${target ?? "held"}"` };
     if (signal.aborted) return { status: "interrupted" };
+    if (plan.way === "in") checkSpend(ctx.bot, { [ctx.bot.inventory.items().find(item => item.type === plan.type)!.name]: plan.count });
     await doMoveItem(container, plan.type, plan.count, plan.way);
     return { status: "done" };
   },

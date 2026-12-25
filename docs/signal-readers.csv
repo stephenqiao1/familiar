@@ -1,0 +1,79 @@
+source,signal,publications,reads,reader_views
+acetylcholine,cue,589,0,
+acetylcholine,focus,589,2872,hippocampus run-bot thalamus
+amygdala,appeal,589,577,acetylcholine
+amygdala,fear,589,1743,hypothalamus insula noradrenaline
+amygdala,matters,589,577,hippocampus
+arbiter,conflict,589,1731,cingulate
+brainstem,analgesia,589,577,medulla
+brainstem,loaded_response,589,42,colliculus
+brainstem,recovering,589,1166,reflex reticular
+brainstem,sore,589,589,insula
+brainstem,startle,589,1223,colliculus noradrenaline reticular run-bot
+brainstem,startle_from_hostile_appeared,6,0,
+brainstem,stuck,589,589,cingulate
+brainstem,threat,589,986,arbiter reticular striatum
+brainstem,unsteady,589,589,run-bot
+brainstem,wary,589,887,colliculus run-bot
+cingulate,inward,589,108,hippocampus
+colliculus,looming,589,0,
+colliculus,orienting,589,2737,acetylcholine dopamine reticular striatum thalamus
+dopamine,bad_surprise,577,734,cingulate striatum
+dopamine,dopamine,589,2476,arbiter frontopolar run-bot
+dopamine,novelty,577,1154,hippocampus noradrenaline
+dopamine,reward,577,2242,cingulate colliculus hippocampus run-bot striatum
+dopamine,surprise,577,679,acetylcholine cingulate striatum
+dopamine,want,577,635,arbiter
+frontopolar,deliberate,589,0,
+frontopolar,explore,589,577,noradrenaline
+hippocampus,unfamiliar,589,1166,cingulate dopamine
+hypothalamus,desperate,589,2754,arbiter run-bot
+hypothalamus,stress,589,2356,cingulate insula reticular serotonin
+hypothalamus,unmet,589,589,noradrenaline
+instinct,in_danger,568,0,
+instinct,return_to_base,568,0,
+language,comprehension,589,1166,acetylcholine language
+language,inner_speech,589,1166,acetylcholine language
+medulla,air,589,589,insula
+medulla,hunger,589,1178,insula run-bot
+medulla,hurt,589,1767,cingulate hypothalamus insula
+medulla,sick,589,1767,hypothalamus insula
+medulla,urge,589,2682,arbiter cingulate reticular
+noradrenaline,alarm,589,4925,brainstem colliculus hippocampus hypothalamus reflex reticular run-bot
+noradrenaline,alarm_jump,589,0,
+noradrenaline,interrupt,589,1770,arbiter instinct run-bot striatum
+noradrenaline,planner_offline,589,1553,instinct prefrontal thalamus
+noradrenaline,planner_weight,589,577,instinct
+noradrenaline,replan,589,1432,cingulate prefrontal
+noradrenaline,rethink,589,0,
+noradrenaline,search,589,762,instinct
+noradrenaline,search_switching,589,915,arbiter
+oxytocin,oxytocin,472,0,
+oxytocin,synchrony,472,0,
+reflex,reflex,589,1812,brainstem cingulate colliculus reticular run-bot
+reticular,arousal,589,3522,brainstem cingulate colliculus insula run-bot thalamus
+reticular,depth,589,0,
+reticular,frazzled,589,568,instinct
+reticular,quiet,589,589,cingulate
+reticular,sleepy,589,0,
+reticular,upper_paused,589,5051,frontopolar instinct motor prefrontal run-bot sensory thalamus
+reticular,upper_rate,589,716,instinct prefrontal
+sensory,unexpected,589,1767,cingulate frontopolar
+serotonin,outlook,589,0,
+serotonin,patience,589,5018,arbiter run-bot
+striatum,habit,589,589,instinct
+thalamus,burst,589,1420,cingulate instinct prefrontal
+tpj,care_demand,449,577,hypothalamus
+tpj,joint_attention,449,0,
+workspace,@attended,,12077,amygdala brainstem colliculus instinct language oxytocin reflex thalamus tpj
+workspace,@current,,111418,arbiter brainstem cingulate colliculus frontopolar hypothalamus instinct insula language obligation prefrontal reticular sensory striatum thalamus
+workspace,@damped,,6627,thalamus
+workspace,@feeling,,2026,cingulate thalamus
+workspace,@frontopolar,,14180,colliculus frontopolar language prefrontal striatum thalamus
+workspace,@goal,,90135,acetylcholine arbiter brainstem cingulate colliculus frontopolar hippocampus language noradrenaline obligation prefrontal prefrontal-hold reflex run-bot thalamus
+workspace,@language,,14788,colliculus language prefrontal run-bot thalamus tpj
+workspace,@needs,,14352,amygdala arbiter cingulate colliculus dopamine instinct language noradrenaline obligation prefrontal reticular run-bot serotonin striatum
+workspace,@social,,2315,language obligation run-bot thalamus
+workspace,@surprises,,2356,acetylcholine cingulate insula striatum
+workspace,@trouble,,14855,acetylcholine amygdala arbiter cerebellum cingulate dopamine instinct noradrenaline obligation prefrontal run-bot striatum thalamus
+workspace,@wants,,9042,colliculus frontopolar thalamus

@@ -1,5 +1,5 @@
-import type { Skill, State } from "@familiar/contracts";
-import { describe, expect, it } from "vitest";
+import { decisionChecks, type Skill, type State } from "@familiar/contracts";
+import { describe, expect, it, vi } from "vitest";
 import { SCHEMA_VERSION } from "@familiar/minecraft";
 import { approachableThings, noticedIn, rememberedThings, skillsToward, thingsInView } from "./cues.js";
 import { isPerceived } from "./read-state.js";
@@ -135,4 +135,22 @@ describe("rememberedThings", () => {
     expect(things).toHaveLength(16);
     expect(things[0]!.id).toBe("pos:30,63,0");
   });
+});
+
+it("shares heading checks only within one batch, including failed checks", async () => {
+  const ctx = { inventory: 1, target: "pos:1,63,0" };
+  const canRun = vi.fn((c: typeof ctx, target?: string) => c.inventory > 0 && c.target === target);
+  const skill: Skill<typeof ctx> = { name: "go_to", description: "go", canRun, run: async () => ({ status: "done" }) };
+  const check = decisionChecks(ctx);
+  const heading = skillsToward([skill], ctx, check);
+  for (let i = 0; i < 2; i++) {
+    expect(heading({ kind: "chest", id: ctx.target })).toEqual(["go_to"]);
+    expect(heading({ kind: "chest", id: "pos:2,63,0" })).toEqual([]);
+  }
+  expect(canRun).toHaveBeenCalledTimes(2);
+  ctx.inventory = 0;
+  expect(skill.canRun(ctx, ctx.target)).toBe(false);
+  await Promise.resolve();
+  expect(heading({ kind: "chest", id: ctx.target })).toEqual([]);
+  expect(canRun).toHaveBeenCalledTimes(4);
 });

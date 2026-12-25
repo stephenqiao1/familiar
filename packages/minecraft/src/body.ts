@@ -1,3 +1,5 @@
+import type { Bot } from "mineflayer";
+
 // The body's own flags, read from the bot's own entity as the server last sent it.
 
 /** Full breath, in the game's ticks of air; the state reports it as 0 to 20. */
@@ -16,6 +18,13 @@ interface HasMetadata {
   metadata?: unknown[];
   /** Active status effects, keyed by id (as Mineflayer keeps them). */
   effects?: unknown;
+}
+
+/** The movement flag can lag a block change at the waterline. */
+export function feetInWater(bot: Bot): boolean {
+  if ((bot.entity as { isInWater?: boolean })?.isInWater) return true;
+  const feet = bot.entity?.position?.floored();
+  return Boolean(feet && bot.blockAt?.(feet)?.name === "water");
 }
 
 /**

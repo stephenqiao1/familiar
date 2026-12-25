@@ -295,12 +295,16 @@ describe("when nothing stands out", () => {
     let glances = 0;
     const scan = () => `pos:${++glances},64,0`;
     const c = colliculus({}, { scan });
-    expect((await c.tick({}, null, 5000)).target).toBe("pos:1,64,0");
+    const glance = await c.tick({}, null, 5000);
+    expect(glance.target).toBe("pos:1,64,0");
+    expect(glance.proposals[0]?.incidental).toBe(true);
     expect((await c.tick({}, null, 1000)).proposals).toEqual([]);
     expect((await c.tick({}, null, 3500)).target).toBe("pos:2,64,0");
     expect((await c.tick({}, "go_to", 5000)).proposals).toEqual([]);
     expect((await c.tick({ asleep: true }, "idle", 5000)).proposals).toEqual([]);
-    expect((await c.tick({ percepts: [appeared("entity:1")] }, null, 5000)).target).toBe("entity:1");
+    const arrival = await c.tick({ percepts: [appeared("entity:1")] }, null, 5000);
+    expect(arrival.target).toBe("entity:1");
+    expect(arrival.proposals[0]?.incidental).toBeUndefined();
     expect((await colliculus({ scanning: 0 }, { scan }).tick({}, null, 9000)).proposals).toEqual([]);
   });
 });

@@ -42,6 +42,7 @@ export async function doOpen(bot: Bot, block: Block, signal?: AbortSignal): Prom
  */
 export const open = primitive({
   name: "open",
+  effects: { inventory: "none" },
   description: "Open a container within reach (pos:x,y,z, dir:<direction> or ahead; default: ahead).",
   parts: ["hands", "head"],
   standing: true,
